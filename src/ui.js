@@ -3,6 +3,42 @@
 import { BUILDINGS, BUILD_GROUPS, RES, RES_NAMES, RES_GROUPS, SOLDIERS, SOLDIER_KINDS } from './world.js';
 import { STYLES, STYLE } from './styles.js';
 import { bIconHtml, rIconHtml, uIconHtml } from './icons.js';
+import { STATS } from './battle.js';
+
+// What a soldier is worth in a fight, as a row of small figures under their name in the barracks: wounds they can
+// take, attack, armour, and what is special to them (arrows, or a pole arm's edge over riders). The words are in
+// the tooltips; `SOLDIER_NOTES` is the one-line answer to "why this one?".
+const SOLDIER_NOTES = {
+  militia: 'Cheap and quick to arm, but unarmoured: falls fast',
+  axeman: 'The backbone of the line; the shield turns arrows',
+  swordsman: 'The best soldier on foot',
+  spearman: 'Stops riders; weaker against soldiers on foot',
+  pikeman: 'Armoured, and stops riders',
+  bowman: 'Shoots over the line; helpless hand to hand',
+  crossbowman: 'Slow, heavy shots that pierce armour',
+  scout: 'Fast light rider: runs down archers',
+  knight: 'Heavy rider: hits hardest on the charge',
+};
+const glyph = (d, line) => `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${d}" ${line ? 'fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"' : 'fill="currentColor"'}/></svg>`;
+const STAT_GLYPHS = {
+  life: glyph('M6 10.6 1.5 6.2C.2 4.900.4 2.700 2 1.900c1.300-.600 2.800-.200 4 1.300 1.200-1.500 2.700-1.900 4-1.300 1.600.800 1.800 3 .500 4.300z'),
+  attack: glyph('M10.500 1.500 4.600 7.400M3 5.800l3.200 3.200M3.900 8.100 1.500 10.500', true),
+  armour: glyph('M6 1 10.500 2.500v3.200c0 2.600-1.900 4.400-4.500 5.300C3.400 10.100 1.500 8.300 1.500 5.700V2.500z'),
+  arrows: glyph('M1.500 10.500 10 2M10.500 5.200V1.500H6.800', true),
+  riders: glyph('M3 10.500V6a3 3 0 0 1 6 0v4.500', true),
+};
+function soldierStats(kind) {
+  const st = STATS[kind];
+  if (!st) return '';
+  const fig = (g, n, tip) => `<span class="stat" title="${tip}">${STAT_GLYPHS[g]}${n}</span>`;
+  return '<span class="stats">' +
+    fig('life', st.hp, `Falls after ${st.hp} wounds`) +
+    fig('attack', st.att, `Attack ${st.att}${st.ranged ? ' hand to hand' : ''}`) +
+    fig('armour', st.def + (st.shield ? '<sup>+</sup>' : ''), `Armour ${st.def}${st.shield ? ', and a shield against arrows from the front' : ''}`) +
+    (st.ranged ? fig('arrows', st.ranged.power, `Shoots ${st.ranged.range} tiles, strength ${st.ranged.power}, once every ${st.ranged.period} seconds`) : '') +
+    (st.vsHorse ? fig('riders', '+' + st.vsHorse, `${st.vsHorse} more attack against riders`) : '') +
+    '</span>';
+}
 
 const $ = (id) => document.getElementById(id);
 // Every picture in the HUD (buildings and the road, goods, villagers and soldiers) is a small
@@ -261,7 +297,7 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
       if (d.recruit) {
         html += '<h3>Recruit</h3><div class="acts">' + Object.entries(SOLDIERS).filter(([k]) => !world.soldierKinds || world.soldierKinds.includes(k)).map(([k, s]) => {
           const kit = Object.keys(s.kit).map((r) => `<span class="ico${have(r) < s.kit[r] ? ' lack' : ''}" title="${rName(r)}: ${have(r)} ${r === 'horse' ? 'at the stables' : 'in store'}">${rIcon(r, P)}</span>`).join('');
-          return `<button class="act" data-act="recruit" data-arg="${k}" ${world.canRecruit(k) ? '' : 'disabled'}>${uIcon(k, P)}<span class="nm">${s.name}</span><span class="kit">${kit}</span><span class="seal">+</span></button>`;
+          return `<button class="act soldier" data-act="recruit" data-arg="${k}" title="${SOLDIER_NOTES[k] || ''}" ${world.canRecruit(k) ? '' : 'disabled'}>${uIcon(k, P)}<span class="nm"><span>${s.name}</span>${soldierStats(k)}</span><span class="kit">${kit}</span><span class="seal">+</span></button>`;
         }).join('') + '</div>';
       }
       if (d.trade) {

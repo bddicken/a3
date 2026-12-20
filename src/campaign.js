@@ -32,6 +32,7 @@ export const LEVELS = {
   },
 };
 
+const LOCK = '<svg viewBox="0 0 16 18" aria-hidden="true"><path d="M4.500 8V5.500a3.500 3.500 0 0 1 7 0V8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="2.500" y="8" width="11" height="8.500" rx="1.500" fill="currentColor"/></svg>';
 const TICK = '<svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.6l3.3 3.3L13 4.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const CREST = `<img class="crest" src="${import.meta.env.BASE_URL}emblem.svg" alt="">`; // the game's emblem (public/emblem.svg)
 // two sprays of leaves curving up round a star
@@ -49,26 +50,31 @@ const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStar
 
 // `resumed`: the world was picked up from a save, and `saved` is what this kept with it (see `save` below).
 // `link(L)` is the address of level L, `status(L)` what the player has of it: { saved, won }; `onWon()` notes a win.
-export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying, onNewGame, resumed = false, saved = null, link = (L) => `./?level=${L.id}`, status = () => ({}), onWon = null }) {
+export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying, onReset, resumed = false, saved = null, link = (L) => `./?level=${L.id}`, status = () => ({}), onWon = null }) {
   const P = STYLE.pal;
   const goalsEl = $('goals'), menuEl = $('menu'), winEl = $('victory');
   let open = menu, won = !!saved?.won, t0 = saved?.t0 ?? world.time, folded = false;
 
   // ---------------------------------------------------------------- menu ----
+  let any = false; // is there anything to reset? (a game in progress, or a win)
+  const stones = Object.values(LEVELS).map((L) => {
+    const st = status(L), inner = `<small>${L.n}</small><span>${L.name}${st.won ? TICK : ''}</span>`;
+    any ||= st.saved || st.won;
+    // a level is shut until the one before it has been won
+    if (st.locked && L !== level) return `<div class="begin btn-stone locked" title="Win ${st.before.name} first">${inner}<em class="lock">${LOCK}</em></div>`;
+    // the level standing behind the menu begins where it is; another one loads its own valley
+    return L === level
+      ? `<button class="begin btn-stone" id="begin" title="${L.brief}">${inner}<em>${resumed ? 'Continue' : 'Begin'}</em></button>`
+      : `<a class="begin btn-stone" href="${link(L)}" title="${L.brief}">${inner}<em>${st.saved ? 'Continue' : 'Begin'}</em></a>`;
+  }).join('');
   menuEl.innerHTML = `
     <div class="hang">
     <div class="chains" aria-hidden="true"><i></i><i></i></div>
     <div class="sign wood">
       ${CREST}
       <h1>Axe <i>&amp;</i> Acre</h1>
-      ${Object.values(LEVELS).map((L) => {
-        const st = status(L), inner = `<small>${L.n}</small><span>${L.name}${st.won ? TICK : ''}</span>`;
-        // the level standing behind the menu begins where it is; another one loads its own valley
-        return L === level
-          ? `<button class="begin btn-stone" id="begin" title="${L.brief}">${inner}<em>${resumed ? 'Continue' : 'Begin'}</em></button>`
-          : `<a class="begin btn-stone" href="${link(L)}" title="${L.brief}">${inner}<em>${st.saved ? 'Continue' : 'Begin'}</em></a>`;
-      }).join('')}
-      ${resumed ? `<button class="again btn-stone" id="newgame" title="Start ${level.name} again from the beginning">New game <small>${level.n}</small></button>` : ''}
+      ${stones}
+      ${any ? `<button class="again btn-stone" id="reset" title="Forget every game and every win, and start again from the first level">Reset progress</button>` : ''}
       <nav>
         <a class="btn-stone" href="./?demo=town" title="A finished village to look around">Village</a>
         <a class="btn-stone" href="./?demo=battle" title="Two armies on an open field">Battle</a>
@@ -86,18 +92,18 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
     audio.play('click');
     onBegin();
   };
-  // starting over throws the saved village away, so it asks once
-  const again = $('newgame');
+  // wiping the slate throws every saved village away, so it asks once
+  const again = $('reset');
   if (again) {
     let sure = false, t = 0;
     again.onclick = () => {
       audio.play('click');
-      if (sure) return onNewGame?.();
+      if (sure) return onReset?.();
       sure = true;
-      again.textContent = 'Lose this village?';
+      again.textContent = 'Lose everything?';
       again.classList.add('sure');
       clearTimeout(t);
-      t = setTimeout(() => { sure = false; again.innerHTML = `New game <small>${level.n}</small>`; again.classList.remove('sure'); }, 3500);
+      t = setTimeout(() => { sure = false; again.textContent = 'Reset progress'; again.classList.remove('sure'); }, 3500);
     };
   }
 

@@ -101,6 +101,7 @@ export function loadText(world, text) {
   const fight = state.battle;
   delete state.battle;
   if (!!fight !== !!world.battle) return null;
+  if (!!state.seen !== !!world.seen) return null; // saved before this level had its fog of war: the land itself was different then
   Object.assign(world, state);
   if (fight) world.battle.restore(fight);
   world.events.length = 0;

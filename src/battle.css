@@ -24,25 +24,30 @@ body.battle #drops { right: 150px; } /* beside the roster of squads */
 .bt-squad .key { font: 700 10px var(--sans); color: var(--on-wood-soft); width: 9px; }
 .bt-squad .hp { position: absolute; }
 
-/* orders: one board with a row of slate keys */
+/* orders: one board, with the same pale stone keys as the speed keys in the top bar, set in a slot cut into it;
+   the order a squad is under is painted red, as the chosen speed is */
 #bt-orders { position: absolute; left: 50%; bottom: var(--gap); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 8px 26px; pointer-events: auto; }
 #bt-orders .who { display: flex; align-items: center; gap: 8px; min-width: 150px; }
 #bt-orders.none .who { display: none; }
 #bt-orders .who :is(svg, img) { width: 44px; height: 44px; flex: none; }
 #bt-orders .who b { display: block; font: 700 16px/1.1 var(--serif); color: var(--on-wood-strong); }
 #bt-orders .who span { font-size: 12px; font-weight: 600; color: var(--on-wood-soft); font-variant-numeric: tabular-nums; }
-#bt-orders .btns { display: flex; gap: 6px; }
-.bt-btn { position: relative; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 2px 3px 2px 3px; cursor: var(--cur-hand, pointer); color: #f6efe0;
-  background: var(--tex-block-dark) var(--gx, 0) var(--gy, 0) / 240px 240px; box-shadow: var(--bevel-stone-dark); }
+#bt-orders .btns { display: flex; gap: 3px; padding: 3px; background: rgba(6, 2, 0, 0.55); box-shadow: var(--bevel-recess); }
+.bt-btn { position: relative; display: grid; place-items: center; width: 42px; height: 40px; padding: 0; border: 0; border-radius: 2px; cursor: var(--cur-hand, pointer); color: #33302a;
+  background: var(--tex-block) var(--gx, 0) var(--gy, 0) / 240px 240px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 -2px 0 rgba(30, 26, 18, 0.3); transition: transform 0.08s, filter 0.1s; }
 .bt-btn:nth-child(3n + 2) { --gx: -173px; --gy: -67px; }
 .bt-btn:nth-child(3n) { --gx: -111px; --gy: -151px; }
-.bt-btn:hover { filter: brightness(1.2); }
-.bt-btn:active { transform: translateY(1px); }
-.bt-btn.on { background: linear-gradient(180deg, rgba(226, 96, 70, 0.9), rgba(160, 44, 26, 0.94)), var(--tex-block-dark) 0 0 / 240px 240px; box-shadow: inset 0 0 0 1.5px var(--gilt), 0 0 0 1px #0f1012; }
-.bt-btn:disabled { opacity: 0.4; cursor: var(--cur-point, default); filter: none; }
-.bt-btn svg { width: 26px; height: 26px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6)); }
-.bt-btn kbd { position: absolute; right: 2px; bottom: 2px; min-width: 0; padding: 0 2px; background: none; box-shadow: none; font: 700 9px var(--sans); color: var(--gilt); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.7); }
+.bt-btn:hover:not(:disabled) { filter: brightness(1.08); }
+.bt-btn:active:not(:disabled) { transform: translateY(1px); }
+.bt-btn.on { background: linear-gradient(180deg, rgba(226, 96, 70, 0.9), rgba(176, 52, 32, 0.94)), var(--tex-block) var(--gx, 0) var(--gy, 0) / 240px 240px; color: var(--on-paint);
+  box-shadow: inset 0 0 0 1.5px var(--gilt), inset 0 3px 4px rgba(70, 8, 0, 0.5); }
+.bt-btn:disabled { cursor: var(--cur-point, default); filter: brightness(0.62) saturate(0.6); color: rgba(51, 48, 42, 0.55); }
+.bt-btn svg { width: 24px; height: 24px; filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55)); }
+.bt-btn.on svg { filter: drop-shadow(0 -1px 0 rgba(84, 10, 0, 0.7)); }
+.bt-btn kbd { position: absolute; right: 3px; bottom: 2px; min-width: 0; padding: 0; background: none; box-shadow: none; font: 700 9px var(--sans); color: #5a554a; text-shadow: var(--engrave); }
+.bt-btn.on kbd { color: var(--on-paint); text-shadow: none; }
 #bt-hint { font: italic 600 13px var(--serif); color: var(--on-wood-soft); padding: 0 6px; white-space: nowrap; }
+#bt-hint:empty { display: none; }
 
 #bt-tools { display: flex; gap: 6px; align-items: center; }
 #bt-tools .dockbtn { pointer-events: auto; }
@@ -64,6 +69,5 @@ body.army #bt-roster[hidden] { display: none; }
 body.army #bt-orders { left: var(--gap); bottom: var(--gap); transform: none; }
 body.army #bt-orders.none { display: none; }
 body.army #bt-orders .who { min-width: 132px; }
-/* narrow windows: the orders lose their hint to fit beside the build menu, and go above it when even that is too wide */
-@media (max-width: 1200px) { body.army #bt-hint { display: none; } }
+/* narrow windows: the orders go above the build menu when they cannot fit beside it */
 @media (max-width: 1010px) { body.army #bt-orders { bottom: calc(var(--gap) + var(--build-h, 124px) + 12px); } }

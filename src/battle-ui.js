@@ -169,7 +169,7 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
       const hp = list.reduce((n, s) => n + s.units.reduce((a, u) => a + u.hp, 0), 0), max = list.reduce((n, s) => n + s.units.length * STATS[s.kind].hp, 0);
       who.innerHTML = `${uIcon(same ? k : 'swordsman', null, me)}<div><b>${same ? (men > 1 ? plural(STATS[k].name) : STATS[k].name) : list.length + ' squads'}</b><span>${men} strong · ${Math.round((hp / max) * 100)}% fit</span></div>`;
       btns.style.display = '';
-      hint.textContent = level && list.every((s) => s.order === 'hold') ? 'Right-click to send them' : '';
+      hint.textContent = '';
       buttons.link.disabled = !(list.length > 1 && same);
       buttons.split.disabled = !list.some((s) => s.units.length > 1);
       buttons.storm.classList.toggle('on', list.some((s) => s.order === 'charge'));

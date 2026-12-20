@@ -19,9 +19,24 @@ import { artReady } from './ui-relief.js';
 const QUERY = new URLSearchParams(location.search);
 const DEMO = QUERY.get('demo');
 const BATTLE = DEMO === 'battle';
+// A level is kept in the browser's storage as it is played and picked up again on the next visit
+// (the demos are not; ?slot=name keeps saves and wins of its own, apart from the player's).
+const SLOT = (QUERY.get('slot') || '').replace(/[^a-z0-9]/gi, '');
+const saveKey = (L) => `hv-save-${L.scenario}${SLOT ? `-${SLOT}` : ''}`;
+const wonKey = (L) => `${saveKey(L)}-won`;
+const LAST_KEY = `hv-level${SLOT ? `-${SLOT}` : ''}`;
+const levelLink = (L) => `./?level=${L.id}${SLOT ? `&slot=${SLOT}` : ''}`;
+// What the player has of each level: a game in progress (`saved`), a win (`won`), and whether it is still shut
+// to them (`locked`): the first level is open from the start, and each one after it opens when the one before is won.
+function levelStatus(L) {
+  const has = (X) => { let won = false; try { won = !!localStorage.getItem(wonKey(X)); } catch {} return { saved: hasGame(saveKey(X)), won }; };
+  const st = has(L), before = LEVELS[L.id - 1];
+  return { ...st, locked: !!before && !has(before).won && !st.saved && !st.won, before };
+}
 let lastLevel = 1;
-try { lastLevel = localStorage.getItem('hv-level') || 1; } catch {}
-const LEVEL = DEMO ? null : LEVELS[QUERY.get('level')] || LEVELS[lastLevel] || LEVELS[1];
+try { lastLevel = localStorage.getItem(LAST_KEY) || 1; } catch {}
+if (!LEVELS[lastLevel] || levelStatus(LEVELS[lastLevel]).locked) lastLevel = 1; // (never a level that is still shut)
+const LEVEL = DEMO ? null : LEVELS[QUERY.get('level')] || LEVELS[lastLevel];
 const MENU = !!LEVEL && !LEVELS[QUERY.get('level')];
 document.body.classList.toggle('battle', BATTLE);
 document.body.classList.toggle('level', !!LEVEL);
@@ -40,16 +55,14 @@ const camera = new THREE.PerspectiveCamera(30, 1, 1, 4000);
 const post = createComposer(renderer, scene, camera, { aoRadius: 0.7, aoIntensity: 2.6 });
 
 const makeWorld = () => new World(11, { scenario: BATTLE ? 'battle' : LEVEL ? LEVEL.scenario : 'town' });
-// A level is kept in the browser's storage as it is played and picked up again on the next visit
-// (the demos are not; ?slot=name keeps a save of its own, apart from the player's).
-const SLOT = (QUERY.get('slot') || '').replace(/[^a-z0-9]/gi, '');
-const saveKey = (L) => `hv-save-${L.scenario}${SLOT ? `-${SLOT}` : ''}`;
-const levelLink = (L) => `./?level=${L.id}${SLOT ? `&slot=${SLOT}` : ''}`;
 const SAVE_KEY = LEVEL ? saveKey(LEVEL) : null;
 const opened = SAVE_KEY ? openGame(SAVE_KEY, makeWorld) : { world: makeWorld(), extra: {}, resumed: false };
 const world = opened.world;
 const savedCam = opened.resumed && opened.extra.cam ? opened.extra.cam : null;
 const view = new View(world, scene, renderer);
+// How flat the camera may lie. Under fog of war the sky must stay out of the frame (it is the one thing the dark
+// cannot cover), so the top of the picture may not rise to the horizon: half the lens's 30 degrees, and a little over.
+const MIN_PITCH = world.seen ? 0.32 : 0.2;
 initIcons({ renderer, scene, model: (type) => view.model(type), keys: Object.keys(BUILDINGS) }); // the HUD's building pictures are drawn from the models
 rushIcons(true); // (nothing to keep smooth while the loading screen is up)
 const audio = new GameAudio();
@@ -277,7 +290,7 @@ canvas.addEventListener('pointermove', (ev) => {
     drag.moved += Math.abs(dx) + Math.abs(dy);
     if (drag.moved > 4) canvas.classList.add('grab'); // the hand takes hold of the map to turn it, as it does to pan
     camGoal.yaw -= dx * 0.006;
-    camGoal.pitch = Math.max(0.2, Math.min(1.25, camGoal.pitch + dy * 0.004));
+    camGoal.pitch = Math.max(MIN_PITCH, Math.min(1.25, camGoal.pitch + dy * 0.004));
     cam.yaw = camGoal.yaw; cam.pitch = camGoal.pitch;
     drag.x = ev.clientX; drag.y = ev.clientY;
   } else if (drag.mode === 'pan') {
@@ -386,6 +399,7 @@ function updateCamera(dt) {
   if (keys.has('q')) camGoal.yaw += dt * 1.6;
   if (keys.has('e')) camGoal.yaw -= dt * 1.6;
   camGoal.tx = Math.max(0, Math.min(N, camGoal.tx));
+  camGoal.pitch = Math.max(MIN_PITCH, camGoal.pitch); // (a camera saved before the limit, or set from outside)
   camGoal.tz = Math.max(0, Math.min(N, camGoal.tz));
   if (campaign?.menu) camGoal.yaw += dt * 0.02; // the valley turns slowly behind the title menu
   if (glide > 0) glide -= dt;
@@ -408,23 +422,27 @@ const campaign = LEVEL ? initCampaign({
   world, level: LEVEL, menu: MENU, audio,
   resumed: opened.resumed, saved: opened.extra.campaign,
   link: levelLink,
-  status: (L) => { let won = false; try { won = !!localStorage.getItem(`${saveKey(L)}-won`); } catch {} return { saved: hasGame(saveKey(L)), won }; },
-  onWon() { try { localStorage.setItem(`${SAVE_KEY}-won`, '1'); } catch {} },
+  status: levelStatus,
+  onWon() { try { localStorage.setItem(wonKey(LEVEL), '1'); } catch {} },
   onBegin() {
     document.body.classList.remove('menu');
     Object.assign(camGoal, savedCam || LEVEL.cam);
     glide = 2.5;
     try { history.replaceState(null, '', levelLink(LEVEL)); } catch {}
   },
-  // start the level over: the save goes, and the page comes back straight into a fresh one
-  onNewGame() {
+  // wipe the slate: every level's save and every win go, and the page comes back to the title with only the first level open
+  onReset() {
     saving = false;
-    clearGame(SAVE_KEY);
-    location.assign(levelLink(LEVEL));
+    for (const L of Object.values(LEVELS)) {
+      clearGame(saveKey(L));
+      try { localStorage.removeItem(`${saveKey(L)}-won`); } catch {}
+    }
+    try { localStorage.removeItem(LAST_KEY); } catch {}
+    location.assign(`./${SLOT ? `?slot=${SLOT}` : ''}`);
   },
 }) : null;
 // the level being played is the one the title menu opens on next time
-if (LEVEL && !SLOT && !MENU) try { localStorage.setItem('hv-level', LEVEL.id); } catch {}
+if (LEVEL && !MENU) try { localStorage.setItem(LAST_KEY, LEVEL.id); } catch {}
 let saving = !!SAVE_KEY, saveT = 10;
 function saveNow() {
   if (!saving || !campaign || campaign.menu) return; // nothing to keep until the player has begun
