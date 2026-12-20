@@ -220,6 +220,8 @@ export const STATIONS = {
   coalmine: { kind: 'heap', anim: 'work', off: 0.7, tint: 'coal' }, ironmine: { kind: 'heap', anim: 'work', off: 0.7, tint: 'iron' }, goldmine: { kind: 'heap', anim: 'work', off: 0.7, tint: 'gold' },
 };
 const HUNGER = 900; // seconds from a full belly to an empty one
+const FULL = 6; // goods waiting at a building's door at which its worker stops until some are carried off
+const PATIENCE = 0.75; // carriers: each second somebody has waited counts like this many tiles less to walk
 const MUSTER_ORDER = ['militia', 'axeman', 'spearman', 'swordsman', 'pikeman', 'bowman', 'crossbowman'];
 // Mostly middling trees, with the odd sapling-sized one and a few giants.
 const treeSize = (r) => (r > 0.93 ? 1.4 + (r - 0.93) * 4 : 0.7 + r * 0.66);
@@ -480,6 +482,19 @@ export class World {
     return true;
   }
 
+  // What stands on a tile, for somebody stepping diagonally past its corner: 0 nothing, 1 a grown tree, 2 a
+  // rock, 3 water, a building or the edge of the map. Nobody cuts the corner of a house or of the lake, but a
+  // trunk can be brushed past on either hand and a single boulder edged round (not the gap between two, nor
+  // between a boulder and a trunk). Without that every stand of trees is a hedge and every outcrop a wall.
+  corner(x, z) {
+    if (x < 0 || z < 0 || x >= N || z >= N) return 3;
+    const i = z * N + x;
+    if (this.ground[i] === GROUND.WATER || this.bld[i]) return 3;
+    if (this.rockAt[i]) return 2;
+    const t = this.treeAt[i];
+    return t && this.trees.get(t - 1).growth > 0.35 ? 1 : 0;
+  }
+
   // Free, open ground: nothing built, planted or planned on it.
   isFree(x, z) {
     if (!this.inb(x, z)) return false;
@@ -521,7 +536,7 @@ export class World {
         const dx = DIRS[k][0], dz = DIRS[k][1];
         const nx = cx + dx, nz = cz + dz;
         if (!this.walkable(nx, nz)) continue;
-        if (k >= 4 && (!this.walkable(cx + dx, cz) || !this.walkable(cx, cz + dz))) continue;
+        if (k >= 4 && this.corner(cx + dx, cz) + this.corner(cx, cz + dz) > 2) continue;
         const ni = nz * N + nx;
         if (closed[ni] === gen) continue;
         const base = road[ni] === 2 ? 1 : fieldAt[ni] ? 3 : 2.1;
@@ -1043,11 +1058,13 @@ export class World {
 
   // ------------------------------------------------------------ economy ----
 
+  // Where to fetch a good from: a workshop door that has it rather than the storehouse, and before any other a
+  // door that is piled full, since its worker cannot go on until there is room again.
   findSource(res, x, z, exclude) {
     let best = null, bd = Infinity;
     for (const b of this.buildings) {
       if (b === exclude || b.state !== 'done' || b.cutOff > this.time || !(b.out[res] - b.outRes[res] > 0)) continue;
-      const d = Math.abs(b.ex - x) + Math.abs(b.ez - z);
+      const d = Math.abs(b.ex - x) + Math.abs(b.ez - z) - (this.outTotal(b) >= FULL ? 1000 : 0);
       if (d < bd) { bd = d; best = b; }
     }
     if (best) return best;
@@ -1055,9 +1072,24 @@ export class World {
     return null;
   }
 
+  // How many goods must leave a building's door before its worker can go on, beyond those a carrier is
+  // already coming for. (Horses are never carried, so a stable full of them is not waiting on anyone.)
+  clogged(b) {
+    let free = 0, spoken = 0;
+    for (const r in b.out) { spoken += b.outRes[r]; if (r !== 'horse') free += b.out[r] - b.outRes[r]; }
+    return Math.max(0, Math.min(free, this.outTotal(b) - (FULL - 1) - spoken));
+  }
+
+  // Hands out the carrying. Whatever somebody is standing idle for comes first, longest wait first:
+  //   - goods piled up at a door, so that the worker inside has had to stop
+  //   - a staffed workshop that has run out of something it works with
+  //   - a building site or a planned road with a builder waiting for materials
+  //   - an inn with a bare larder while villagers are hungry
+  // Each free carrier takes the nearest of these, except that a wait counts for more the longer it has gone
+  // on, so nobody is passed over for ever. After them the ordinary work, as carriers are left over: materials
+  // for building, topping up the workshops and the inn, and last taking finished goods back to the storehouse.
   dispatch() {
-    const idle = this.units.filter((u) => u.kind === 'carrier' && !u.task);
-    if (!idle.length) return;
+    const idle = this.units.filter((u) => u.kind === 'carrier' && !u.task && !u.meal); // (not one who is off to the inn)
     const nearest = (x, z) => {
       let bi = 0, bd = Infinity;
       for (let i = 0; i < idle.length; i++) {
@@ -1067,38 +1099,100 @@ export class World {
       return idle.splice(bi, 1)[0];
     };
 
-    const demands = [];
+    // Builders with nothing to do, less those a stone already lies ready for (or is on its way to).
+    let hands = 0;
+    for (const u of this.units) if (u.kind === 'builder' && !u.job) hands++;
+    for (const r of this.roadSites.values()) if (!r.claimed && (r.delivered || r.incoming)) hands--;
+    let hungry;
+
+    const urgent = [], needs = [];
     for (const b of this.buildings) {
+      // (when each wait began is kept on the building, so that whoever has waited longest is seen to first)
+      const was = b.stalled || {}, now = (b.stalled = {});
+      const since = (key) => (now[key] = was[key] ?? this.time);
       if (b.cutOff > this.time) continue; // nobody could find a way there just now
+      const had = (res) => !!this.findSource(res, b.ex, b.ez, b);
       if (b.state === 'site') {
+        let cost = 0, got = 0;
+        for (const res in b.def.cost) { cost += b.def.cost[res]; got += b.delivered[res] + b.incoming[res]; }
+        // all that was brought has been built in and nothing more is on its way
+        let starved = got - b.progress * cost < 0.5 && (b.builders > 0 || hands > 0);
+        if (starved && !b.builders) hands--;
         for (const res in b.def.cost) {
           let need = b.def.cost[res] - b.delivered[res] - b.incoming[res];
-          while (need-- > 0) demands.push({ b, res, x: b.ex, z: b.ez, prio: 0 });
+          if (need > 0 && starved && had(res)) { urgent.push({ b, res, since: since('site') }); starved = false; need--; }
+          while (need-- > 0) needs.push({ b, res, tier: 1 });
         }
-      } else
-        for (const res of b.def.in || b.def.accept || []) {
-          let need = (b.def.accept ? 2 : 3) - b.inp[res] - b.incoming[res];
-          while (need-- > 0) demands.push({ b, res, x: b.ex, z: b.ez, prio: b.def.accept ? 3 : 2 });
+      } else if (b.def.accept) {
+        let have = 0;
+        for (const res of b.def.accept) have += b.inp[res] + b.incoming[res];
+        let bare = b.type === 'inn' && have <= 0 && (hungry ??= this.units.some((u) => u.food < 0.3));
+        for (const res of b.def.accept) {
+          let need = 2 - b.inp[res] - b.incoming[res];
+          if (need > 0 && bare && had(res)) { urgent.push({ b, res, since: since('larder') }); bare = false; need--; }
+          while (need-- > 0) needs.push({ b, res, tier: 4 });
         }
+      } else {
+        const full = this.outTotal(b) >= FULL;
+        for (const res of b.def.in || []) {
+          let have = b.inp[res] + b.incoming[res];
+          if (have <= 0 && b.staffed && !full && had(res)) { urgent.push({ b, res, since: since('in ' + res) }); have++; }
+          for (; have < 3; have++) needs.push({ b, res, tier: have > 0 ? 3 : 2 }); // an empty bin before a half full one
+        }
+        for (let n = this.clogged(b); n > 0; n--) urgent.push({ from: b, since: since('out') });
+      }
     }
-    for (const r of this.roadSites.values())
-      if (!r.delivered && !r.incoming) demands.push({ road: r, res: 'stone', x: r.x, z: r.z, prio: 1 });
-    demands.sort((a, b) => a.prio - b.prio);
+    for (const r of this.roadSites.values()) {
+      const bare = !r.delivered && !r.incoming;
+      if (bare && hands > 0 && this.findSource('stone', r.x, r.z)) { hands--; urgent.push({ road: r, res: 'stone', since: (r.stalled ??= this.time) }); continue; }
+      r.stalled = undefined;
+      if (bare) needs.push({ road: r, res: 'stone', tier: 1.5 });
+    }
+    needs.sort((a, b) => a.tier - b.tier);
+    const at = (d) => (d.b ? { b: d.b } : { road: d.road });
+    const source = (d) => (d.b ? this.findSource(d.res, d.b.ex, d.b.ez, d.b) : this.findSource(d.res, d.road.x, d.road.z));
 
-    for (const d of demands) {
-      if (!idle.length) return;
-      const src = this.findSource(d.res, d.x, d.z, d.b);
-      if (!src) continue;
-      this.assign(nearest(src.ex, src.ez), src, d.b ? { b: d.b } : { road: d.road }, d.res);
+    while (urgent.length && idle.length) {
+      let best = null, bu = 0, bs = Infinity;
+      for (const j of urgent) {
+        if (j.from) {
+          // clearing a door: whichever good there is most of
+          j.src = this.clogged(j.from) && !(j.from.cutOff > this.time) ? j.from : null; // (else something handed out a moment ago is already taking it)
+          j.res = undefined;
+          for (const r in j.from.out) if (r !== 'horse' && j.from.out[r] - j.from.outRes[r] > (j.res ? j.from.out[j.res] - j.from.outRes[j.res] : 0)) j.res = r;
+        } else j.src = source(j);
+        if (!j.src) continue;
+        for (let i = 0; i < idle.length; i++) {
+          const s = Math.abs(idle[i].x - j.src.ex) + Math.abs(idle[i].z - j.src.ez) - (this.time - j.since) * PATIENCE;
+          if (s < bs) { bs = s; best = j; bu = i; }
+        }
+      }
+      if (!best) break;
+      urgent.splice(urgent.indexOf(best), 1);
+      let dst = at(best);
+      if (best.from) {
+        // to whoever wants the good, else to the storehouse
+        const want = needs.find((n) => !n.done && n.res === best.res && n.b !== best.from);
+        if (want) want.done = true;
+        dst = want ? at(want) : { b: this.store };
+      }
+      this.assign(idle.splice(bu, 1)[0], best.src, dst, best.res);
     }
-    // anything left over in a workshop goes back to the storehouse
-    for (const b of this.buildings) {
-      if (b.state !== 'done' || b.cutOff > this.time) continue;
+
+    for (const d of needs) {
+      if (!idle.length) return;
+      if (d.done) continue;
+      const src = source(d);
+      if (!src) continue;
+      this.assign(nearest(src.ex, src.ez), src, at(d), d.res);
+    }
+    // anything left over in a workshop goes back to the storehouse, the fullest door first
+    const doors = this.buildings.filter((b) => b.state === 'done' && !(b.cutOff > this.time)).sort((a, b) => this.outTotal(b) - this.outTotal(a));
+    for (const b of doors)
       for (const res in b.out) {
         if (res === 'horse') continue; // horses stay in their stable
         while (b.out[res] - b.outRes[res] > 0 && idle.length) this.assign(nearest(b.ex, b.ez), b, { b: this.store }, res);
       }
-    }
   }
 
   assign(u, src, dst, res) {
@@ -1321,21 +1415,41 @@ export class World {
     if (u.state === 'rest') {
       u.timer -= dt;
       if (u.timer > 0) return false;
-      if (this.outTotal(b) >= 6) { u.timer = 2; return false; }
+      if (this.outTotal(b) >= FULL) { u.timer = 2; return false; }
       return true;
     }
     return false;
   }
 
-  nearestOf(map, b, radius, pred) {
-    const list = [];
-    for (const o of map.values()) {
-      if (o.reserved || !pred(o)) continue;
-      const d = Math.hypot(o.x + 0.5 - b.cx, o.z + 0.5 - b.cz);
-      if (d <= radius) list.push([d, o]);
+  // The nearest few trees or rocks (`map`; `at` says which stands on each tile) within `radius` of a building,
+  // for its worker to try in turn. Nearest by the walk from the door, not as the crow flies: the stone that
+  // lies closest is often walled in on the near side by its neighbours, and reaching it means going right
+  // round the outcrop while another stands a few steps away. What cannot be reached at all is left out.
+  nearestOf(map, at, b, radius, pred) {
+    const gen = ++this._gen, g = this._g, stamp = this._stamp, closed = this._closed, heap = this._heap, road = this.road, fieldAt = this.fieldAt;
+    const out = [], seen = new Set();
+    heap.clear();
+    const start = b.ez * N + b.ex;
+    g[start] = 0; stamp[start] = gen;
+    heap.push(0, start);
+    while (heap.size && out.length < 5) {
+      const cur = heap.pop();
+      if (closed[cur] === gen) continue;
+      closed[cur] = gen;
+      const cx = cur % N, cz = (cur / N) | 0;
+      for (let k = 0; k < 8; k++) {
+        const dx = DIRS[k][0], dz = DIRS[k][1], nx = cx + dx, nz = cz + dz;
+        if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
+        const ni = nz * N + nx, o = at[ni] && map.get(at[ni] - 1);
+        // (standing here it is within arm's reach)
+        if (o && !seen.has(o)) { seen.add(o); if (!o.reserved && pred(o) && Math.hypot(o.x + 0.5 - b.cx, o.z + 0.5 - b.cz) <= radius) out.push(o); }
+        if (closed[ni] === gen || !this.walkable(nx, nz)) continue;
+        if (k >= 4 && this.corner(cx + dx, cz) + this.corner(cx, cz + dz) > 2) continue;
+        const ng = g[cur] + (road[ni] === 2 ? 1 : fieldAt[ni] ? 3 : 2.1) * (k >= 4 ? 1.4142 : 1);
+        if (stamp[ni] !== gen || ng < g[ni]) { g[ni] = ng; stamp[ni] = gen; heap.push(ng, ni); }
+      }
     }
-    list.sort((a, c) => a[0] - c[0]);
-    return list.slice(0, 5).map((e) => e[1]);
+    return out;
   }
 
   // Walk the last few steps straight to a spot (so the villager is drawn exactly
@@ -1355,7 +1469,7 @@ export class World {
     if (this.homeCycle(u, dt, 2.5)) {
       u.trips++;
       if (u.trips % 3 !== 0) {
-        for (const t of this.nearestOf(this.trees, b, 13, (t) => t.growth >= 1)) {
+        for (const t of this.nearestOf(this.trees, this.treeAt, b, 13, (t) => t.growth >= 1)) {
           u.hidden = false;
           if (this.go(u, t.x, t.z, true)) { t.reserved = true; u.target = t; u.state = 'toTree'; return; }
         }
@@ -1443,7 +1557,7 @@ export class World {
   mason(u, dt) {
     const b = u.home;
     if (this.homeCycle(u, dt, 2.5)) {
-      for (const r of this.nearestOf(this.rocks, b, 14, (r) => r.amount > 0)) {
+      for (const r of this.nearestOf(this.rocks, this.rockAt, b, 14, (r) => r.amount > 0)) {
         u.hidden = false;
         if (this.go(u, r.x, r.z, true)) { r.reserved = true; u.target = r; u.state = 'toRock'; return; }
       }
@@ -1567,7 +1681,7 @@ export class World {
         u.state = 'chore'; u.timer = chore.time * (0.8 + this.rng() * 0.6);
       } else if (u.state === 'chore') {
         u.dir = Math.PI;
-        u.anim = this.outTotal(b) >= 6 ? 'idle' : chore.anim; // nothing to do while the finished goods pile up
+        u.anim = this.outTotal(b) >= FULL ? 'idle' : chore.anim; // nothing to do while the finished goods pile up
         u.timer -= dt;
         if (u.timer <= 0) this.goHome(u);
       }
@@ -1654,7 +1768,7 @@ export class World {
       if (b.state !== 'done') continue;
       const d = b.def;
       if (d.in) {
-        if (b.staffed && d.in.every((r) => b.inp[r] > 0) && this.outTotal(b) < 6) {
+        if (b.staffed && d.in.every((r) => b.inp[r] > 0) && this.outTotal(b) < FULL) {
           b.active = true;
           b.work += dt;
           if (b.work >= (d.work || 7)) {

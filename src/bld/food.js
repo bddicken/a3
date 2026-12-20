@@ -160,7 +160,7 @@ export function mill() {
     g.pop();
     const a = (i + 0.5) * 2 * P8;
     g.push({ x: cx + Math.sin(a) * R3, y: y3b, z: cz + Math.cos(a) * R3, ry: a });
-    g.mat('wood', OAK).box(0, 0, -0.012, B * 1.1, h3, B * 1.1, { grain: 1 });
+    g.mat('wood', OAK).box(0, 0, -0.012, B * 1.1, h3 - 0.004, B * 1.1, { grain: 1 }); // (a hair short of the plaster's top: see timberBox)
     g.pop();
   }
 

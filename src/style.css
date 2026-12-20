@@ -40,19 +40,21 @@ img.bpic, img.rpic, img.upic { display: block; object-fit: contain; }
 #stock { display: flex; flex-wrap: nowrap; gap: 0 calc(14px * var(--fit, 1)); min-width: 0; padding: 0; white-space: nowrap; }
 /* the stores are counted straight on the board, a little space between one kind of goods and the next */
 .resgroup { display: flex; flex-wrap: nowrap; flex: none; gap: 0 calc(4px * var(--fit, 1)); align-items: center; height: 40px; }
-.resgroup:empty, .resgroup:not(:has(.res:not(.opt.zero))) { display: none; }
+.resgroup:empty, .resgroup:not(:has(.res:not(.opt.unseen))) { display: none; }
 .res { display: flex; flex: none; align-items: center; gap: calc(4px * var(--fit, 1)); height: 40px; padding: 0 calc(2px * var(--fit, 1)); font-variant-numeric: tabular-nums; }
 .res :is(svg, img) { width: calc(26px * var(--fit, 1)); height: calc(26px * var(--fit, 1)); }
-.res b { font: 700 calc(11px + 3.5px * var(--fit, 1)) / 1 var(--sans); min-width: 9px; letter-spacing: -0.01em; color: var(--on-wood-strong); }
+/* each count has a slot three figures wide (of figures all one width), so a good going from 9 to 10 or 99 to 100 moves nothing */
+.res b { font: 700 calc(11px + 3.5px * var(--fit, 1)) / 1 var(--sans); min-width: 3ch; color: var(--on-wood-strong); }
+.many .res b { min-width: 2ch; }
 .res.zero { opacity: 0.5; }
-.res.opt.zero { display: none; }
+.res.opt.unseen { display: none; }
 .res:hover b, .chip:hover b { color: #fff; }
 
 #status { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 22px; flex: none; }
 #pop { display: flex; gap: 6px; height: 40px; }
 .chip { display: flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
 .chip :is(svg, img) { width: 32px; height: 32px; }
-.chip b { font: 700 14.5px/1 var(--sans); min-width: 15px; color: var(--on-wood-strong); }
+.chip b { font: 700 14.5px/1 var(--sans); min-width: 2ch; color: var(--on-wood-strong); }
 
 /* a row of stone keys in a slot cut into the board; the chosen one is painted red */
 .seg { display: flex; gap: 3px; padding: 3px; background: rgba(6, 2, 0, 0.55); box-shadow: var(--bevel-recess); }

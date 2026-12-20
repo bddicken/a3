@@ -173,19 +173,27 @@ export function initUI({ world, onTool, onStyle, onTime, onUnitScale, onSpeed, o
   }
 
   // --------------------------------------------------------------- stores ----
-  // the building goods always show; everything else appears once you have some
+  // Nothing on this board moves as the counts go up and down. On a level every good has its place from the
+  // start, with room for three figures, and what there is none of is only drawn fainter. The demo town has
+  // every good there is, too many for one line: there the building goods always show and each of the others
+  // takes its place the first time there is some of it, and then keeps it.
 
+  const seen = new Set();
   function renderStock() {
+    const all = !!world.resGroups;
+    $('stock').classList.toggle('many', !all);
     $('stock').innerHTML = (world.resGroups || RES_GROUPS).map(([name, list], gi) =>
       `<div class="resgroup" data-group="${name}" title="${GROUP_TITLES[name] || name}">` + list.map((r) =>
-        `<div class="res${gi ? ' opt' : ''}" title="${rName(r)}">${rIcon(r, P)}<b data-res="${r}">0</b></div>`).join('') + '</div>').join('');
+        `<div class="res${gi && !all ? ' opt' : ''}" title="${rName(r)}">${rIcon(r, P)}<b data-res="${r}">0</b></div>`).join('') + '</div>').join('');
     paintStock(true);
   }
   function paintStock(force) {
     for (const el of $('stock').querySelectorAll('[data-res]')) {
-      const n = world.stock[el.dataset.res] || 0;
+      const r = el.dataset.res, n = world.stock[r] || 0;
       if (el.textContent !== String(n)) el.textContent = n;
+      if (n) seen.add(r);
       el.parentNode.classList.toggle('zero', !n);
+      el.parentNode.classList.toggle('unseen', !seen.has(r));
     }
     fitStock(force);
   }
@@ -205,7 +213,7 @@ export function initUI({ world, onTool, onStyle, onTime, onUnitScale, onSpeed, o
     const beside = getComputedStyle(top).flexWrap === 'nowrap' ? status.offsetWidth + 12 : 0;
     const room = top.clientWidth - beside - (bar.offsetWidth - el.offsetWidth) - 1;
     let fit = 1;
-    for (let k = 0; k < 4 && el.scrollWidth > room && fit > 0.5; k++) {
+    for (let k = 0; k < 8 && el.scrollWidth > room && fit > 0.5; k++) { // (the figures keep their width, so it takes a few goes)
       fit = Math.max(0.5, fit * (room / el.scrollWidth) * 0.99);
       el.style.setProperty('--fit', fit.toFixed(3));
     }

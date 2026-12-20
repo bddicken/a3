@@ -103,13 +103,15 @@ export function buttress(g, x, y0, z, face, w, h, depth) {
 // Wattle-and-daub box with an exposed oak frame.
 export function timberBox(g, cx, y0, cz, w, h, d, o = {}) {
   const e = 0.014, t = 0.032, hx = w / 2, hz = d / 2;
-  g.mat('plaster', o.plaster || '#ffffff').box(cx, y0, cz, w, h, d);
+  // The tops of the daub, the wall plates and the corner posts each stop a hair short of the next. While the
+  // roof is not yet on they are looked down on, and three surfaces at one height would fight over every pixel.
+  g.mat('plaster', o.plaster || '#ffffff').box(cx, y0, cz, w, h - 0.006, d);
   g.mat('wood', o.timber || OAK);
   for (const sx of [-1, 1])
     for (const sz of [-1, 1]) g.box(cx + sx * (hx - B / 2 + e), y0, cz + sz * (hz - B / 2 + e), B * 1.15, h, B * 1.15, { grain: 1 });
   for (const yy of [y0, y0 + h - B]) {
-    for (const sz of [-1, 1]) g.box(cx, yy, cz + sz * (hz - B / 2 + e), w + 2 * e, B, B, { grain: 0 });
-    for (const sx of [-1, 1]) g.box(cx + sx * (hx - B / 2 + e), yy, cz, B, B, d + 2 * e, { grain: 2 });
+    for (const sz of [-1, 1]) g.box(cx, yy, cz + sz * (hz - B / 2 + e), w + 2 * e, B - 0.002, B, { grain: 0 });
+    for (const sx of [-1, 1]) g.box(cx + sx * (hx - B / 2 + e), yy, cz, B, B - 0.004, d + 2 * e, { grain: 2 });
   }
   const sp = o.studs || 0.4, mid = y0 + h * 0.5;
   // front / back
