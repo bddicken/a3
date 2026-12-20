@@ -266,7 +266,7 @@ export function initUI({ world, onTool, onStyle, onTime, onUnitScale, onSpeed, o
           `<button class="act unit" data-act="train" data-arg="${k}" title="Train a ${k} for 1 gold" ${free('gold') < 1 ? 'disabled' : ''}>${uIcon(k, P)}<span class="nm">${cap(k)}</span><span class="cost">1${icon('gold')}</span></button>`).join('') + '</div>';
       }
       if (d.recruit) {
-        html += '<h3>Recruit</h3><div class="acts">' + Object.entries(SOLDIERS).map(([k, s]) => {
+        html += '<h3>Recruit</h3><div class="acts">' + Object.entries(SOLDIERS).filter(([k]) => !world.soldierKinds || world.soldierKinds.includes(k)).map(([k, s]) => {
           const kit = Object.keys(s.kit).map((r) => `<span class="ico${have(r) < s.kit[r] ? ' lack' : ''}" title="${rName(r)}: ${have(r)} ${r === 'horse' ? 'at the stables' : 'in store'}">${rIcon(r, P)}</span>`).join('');
           return `<button class="act" data-act="recruit" data-arg="${k}" ${world.canRecruit(k) ? '' : 'disabled'}>${uIcon(k, P)}<span class="nm">${s.name}</span><span class="kit">${kit}</span><span class="seal">+</span></button>`;
         }).join('') + '</div>';
@@ -350,11 +350,12 @@ export function initUI({ world, onTool, onStyle, onTime, onUnitScale, onSpeed, o
     update() {
       paintStock();
       paintCosts();
-      const count = (f) => world.units.filter(f).length;
+      const own = world.units.filter((u) => !u.dead && u.team !== 1); // the enemy's men are not ours to count
+      const count = (f) => own.filter(f).length;
       const carriers = count((u) => u.kind === 'carrier'), builders = count((u) => u.kind === 'builder'), soldiers = count((u) => SOLDIER_KINDS.includes(u.kind));
       const chip = (k, name, n) => `<span class="chip" title="${name}">${uIcon(k, P)}<b>${n}</b></span>`;
       const pop = chip('carrier', 'Carriers', carriers) + chip('builder', 'Builders', builders) +
-        chip('worker', 'Workers', world.units.length - carriers - builders - soldiers) + chip('soldier', 'Soldiers', soldiers);
+        chip('worker', 'Workers', own.length - carriers - builders - soldiers) + chip('soldier', 'Soldiers', soldiers);
       if (pop !== popHtml) $('pop').innerHTML = popHtml = pop;
       if (selected) renderInfo();
     },

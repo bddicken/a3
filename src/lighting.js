@@ -33,6 +33,39 @@ const ATMO = {
 };
 // How far from the eye the air stays perfectly clear, in world units (0 = haze from the lens on).
 export function setClearDistance(d) { ATMO.hazeDir[3] = d; }
+// Fog of war: a map of the land, white where it is known and black where it is not, that every surface in the
+// world is multiplied by according to where it stands. So whatever is in the dark (ground, trees, tents, men,
+// their banners, the smoke of their fire) is black on black, and nothing has to be hidden one thing at a time.
+// `u` = [how strongly it is on (0 = no fog in this world), the map's width in tiles]. A material that must never
+// be darkened (the moon) defines HV_NO_SHROUD.
+export const SHROUD = { u: new Float32Array([0, 64, 0, 0]), map: { value: null } };
+{
+  const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  white.needsUpdate = true;
+  SHROUD.map.value = SHROUD.none = white;
+  // (a texture cannot be shared through three's uniform tables as the arrays above are, since it copies those
+  // for every material: so it is handed over as each material is compiled. A material with a hook of its own
+  // calls this one from it.)
+  SHROUD.hook = (sh) => { sh.uniforms.hvShroud = SHROUD.uniform; sh.uniforms.hvShroudMap = SHROUD.map; };
+  SHROUD.uniform = { value: SHROUD.u };
+  THREE.Material.prototype.onBeforeCompile = SHROUD.hook;
+  const C = THREE.ShaderChunk;
+  if (!C.fog_pars_fragment.includes('hvShroud')) {
+    C.fog_pars_vertex += '\n#ifndef HV_NO_SHROUD\n\tvarying vec2 vHvShroud;\n#endif\n';
+    C.fog_vertex += '\n#ifndef HV_NO_SHROUD\n\tvHvShroud = ( ( mvPosition.xyz - viewMatrix[ 3 ].xyz ) * mat3( viewMatrix ) ).xz;\n#endif\n';
+    C.fog_pars_fragment += '\n#ifndef HV_NO_SHROUD\n\tuniform vec4 hvShroud;\n\tuniform sampler2D hvShroudMap;\n\tvarying vec2 vHvShroud;\n#endif\n';
+    SHROUD.glsl = `
+      #ifndef HV_NO_SHROUD
+        if ( hvShroud.x > 0.0 ) {
+          // (the map itself ends in the dark: nothing is known of what lies beyond it)
+          vec2 hvEdge = min( vHvShroud, hvShroud.y - vHvShroud );
+          float hvSeen = texture2D( hvShroudMap, vHvShroud / hvShroud.y ).r * smoothstep( 0.0, 3.0, min( hvEdge.x, hvEdge.y ) );
+          gl_FragColor.rgb *= mix( 1.0, hvSeen * hvSeen, hvShroud.x );
+        }
+      #endif
+    `;
+  }
+}
 {
   const C = THREE.ShaderChunk;
   for (const k of ['basic', 'lambert', 'phong', 'standard', 'physical', 'toon', 'points', 'sprite']) {
@@ -97,6 +130,7 @@ export function setClearDistance(d) { ATMO.hazeDir[3] = d; }
       #endif
     `;
   }
+  if (SHROUD.glsl && !C.fog_fragment.includes('hvShroud')) C.fog_fragment += SHROUD.glsl; // (last: the dark covers the haze too)
 }
 
 export function setupRenderer(canvas) {
@@ -220,6 +254,7 @@ export class Lighting {
     const mt = new THREE.CanvasTexture(mc);
     mt.colorSpace = THREE.SRGBColorSpace;
     this.moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: mt, fog: false, depthWrite: false, transparent: true }));
+    this.moon.material.defines = { HV_NO_SHROUD: '' }; // (it hangs far outside the map)
     this.moon.scale.setScalar(420);
     this.nightSky.visible = this.stars.visible = this.moon.visible = false;
     scene.add(this.nightSky, this.stars, this.moon);

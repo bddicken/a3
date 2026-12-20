@@ -86,6 +86,7 @@ export function saveText(world, extra = {}) {
     if (k[0] === '_' || k === 'events' || k === 'removed' || typeof world[k] === 'function') continue;
     state[k] = world[k];
   }
+  if (world.battle) state.battle = world.battle.keep(); // the soldiers' squads and orders, where a level has an enemy
   return JSON.stringify({ v: SAVE_VERSION, scenario: world.scenario, at: Date.now(), extra, world: pack(state) });
 }
 
@@ -97,7 +98,11 @@ export function loadText(world, text) {
   if (!data || data.v !== SAVE_VERSION || data.scenario !== world.scenario || !Array.isArray(data.world)) return null;
   const state = unpack(data.world);
   for (const b of state.buildings) if (!b.def) return null; // a kind of building this version no longer has
+  const fight = state.battle;
+  delete state.battle;
+  if (!!fight !== !!world.battle) return null;
   Object.assign(world, state);
+  if (fight) world.battle.restore(fight);
   world.events.length = 0;
   if (world.removed) world.removed.length = 0;
   world.groundDirty = world.terrainDirty = true;

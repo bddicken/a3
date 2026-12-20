@@ -19,6 +19,7 @@ import { OAK, HP, crate } from './kit.js';
 import { mulberry32 } from './noise.js';
 import { makeVillager, animateVillager, disposeVillager, goodsParts, VILLAGER_KINDS } from './people.js';
 import { TEAMS } from './battle.js';
+import { SHROUD } from './lighting.js';
 
 const PX = 432; // every picture is drawn this large (and multisampled), then scaled down
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -502,6 +503,8 @@ function shoot(id) {
   const lend = (name, vals) => { const a = U[name]?.value; if (a) { saved.push([a, Array.from(a)]); a.set(vals); } };
   lend('hvSun', [SUN.x, SUN.y, SUN.z, 0]);
   lend('hvRim', [0.6, 0.565, 0.52, 0.35]);
+  saved.push([SHROUD.u, Array.from(SHROUD.u)]); // (and no fog of war over a picture for the HUD)
+  SHROUD.u[0] = 0;
 
   r.postMat.uniforms.uExposure.value = t.exposure;
   const was = { target: R.getRenderTarget(), auto: R.autoClear, alpha: R.getClearAlpha(), colour: R.getClearColor(new THREE.Color()) };

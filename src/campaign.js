@@ -1,14 +1,15 @@
 // The game proper: the title menu, each level's goals, and the banner when they are met.
 // (The village and battle demos are separate sandboxes and have none of this.)
 import { BUILDINGS, RES_NAMES } from './world.js';
-import { bIcon, rIcon } from './ui.js';
+import { bIcon, rIcon, uIcon } from './ui.js';
 import { STYLES } from './styles.js';
 
 // A goal is one of: { build: type } a finished building, { road: n } tiles of road laid,
-// { make: good, n } goods produced.
+// { make: good, n } goods produced, { muster: n } soldiers turned out by the barracks,
+// { rout: true } the enemy's camp beaten to the last man.
 export const LEVELS = {
   1: {
-    n: 'I', name: 'The First Hearth', scenario: 'level1',
+    id: 1, n: 'I', name: 'The First Hearth', scenario: 'level1',
     brief: 'Raise a village that feeds itself.',
     cam: { tx: 33.5, tz: 36, yaw: 0.36, pitch: 0.59, dist: 30 },
     menuCam: { tx: 31, tz: 37, yaw: 0.7, pitch: 0.42, dist: 46 },
@@ -16,6 +17,16 @@ export const LEVELS = {
       { build: 'woodcutter' }, { build: 'sawmill' }, { build: 'quarry' }, { road: 8 },
       { build: 'farm' }, { build: 'mill' }, { build: 'bakery' }, { build: 'inn' },
       { make: 'bread', n: 12 },
+    ],
+  },
+  2: {
+    id: 2, n: 'II', name: "Raiders' Ford", scenario: 'level2',
+    brief: 'Arm the village and drive the raiders from their camp across the river.',
+    cam: { tx: 30.5, tz: 41.5, yaw: 0.3, pitch: 0.59, dist: 34 },
+    menuCam: { tx: 31, tz: 41, yaw: 0.8, pitch: 0.5, dist: 40 }, // (close on the village: the rest of the vale is still in the fog of war)
+    goals: [
+      { build: 'pigfarm' }, { build: 'butcher' }, { build: 'tannery' }, { build: 'weaponshop' }, { build: 'armorshop' },
+      { build: 'barracks' }, { muster: 12 }, { rout: true },
     ],
   },
 };
@@ -39,7 +50,8 @@ const $ = (id) => document.getElementById(id);
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 // `resumed`: the world was picked up from a save, and `saved` is what this kept with it (see `save` below).
-export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying, onNewGame, resumed = false, saved = null }) {
+// `link(L)` is the address of level L, `status(L)` what the player has of it: { saved, won }; `onWon()` notes a win.
+export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying, onNewGame, resumed = false, saved = null, link = (L) => `./?level=${L.id}`, status = () => ({}), onWon = null }) {
   const P = STYLES.summer.pal;
   const goalsEl = $('goals'), menuEl = $('menu'), winEl = $('victory');
   let open = menu, won = !!saved?.won, t0 = saved?.t0 ?? world.time, folded = false;
@@ -51,8 +63,14 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
     <div class="sign wood">
       ${CREST}
       <h1>Axe <i>&amp;</i> Acre</h1>
-      <button class="begin btn-stone" id="begin" title="${level.brief}"><small>${level.n}</small><span>${level.name}</span><em>${resumed ? 'Continue' : 'Begin'}</em></button>
-      ${resumed ? '<button class="again btn-stone" id="newgame" title="Start this level again from the beginning">New game</button>' : ''}
+      ${Object.values(LEVELS).map((L) => {
+        const st = status(L), inner = `<small>${L.n}</small><span>${L.name}${st.won ? TICK : ''}</span>`;
+        // the level standing behind the menu begins where it is; another one loads its own valley
+        return L === level
+          ? `<button class="begin btn-stone" id="begin" title="${L.brief}">${inner}<em>${resumed ? 'Continue' : 'Begin'}</em></button>`
+          : `<a class="begin btn-stone" href="${link(L)}" title="${L.brief}">${inner}<em>${st.saved ? 'Continue' : 'Begin'}</em></a>`;
+      }).join('')}
+      ${resumed ? `<button class="again btn-stone" id="newgame" title="Start ${level.name} again from the beginning">New game <small>${level.n}</small></button>` : ''}
       <nav>
         <a class="btn-stone" href="./?demo=town" title="A finished village to look around">Village</a>
         <a class="btn-stone" href="./?demo=battle" title="Two armies on an open field">Battle</a>
@@ -80,7 +98,7 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
       again.textContent = 'Lose this village?';
       again.classList.add('sure');
       clearTimeout(t);
-      t = setTimeout(() => { sure = false; again.textContent = 'New game'; again.classList.remove('sure'); }, 3500);
+      t = setTimeout(() => { sure = false; again.innerHTML = `New game <small>${level.n}</small>`; again.classList.remove('sure'); }, 3500);
     };
   }
 
@@ -90,11 +108,15 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
       const done = world.buildings.some((b) => b.type === g.build && b.state === 'done');
       return { done, busy: !done && world.buildings.some((b) => b.type === g.build) };
     }
-    const have = g.road ? world.roadsBuilt() - world.roads0 : world.made[g.make] || 0, need = g.road || g.n;
+    if (g.rout) {
+      const B = world.battle, all = B?.foes0 || 0, left = B ? B.alive(1) : 0;
+      return { done: all > 0 && !left, busy: left < all, count: `${all - left}/${all}` };
+    }
+    const have = g.road ? world.roadsBuilt() - world.roads0 : g.muster ? world.mustered || 0 : world.made[g.make] || 0, need = g.road || g.muster || g.n;
     return { done: have >= need, busy: have > 0, count: `${Math.min(have, need)}/${need}` };
   };
-  const label = (g) => g.build ? BUILDINGS[g.build].short || BUILDINGS[g.build].name : g.road ? 'Roads' : RES_NAMES[g.make];
-  const icon = (g) => g.build ? bIcon(g.build, P) : g.road ? bIcon('road', P) : rIcon(g.make, P);
+  const label = (g) => g.build ? BUILDINGS[g.build].short || BUILDINGS[g.build].name : g.road ? 'Roads' : g.muster ? 'Soldiers' : g.rout ? 'Raiders beaten' : RES_NAMES[g.make];
+  const icon = (g) => g.build ? bIcon(g.build, P) : g.road ? bIcon('road', P) : g.muster ? uIcon('axeman', P, 0) : g.rout ? uIcon('militia', P, 1) : rIcon(g.make, P);
 
   goalsEl.innerHTML = `<div class="wood">
     <button class="head" title="${level.brief}"><small>${level.n}</small><b>${level.name}</b><span class="tally"></span></button>
@@ -106,13 +128,17 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
   const was = level.goals.map((_, i) => !!saved?.was?.[i]);
 
   // ------------------------------------------------------------- victory ----
+  const nextLevel = LEVELS[level.id + 1];
+  if (won) onWon?.(); // a level won before this was kept track of
   function win() {
     won = true;
+    onWon?.();
     winEl.innerHTML = `
       <div class="hang"><div class="sign wood">
         ${LAUREL}
         <h1>Victory</h1>
         <p><b>${level.name}</b><span>${clock(world.time - t0)}</span></p>
+        ${nextLevel ? `<a class="begin btn-stone" href="${link(nextLevel)}" title="${nextLevel.brief}"><small>${nextLevel.n}</small><span>${nextLevel.name}</span><em>Next</em></a>` : ''}
         <nav><button class="btn-stone" id="keep">Keep playing</button><a class="btn-stone" href="./">Menu</a></nav>
       </div></div>`;
     winEl.hidden = false;
@@ -138,6 +164,7 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
     tally.textContent = `${n}/${rows.length}`;
     // point out, in the build menu, the thing to build next
     const g = level.goals[next], want = !g || open ? null : g.build || (g.road ? 'road' : null);
+    goalsEl.dataset.next = g ? Object.keys(g)[0] : '';
     const gi = g?.build ? (world.buildGroups || []).findIndex(([, list]) => list.includes(g.build)) : -1;
     for (const b of document.querySelectorAll('#buildbar .items button')) b.classList.toggle('hint', b.dataset.tool === want);
     document.querySelectorAll('#buildbar .tabs button').forEach((b, i) => b.classList.toggle('hint', i === gi && !b.classList.contains('on')));

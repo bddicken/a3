@@ -198,6 +198,10 @@ export const SOLDIER_KINDS = ['guard', ...Object.keys(SOLDIERS)];
 
 const VILLAGE = { x: 31.5, z: 35.5, r: 9.5 };
 const LEVEL1 = { x: 33.5, z: 35.5, r: 5.5 };
+// The second level: a village south of a river, a raiders' camp on the rise beyond it, one ford between.
+const LEVEL2 = { x: 30.5, z: 42.5, r: 7 };
+const CAMP = { x: 40.5, z: 13.5 }, FORD = { x: 30 };
+const riverZ = (x) => 25.5 + Math.sin(x * 0.16 + 0.6) * 2.2 + Math.sin(x * 0.07 + 2) * 1.3;
 // Which routine runs each kind of villager (default: the one named after it).
 const BRAIN = {
   sawyer: 'insider', miller: 'insider', baker: 'insider', swineherd: 'insider', butcher: 'insider', vintner: 'insider',
@@ -219,6 +223,12 @@ export const STATIONS = {
   smelter: { kind: 'crucible', anim: 'stoke', off: 0.56 }, mint: { kind: 'crucible', anim: 'stoke', off: 0.56 },
   coalmine: { kind: 'heap', anim: 'work', off: 0.7, tint: 'coal' }, ironmine: { kind: 'heap', anim: 'work', off: 0.7, tint: 'iron' }, goldmine: { kind: 'heap', anim: 'work', off: 0.7, tint: 'gold' },
 };
+// Who holds the raiders' camp in the second level: [kind, men, files, place across the camp, place in front of the fire].
+// (Set with tools/level2-sim.mjs so that the twelve soldiers the level asks for, sent straight at the camp with no
+// more thought than that, win about three times in four, nine rarely do, and fifteen always.)
+export const RAIDERS = [['militia', 6, 3, -3.4, 2.4], ['axeman', 3, 3, 0, 3.2], ['spearman', 3, 3, 3.4, 2.4], ['bowman', 3, 3, 0, 1.2]];
+// How far each of ours can see into the fog of war, in tiles.
+const SIGHT = { house: 10, site: 6, villager: 6, soldier: 10 };
 const HUNGER = 900; // seconds from a full belly to an empty one
 const MUSTER_ORDER = ['militia', 'axeman', 'spearman', 'swordsman', 'pikeman', 'bowman', 'crossbowman'];
 // Mostly middling trees, with the odd sapling-sized one and a few giants.
@@ -263,10 +273,11 @@ class Heap {
 }
 
 export class World {
-  // scenario: 'town' (the demo village), 'battle' (two armies on an open field) or 'level1' (the first level of the game)
+  // scenario: 'town' (the demo village), 'battle' (two armies on an open field), or a level of the game:
+  // 'level1' (an empty valley to settle) or 'level2' (a village to arm against the raiders over the river)
   constructor(seed = 11, opts = {}) {
     this.scenario = opts.scenario || 'town';
-    this.centre = this.scenario === 'level1' ? LEVEL1 : VILLAGE; // where the settlement stands
+    this.centre = this.scenario === 'level1' ? LEVEL1 : this.scenario === 'level2' ? LEVEL2 : VILLAGE; // where the settlement stands
     this.made = {}; // how much of each good has been produced, for the level's goals
     this.rng = mulberry32(seed);
     this.nH = makeNoise(seed * 3 + 1);
@@ -280,6 +291,13 @@ export class World {
     this.treeAt = new Int32Array(N * N); // tree id + 1
     this.rockAt = new Int32Array(N * N); // rock id + 1
     this.fieldAt = new Int32Array(N * N); // field id + 1
+    this.propAt = new Uint8Array(N * N); // 1 where something stands that is not a building: a tent, a fire, a line of stakes
+    this.props = []; // { id, kind, x, z, rot }: what the raiders have put up (see setupLevel2)
+    this.mustered = 0; // soldiers the barracks has turned out
+    this.inland = this.scenario === 'level2'; // no sea round this map: the land runs on beyond its edges
+    this.seen = null; // fog of war, where a level has it: a mark on every tile that has been looked at (see seenAt)
+    this.seenN = 0;
+    this.lookT = 0;
 
     this.trees = new Map();
     this.rocks = new Map();
@@ -311,6 +329,7 @@ export class World {
     this.generate();
     if (this.scenario === 'battle') this.battle = new Battle(this, opts.battle);
     else if (this.scenario === 'level1') this.setupLevel1();
+    else if (this.scenario === 'level2') this.setupLevel2(opts);
     else this.setupStart();
   }
 
@@ -341,6 +360,23 @@ export class World {
       const e = Math.min(x, z, N - x, N - z) + (fbm(this.nH, x * 0.2, z * 0.2 + 90, 2) - 0.5) * 5;
       return lerp(-1.7, h, smoothstep(1.5, 8, e));
     }
+    if (this.scenario === 'level2') {
+      // a broad vale cut in two by a river: the village meadow to the south, the raiders' rise to the north,
+      // crags in the north-west and a stony shoulder east of the village
+      let h = 0.85 + (fbm(this.nH, x * 0.05 + 21, z * 0.05 + 9, 3) - 0.5) * 1.7;
+      h = Math.max(h, 0.5);
+      h += this.blob(x, z, 11, 9, 12) * 2.1 + this.blob(x, z, 54, 40, 9) * 1.3;
+      h = lerp(h, 0.8, this.blob(x, z, LEVEL2.x, LEVEL2.z, 21) * 0.93);
+      h = lerp(h, 1.2, this.blob(x, z, CAMP.x, CAMP.z, 12) * 0.92);
+      // this is inland country, not an island: the land runs on past the edge of the map on every side,
+      // rising into the wooded hills that close the vale in
+      const e = Math.min(x, z, N - x, N - z) + (fbm(this.nH, x * 0.2, z * 0.2 + 90, 2) - 0.5) * 5;
+      h += (1 - smoothstep(1.5, 10, e)) * 1.5;
+      // the river comes in at one side and leaves at the other; at the ford its bed comes up to a bank
+      // of shingle that can be walked over
+      const bed = lerp(-0.85, 0.1, 1 - smoothstep(2.3, 4.2, Math.abs(x - FORD.x)));
+      return lerp(h, bed, 1 - smoothstep(0.9, 3.0, Math.abs(z - riverZ(x))));
+    }
     let h = (fbm(this.nH, x * 0.05, z * 0.05, 4) - 0.5) * 3.4 + 1.0;
     h = Math.max(h, 0.42 + (fbm(this.nH, x * 0.11 + 40, z * 0.11, 2) - 0.5) * 0.5);
     // rocky high ground to the north-west
@@ -364,6 +400,9 @@ export class World {
     let f = fbm(this.nF, x * 0.085 + 10, z * 0.085 + 10, 3);
     if (this.scenario === 'level1') // woods to the north, a copse to the east, more along the river
       return f + this.blob(x, z, 33, 23, 10) * 0.34 + this.blob(x, z, 47, 39, 9) * 0.3 + this.blob(x, z, 27, 53, 8) * 0.22 + this.blob(x, z, 7, 30, 10) * 0.3;
+    if (this.scenario === 'level2') // woods west of the village and south-east of it, and either side of the raiders' rise
+      return f + this.blob(x, z, 12, 41, 11) * 0.36 + this.blob(x, z, 48, 53, 9) * 0.3 + this.blob(x, z, 20, 13, 10) * 0.3 + this.blob(x, z, 57, 17, 9) * 0.3 + this.blob(x, z, 51, 31, 7) * 0.2 +
+        (1 - smoothstep(2, 8, Math.min(x, z, N - x, N - z))) * 0.3; // and the hills all round are wooded
     f += this.blob(x, z, 47, 31, 9) * 0.3;
     f += this.blob(x, z, 30, 20, 8) * 0.25;
     f += this.blob(x, z, 36, 50, 8) * 0.2;
@@ -405,6 +444,24 @@ export class World {
           if (((hilly > 0.3 && rk > 0.55) || outcrop) && rng() < 0.8) this.addRock(x, z);
           else if ((!field && this.forestAt(x, z) > 0.56 && rng() < 0.5) || rng() < 0.008) {
             const pine = hilly > 0.2 || fbm(this.nR, x * 0.07 + 30, z * 0.07, 2) > 0.58;
+            this.addTree(x, z, pine ? 'pine' : this.species(x, z, rng()), 1, true);
+          }
+        }
+      return;
+    }
+    if (this.scenario === 'level2') {
+      for (let z = 1; z < N - 1; z++)
+        for (let x = 1; x < N - 1; x++) {
+          if (this.ground[this.idx(x, z)] !== GROUND.GRASS) continue;
+          if (Math.hypot(x + 0.5 - LEVEL2.x, z + 0.5 - LEVEL2.z) < LEVEL2.r) continue; // the village green
+          if (Math.hypot(x + 0.5 - CAMP.x, z + 0.5 - CAMP.z) < 7.5) continue; // the raiders have cleared their rise
+          const crag = this.blob(x, z, 11, 9, 12), shoulder = this.blob(x, z, 54, 40, 9), rk = fbm(this.nR, x * 0.17, z * 0.17, 2);
+          const outcrop = Math.hypot(x - 45.5, z - 37.5) < 2.4; // stone within reach of the village quarry
+          // open ground: the way from the village up to the ford and on to the camp, and the plough-land south of the village
+          const open = (x > 24 && x < 45 && z > 17 && z < 40) || (x > 22 && x < 42 && z > 47 && z < 56);
+          if (((crag > 0.3 && rk > 0.55) || (shoulder > 0.45 && rk > 0.5) || outcrop) && rng() < 0.8) this.addRock(x, z);
+          else if ((!open && this.forestAt(x, z) > 0.56 && rng() < 0.5) || rng() < (open ? 0.004 : 0.01)) {
+            const pine = crag > 0.2 || z < 18 || fbm(this.nR, x * 0.07 + 30, z * 0.07, 2) > 0.58;
             this.addTree(x, z, pine ? 'pine' : this.species(x, z, rng()), 1, true);
           }
         }
@@ -474,17 +531,37 @@ export class World {
   walkable(x, z) {
     if (x < 0 || z < 0 || x >= N || z >= N) return false;
     const i = z * N + x;
-    if (this.ground[i] === GROUND.WATER || this.bld[i] || this.rockAt[i]) return false;
+    if (this.ground[i] === GROUND.WATER || this.bld[i] || this.rockAt[i] || this.propAt[i]) return false;
     const t = this.treeAt[i];
     if (t && this.trees.get(t - 1).growth > 0.35) return false;
     return true;
+  }
+
+  // Fog of war (only where a level has it): the land is unknown until one of ours has been near it, and stays
+  // known from then on. `seen` holds a mark for every tile that has been looked at.
+  seenAt(x, z) { return !this.seen || (x >= 0 && z >= 0 && x < N && z < N && this.seen[z * N + x] > 0); }
+
+  reveal(cx, cz, r) {
+    const seen = this.seen, r2 = r * r;
+    for (let z = Math.max(0, Math.floor(cz - r)); z <= Math.min(N - 1, Math.floor(cz + r)); z++)
+      for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(N - 1, Math.floor(cx + r)); x++) {
+        if (seen[z * N + x]) continue;
+        const dx = x + 0.5 - cx, dz = z + 0.5 - cz;
+        if (dx * dx + dz * dz <= r2) { seen[z * N + x] = 1; this.seenN++; }
+      }
+  }
+
+  // Everyone and everything of ours looks about: a house sees further than someone on foot, a soldier furthest.
+  look() {
+    for (const b of this.buildings) this.reveal(b.x + b.def.w / 2, b.z + b.def.h / 2, b.state === 'done' ? SIGHT.house : SIGHT.site);
+    for (const u of this.units) if (!u.dead && u.team !== 1 && !u.inside) this.reveal(u.x, u.z, u.squad ? SIGHT.soldier : SIGHT.villager);
   }
 
   // Free, open ground: nothing built, planted or planned on it.
   isFree(x, z) {
     if (!this.inb(x, z)) return false;
     const i = this.idx(x, z);
-    return this.ground[i] !== GROUND.WATER && !this.bld[i] && !this.rockAt[i] &&
+    return this.ground[i] !== GROUND.WATER && !this.bld[i] && !this.rockAt[i] && !this.propAt[i] &&
       !this.treeAt[i] && !this.road[i] && !this.fieldAt[i];
   }
 
@@ -580,7 +657,7 @@ export class World {
     const def = BUILDINGS[type];
     let lo = Infinity, hi = -Infinity;
     for (let dz = 0; dz < def.h; dz++)
-      for (let dx = 0; dx < def.w; dx++) if (!this.isFree(x + dx, z + dz)) return false;
+      for (let dx = 0; dx < def.w; dx++) if (!this.isFree(x + dx, z + dz) || !this.seenAt(x + dx, z + dz)) return false;
     for (let dz = 0; dz <= def.h; dz++)
       for (let dx = 0; dx <= def.w; dx++) {
         const h = this.hv[(z + dz) * (N + 1) + x + dx];
@@ -653,6 +730,7 @@ export class World {
 
   canRecruit(type) {
     const k = SOLDIERS[type];
+    if (this.soldierKinds && !this.soldierKinds.includes(type)) return false; // a level may know only some of the arms
     return !!k && Object.entries(k.kit).every(([r, n]) => (r === 'horse' ? this.horses() : this.stock[r] - this.stockRes[r]) >= n);
   }
   // Horses are not carried to the storehouse: they wait at the stables until a rider is mustered.
@@ -672,6 +750,8 @@ export class World {
       this.sfx('neigh', st.cx, st.cz);
     }
     this.sfx('drum', b.cx, b.cz); this.sfx('voice', b.cx, b.cz, { mood: 'hup', delay: 0.6, deep: true });
+    this.mustered = (this.mustered || 0) + 1;
+    if (this.battle) return void this.battle.enlist(type, b) || true; // in a level with an enemy they fall in as a squad to be commanded
     const u = this.spawn(type, b.ex + 0.5, b.ez + 0.5);
     this.muster(b, u, type);
     u.timer = 0.5;
@@ -828,9 +908,9 @@ export class World {
   }
 
   planRoad(x, z) {
-    if (!this.inb(x, z)) return false;
+    if (!this.inb(x, z) || !this.seenAt(x, z)) return false;
     const i = this.idx(x, z);
-    if (this.road[i] || this.bld[i] || this.rockAt[i] || this.treeAt[i] || this.fieldAt[i]) return false;
+    if (this.road[i] || this.bld[i] || this.rockAt[i] || this.treeAt[i] || this.fieldAt[i] || this.propAt[i]) return false;
     if (this.ground[i] === GROUND.WATER) return false;
     this.road[i] = 1;
     this.roadSites.set(i, { i, x, z, delivered: 0, incoming: 0, claimed: false, progress: 0 });
@@ -1039,6 +1119,59 @@ export class World {
     for (let i = 0; i < 3; i++) { const p = around(s.ex + 1, s.ez + 3, 2); this.spawn('builder', p.x + 0.5, p.z + 0.5).dir = this.rng() * 6; }
     this.roads0 = this.roadsBuilt();
   }
+  // The second level: the village is already standing and feeding itself (the trades of the first level), and
+  // across the river a band of raiders has made camp. What the village lacks is arms and anyone to bear them.
+  setupLevel2(opts = {}) {
+    for (const r of RES) this.stock[r] = 0;
+    Object.assign(this.stock, { log: 4, plank: 32, stone: 30, gold: 6, grain: 8, bread: 10, sausage: 4, fish: 4, wine: 4 });
+    this.buildGroups = [
+      ['Basics', ['woodcutter', 'sawmill', 'quarry', 'farm']], ['Food', ['mill', 'bakery', 'pigfarm', 'butcher', 'fishery', 'inn']],
+      ['Workshops', ['tannery', 'weaponshop', 'armorshop']], ['Town', ['school', 'barracks']],
+    ];
+    this.resGroups = [
+      ['Building', ['log', 'plank', 'stone']], ['Food', ['grain', 'flour', 'bread', 'pig', 'sausage', 'wine', 'fish']],
+      ['Materials', ['skin', 'leather', 'gold']], ['Arms', ['axe', 'spear', 'bow', 'shield', 'jerkin']],
+    ];
+    this.soldierKinds = ['militia', 'axeman', 'spearman', 'bowman'];
+
+    // the village: a high street with the lane to the fields running south from it
+    this.street(18, 42, 43, 42); this.street(31, 42, 31, 48); this.street(23, 48, 38, 48);
+    this.store = this.found('storehouse', 28, 39);
+    for (const [type, x, z] of [
+      ['woodcutter', 19, 40], ['inn', 23, 39], ['school', 33, 40], ['sawmill', 37, 40], ['quarry', 41, 40],
+      ['mill', 24, 46], ['bakery', 27, 46], ['farm', 33, 46],
+    ]) this.found(type, x, z);
+    this.buildings.find((b) => b.type === 'sawmill').inp.log = 2;
+    this.buildings.find((b) => b.type === 'inn').inp.bread = 2;
+    const s = this.store;
+    const around = (x, z, r) => this.randomWalkableNear(x, z, r) || { x: s.ex, z: s.ez };
+    for (let i = 0; i < 12; i++) { const p = around(s.ex + (i % 2 ? 4 : -3), s.ez + 1, 3); this.spawn('carrier', p.x + 0.5, p.z + 0.5).dir = this.rng() * 6; }
+    for (let i = 0; i < 3; i++) { const p = around(s.ex + 1, s.ez + 2, 2); this.spawn('builder', p.x + 0.5, p.z + 0.5).dir = this.rng() * 6; }
+
+    // the raiders' camp: tents round a fire, their standard, stakes set against the ford
+    const cx = Math.floor(CAMP.x), cz = Math.floor(CAMP.z);
+    const prop = (kind, dx, dz, rot = 0) => {
+      const x = cx + dx, z = cz + dz;
+      this.clearTile(x, z);
+      this.propAt[this.idx(x, z)] = 1;
+      this.props.push({ id: this.nextId++, kind, x, z, rot });
+    };
+    prop('fire', 0, -2); prop('standard', 0, -4, 0);
+    prop('tent', -4, -3, 0.5); prop('tent', -2, -5, 0.2); prop('tent', 2, -5, -0.2); prop('tent', 4, -3, -0.5);
+    prop('stakes', -5, 5, 0.25); prop('stakes', -4, 5, 0.1); prop('stakes', 4, 5, -0.1); prop('stakes', 5, 5, -0.25);
+    prop('supplies', -5, 0, 0.4); prop('supplies', 5, 0, -0.6);
+
+    const B = this.battle = new Battle(this, {
+      skirmish: true, army: [[], []], ai: [false, true], aiDelay: 0,
+      bounds: { x0: 2.5, x1: N - 2.5, z0: 2.5, z1: N - 2.5 },
+      camp: { x: CAMP.x, z: CAMP.z, leash: 9, alarm: 0 },
+      ...opts.battle,
+    });
+    // [kind, men, files, place across the camp, place in front of the fire]
+    for (const [kind, n, cols, dx, dz] of opts.raiders || RAIDERS) B.post(1, kind, n, CAMP.x + dx, CAMP.z + dz, 0, cols);
+    // nothing is known of the country beyond what the village can see from its own doors
+    if (opts.fog !== false) { this.seen = new Uint8Array(N * N); this.look(); }
+  }
   roadsBuilt() { let n = 0; for (let i = 0; i < N * N; i++) if (this.road[i] === 2) n++; return n; }
 
   // ------------------------------------------------------------ economy ----
@@ -1091,12 +1224,26 @@ export class World {
       if (!src) continue;
       this.assign(nearest(src.ex, src.ez), src, d.b ? { b: d.b } : { road: d.road }, d.res);
     }
-    // anything left over in a workshop goes back to the storehouse
+    // anything left over in a workshop goes back to the storehouse: a load from each in turn, whichever has waited
+    // longest first, so that a busy bakery cannot keep every carrier while the weapon shop stands idle behind a full shelf
+    const left = [];
     for (const b of this.buildings) {
       if (b.state !== 'done' || b.cutOff > this.time) continue;
       for (const res in b.out) {
         if (res === 'horse') continue; // horses stay in their stable
-        while (b.out[res] - b.outRes[res] > 0 && idle.length) this.assign(nearest(b.ex, b.ez), b, { b: this.store }, res);
+        const n = b.out[res] - b.outRes[res];
+        if (n > 0) left.push({ b, res, n });
+      }
+    }
+    left.sort((a, c) => (a.b.fetched || 0) - (c.b.fetched || 0) || c.n - a.n);
+    for (let any = true; any && idle.length;) {
+      any = false;
+      for (const l of left) {
+        if (!idle.length) break;
+        if (l.n <= 0) continue;
+        l.n--; any = true;
+        l.b.fetched = this.time;
+        this.assign(nearest(l.b.ex, l.b.ez), l.b, { b: this.store }, l.res);
       }
     }
   }
@@ -1364,7 +1511,7 @@ export class World {
       for (let k = 0; k < 10; k++) {
         const x = Math.round(b.cx + (this.rng() - 0.5) * 14), z = Math.round(b.cz + (this.rng() - 0.5) * 14);
         if (!this.isFree(x, z) || this.ground[this.idx(x, z)] !== GROUND.GRASS) continue;
-        if (Math.hypot(x + 0.5 - this.centre.x, z + 0.5 - this.centre.z) < (this.scenario === 'level1' ? 5 : 7)) continue;
+        if (Math.hypot(x + 0.5 - this.centre.x, z + 0.5 - this.centre.z) < (this.scenario === 'town' ? 7 : 5)) continue;
         u.hidden = false;
         if (this.go(u, x, z, true)) { u.target = { x, z }; u.state = 'toPlant'; return; }
       }
@@ -1639,7 +1786,11 @@ export class World {
 
   update(dt) {
     this.time += dt;
-    if (this.battle) return void this.battle.update(dt);
+    if (this.seen && (this.lookT -= dt) <= 0) { this.lookT = 0.25; this.look(); }
+    if (this.battle) {
+      this.battle.update(dt);
+      if (this.scenario === 'battle') return; // the sandbox is nothing but the fight
+    }
     this.dispatchT -= dt;
     if (this.dispatchT <= 0) { this.dispatchT = 0.4; this.dispatch(); }
 
@@ -1681,6 +1832,7 @@ export class World {
     }
 
     for (const u of this.units) {
+      if (u.squad) continue; // soldiers under command are the battle's to move
       if (u.kind !== 'innkeeper') u.food = Math.max(0, u.food - dt / HUNGER); // (the innkeeper eats on the job)
       if (u.nav === 'moving') {
         this.moveAlong(u, dt);

@@ -10,15 +10,17 @@ import { initBattleUI } from './battle-ui.js';
 import { LEVELS, initCampaign } from './campaign.js';
 import { initIcons } from './icons.js';
 import { TIERS, BEST } from './quality.js';
-import { openGame, saveGame, clearGame } from './save.js';
+import { openGame, saveGame, clearGame, hasGame } from './save.js';
 
-// The game opens on its title menu, with the first level waiting behind it (?level=1 goes straight in).
-// ?demo=town is the finished demo village and ?demo=battle the battle sandbox.
+// The game opens on its title menu, with a level waiting behind it: the one last played, or the first
+// (?level=2 goes straight into that level). ?demo=town is the finished demo village and ?demo=battle the battle sandbox.
 const QUERY = new URLSearchParams(location.search);
 const DEMO = QUERY.get('demo');
 const BATTLE = DEMO === 'battle';
-const LEVEL = DEMO ? null : LEVELS[QUERY.get('level')] || LEVELS[1];
-const MENU = !!LEVEL && !QUERY.get('level');
+let lastLevel = 1;
+try { lastLevel = localStorage.getItem('hv-level') || 1; } catch {}
+const LEVEL = DEMO ? null : LEVELS[QUERY.get('level')] || LEVELS[lastLevel] || LEVELS[1];
+const MENU = !!LEVEL && !LEVELS[QUERY.get('level')];
 document.body.classList.toggle('battle', BATTLE);
 document.body.classList.toggle('level', !!LEVEL);
 document.body.classList.toggle('menu', MENU);
@@ -36,7 +38,9 @@ const makeWorld = () => new World(11, { scenario: BATTLE ? 'battle' : LEVEL ? LE
 // A level is kept in the browser's storage as it is played and picked up again on the next visit
 // (the demos are not; ?slot=name keeps a save of its own, apart from the player's).
 const SLOT = (QUERY.get('slot') || '').replace(/[^a-z0-9]/gi, '');
-const SAVE_KEY = LEVEL ? `hv-save-${LEVEL.scenario}${SLOT ? `-${SLOT}` : ''}` : null;
+const saveKey = (L) => `hv-save-${L.scenario}${SLOT ? `-${SLOT}` : ''}`;
+const levelLink = (L) => `./?level=${L.id}${SLOT ? `&slot=${SLOT}` : ''}`;
+const SAVE_KEY = LEVEL ? saveKey(LEVEL) : null;
 const opened = SAVE_KEY ? openGame(SAVE_KEY, makeWorld) : { world: makeWorld(), extra: {}, resumed: false };
 const world = opened.world;
 const savedCam = opened.resumed && opened.extra.cam ? opened.extra.cam : null;
@@ -165,6 +169,7 @@ function setSpeed(v) {
 }
 
 function select(b) {
+  if (b) armyUI?.choose(null); // a building or a squad, not both
   if (b && b !== selected) {
     audio.play('click');
     // whoever works there answers
@@ -211,7 +216,7 @@ function planePoint(ev) {
 
 function roadOk(x, z) {
   const i = world.idx(x, z);
-  return world.inb(x, z) && !world.road[i] && !world.bld[i] && !world.rockAt[i] && !world.treeAt[i] &&
+  return world.inb(x, z) && world.seenAt(x, z) && !world.road[i] && !world.bld[i] && !world.rockAt[i] && !world.treeAt[i] && !world.propAt[i] &&
     !world.fieldAt[i] && world.ground[i] !== 2;
 }
 
@@ -290,6 +295,22 @@ canvas.addEventListener('pointermove', (ev) => {
   updateHover(ev);
 });
 
+// The soldier under the pointer, judged on the screen (a figure stands up off the ground, so the spot of turf
+// behind its head is a good step away from its feet): the nearest one within a thumb's width.
+const _sp = new THREE.Vector3();
+function pickSoldier(ev) {
+  let best = null, bd = 30;
+  const k = view.unitScale * 0.45;
+  for (const u of world.battle?.live || []) {
+    if (u.team !== 0 && !world.seenAt(Math.floor(u.x), Math.floor(u.z))) continue; // nobody can be pointed at in the fog of war
+    _sp.set(u.x, world.heightAt(u.x, u.z) + k, u.z).project(camera);
+    if (_sp.z > 1) continue;
+    const d = Math.hypot((_sp.x * 0.5 + 0.5) * window.innerWidth - ev.clientX, (-_sp.y * 0.5 + 0.5) * window.innerHeight - ev.clientY) - (u.team === 0 ? 4 : 0);
+    if (d < bd) { bd = d; best = u; }
+  }
+  return best;
+}
+
 canvas.addEventListener('pointerup', (ev) => {
   const mode = drag.mode;
   drag.mode = null;
@@ -298,6 +319,10 @@ canvas.addEventListener('pointerup', (ev) => {
     // a click (not a drag): left picks a squad, right sends it
     if (drag.moved <= 4 && (mode === 'pan' || mode === 'rotate')) battleUI.click(pickPoint(ev), mode === 'rotate', ev);
     return;
+  }
+  if (armyUI && drag.moved <= 4 && (mode === 'pan' || mode === 'rotate')) {
+    // in a level with soldiers: a click on one of them, or a right-click with squads chosen, is theirs
+    if (armyUI.click(pickPoint(ev), mode === 'rotate', ev, pickSoldier(ev))) return;
   }
   if (mode === 'place') {
     const t = pickTile(ev);
@@ -333,7 +358,8 @@ window.addEventListener('keydown', (ev) => {
     else if (!ev.metaKey && !ev.ctrlKey && battleUI.key(k, ev)) keys.delete(k);
     return;
   }
-  if (k === 'escape') { setTool(null); select(null); }
+  if (k === 'escape') { setTool(null); select(null); armyUI?.choose(null); }
+  else if (armyUI && !ev.metaKey && !ev.ctrlKey && armyUI.key(k, ev)) keys.delete(k);
   else if (k === ' ') { setSpeed(speed ? 0 : 1); ev.preventDefault(); }
   else if (k === 'r') setTool(tool === 'road' ? null : 'road');
 });
@@ -370,23 +396,30 @@ function updateCamera(dt) {
 // ------------------------------------------------------------------ loop ----
 
 const battleUI = BATTLE ? initBattleUI({ world, view, audio, setSpeed }) : null;
+// a level with an enemy in it: the same squads and orders, beside the village's own HUD
+const armyUI = !BATTLE && world.battle ? initBattleUI({ world, view, audio, setSpeed, level: true, onChoose: () => { if (selected) select(null); } }) : null;
 // the level's goals, and the title menu in front of it until the player begins
 const campaign = LEVEL ? initCampaign({
   world, level: LEVEL, menu: MENU, audio,
   resumed: opened.resumed, saved: opened.extra.campaign,
+  link: levelLink,
+  status: (L) => { let won = false; try { won = !!localStorage.getItem(`${saveKey(L)}-won`); } catch {} return { saved: hasGame(saveKey(L)), won }; },
+  onWon() { try { localStorage.setItem(`${SAVE_KEY}-won`, '1'); } catch {} },
   onBegin() {
     document.body.classList.remove('menu');
     Object.assign(camGoal, savedCam || LEVEL.cam);
     glide = 2.5;
-    try { history.replaceState(null, '', `?level=1${SLOT ? `&slot=${SLOT}` : ''}`); } catch {}
+    try { history.replaceState(null, '', levelLink(LEVEL)); } catch {}
   },
   // start the level over: the save goes, and the page comes back straight into a fresh one
   onNewGame() {
     saving = false;
     clearGame(SAVE_KEY);
-    location.assign(`./?level=1${SLOT ? `&slot=${SLOT}` : ''}`);
+    location.assign(levelLink(LEVEL));
   },
 }) : null;
+// the level being played is the one the title menu opens on next time
+if (LEVEL && !SLOT && !MENU) try { localStorage.setItem('hv-level', LEVEL.id); } catch {}
 let saving = !!SAVE_KEY, saveT = 10;
 function saveNow() {
   if (!saving || !campaign || campaign.menu) return; // nothing to keep until the player has begun
@@ -420,7 +453,7 @@ function updateSound(dt) {
   // now and then somebody out and about whistles or hums to themselves
   if (speed && !BATTLE && (chatT -= dt) <= 0) {
     chatT = 7 + Math.random() * 12;
-    const out = world.units.filter((u) => !u.hidden && Math.hypot(u.x - cam.tx, u.z - cam.tz) < cam.dist * 0.5);
+    const out = world.units.filter((u) => !u.hidden && !u.squad && Math.hypot(u.x - cam.tx, u.z - cam.tz) < cam.dist * 0.5);
     if (out.length) {
       const u = out[(Math.random() * out.length) | 0];
       audio.say(u.carry ? 'heave' : Math.random() < 0.5 ? 'whistle' : 'hm', u.x, u.z, { gain: 0.6 });
@@ -453,7 +486,7 @@ function frame(now) {
   updateSound(dt);
 
   uiT -= dt;
-  if (uiT <= 0) { uiT = 0.25; ui.update(); battleUI?.update(); campaign?.update(); }
+  if (uiT <= 0) { uiT = 0.25; ui.update(); battleUI?.update(); armyUI?.update(); campaign?.update(); }
   if (saving && (saveT -= dt) <= 0) { saveT = 10; saveNow(); }
   requestAnimationFrame(frame);
 }
@@ -461,7 +494,7 @@ requestAnimationFrame(frame);
 
 // handy for poking at things from the console
 window.game = {
-  world, view, cam, camGoal, camera, setStyle, setTool, setSpeed, renderer, post, audio, battleUI, campaign, saveNow,
+  world, view, cam, camGoal, camera, setStyle, setTool, setSpeed, renderer, post, audio, battleUI, armyUI, campaign, saveNow,
   // advance and draw by hand: tick(seconds of game time, frames)
   tick(sec = 1 / 60, frames = 1) {
     for (let i = 0; i < frames; i++) { world.update(sec); updateCamera(1 / 60); view.update(sec, cam, 1 / 60); }

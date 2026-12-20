@@ -60,8 +60,28 @@ export class Battle {
     this.losses = [0, 0];
     this.bounds = opts.bounds || { x0: 7.5, x1: 56.5, z0: 9.5, z1: 54.5 };
     this.nextSquad = 1;
+    // In a level of the game the fighting is one part of a working village: there are woods, water and houses to go
+    // round (`paths`), soldiers join as the barracks turns them out (`enlist`), the enemy keeps to its camp
+    // (`camp`: { x, z, leash, alarm }), and nothing is "over" while the village stands: the level decides that.
+    this.skirmish = !!opts.skirmish;
+    this.paths = this.skirmish;
+    this.camp = opts.camp || null;
+    this.foes0 = 0; // how many the enemy began with
+    this.cleared = 0; // when the last of them fell
+    this.cheer = 0;
     this.deploy(opts.army || [ARMY, ARMY]);
     this.live = this.w.units.filter((u) => u.squad);
+  }
+
+  // What a saved game keeps of this (the soldiers themselves are kept with the rest of the world's people).
+  keep() {
+    const { squads, shots, time, over, alarm, losses, nextSquad, camp, foes0, cleared, ai, aiDelay, bounds } = this;
+    return { squads, shots, time, over, alarm, losses, nextSquad, camp, foes0, cleared, ai, aiDelay, bounds };
+  }
+  restore(kept) {
+    Object.assign(this, kept);
+    this.fx = []; this.cheer = 0;
+    this.live = this.w.units.filter((u) => u.squad && !u.dead);
   }
 
   // ------------------------------------------------------------- set-up ----
@@ -86,15 +106,111 @@ export class Battle {
     };
     for (let i = 0; i < n; i++) {
       const p = this.slot(s, i, n);
-      const u = this.w.spawn(kind, p.x, p.z);
-      Object.assign(u, {
-        ox: 0, oz: 0, dir, team, squad: s, hp: st.hp, maxHp: st.hp, atk: 0, foe: null, mode: null, hurt: 0, block: 0,
-        dead: false, deadT: 0, think: this.rng() * 0.3, attackers: 0, charge: false, pace: 0, food: 1,
-      });
-      s.units.push(u);
+      this.addUnit(s, p.x, p.z);
     }
     this.squads.push(s);
     return s;
+  }
+
+  // One more soldier for a squad, standing at (x, z).
+  addUnit(s, x, z) {
+    const st = STATS[s.kind];
+    const u = this.w.spawn(s.kind, x, z);
+    Object.assign(u, {
+      ox: 0, oz: 0, dir: s.dir, team: s.team, squad: s, hp: st.hp, maxHp: st.hp, atk: 0, foe: null, mode: null, hurt: 0, block: 0,
+      dead: false, deadT: 0, think: this.rng() * 0.3, attackers: 0, charge: false, pace: 0, food: 1,
+    });
+    s.units.push(u);
+    return u;
+  }
+
+  // A recruit steps out of the barracks `b` and falls in: with a squad of the same arm that is standing by on the
+  // drill ground, if there is one with room, or else as the first of a new squad drawn up in front of the door.
+  enlist(kind, b, team = 0) {
+    const door = { x: b.ex + 0.5, z: b.ez + 0.5 };
+    let s = this.squads.find((o) => o.team === team && o.kind === kind && o.order === 'hold' && o.units.length && o.units.length < 12 &&
+      Math.hypot(o.cx - door.x, o.cz - (door.z + 3)) < 13);
+    if (!s) {
+      // the nearest open ground to the front of the barracks with room to draw up three ranks, clear of the squads already standing there
+      const w = this.w, open = (x, z) => { for (let dz = -2; dz <= 0; dz++) for (let dx = -1; dx <= 1; dx++) if (!w.walkable(x + dx, z + dz) || w.road[w.idx(x + dx, z + dz)]) return false; return true; };
+      let at = null, bd = Infinity;
+      for (let dz = 1; dz <= 12; dz++)
+        for (let dx = -10; dx <= 10; dx++) {
+          const x = b.ex + dx, z = b.ez + dz, d = Math.hypot(dx, dz - 3) + Math.abs(dx) * 0.2;
+          if (d >= bd || !open(x, z)) continue;
+          if (this.squads.some((o) => o.team === team && o.units.length && Math.abs(o.x - (x + 0.5)) < 3.4 && Math.abs(o.z - (z + 0.5)) < 2.8)) continue;
+          bd = d; at = { x: x + 0.5, z: z + 0.5 };
+        }
+      at ||= { x: door.x, z: door.z + 2.6 };
+      s = this.addSquad(team, kind, 0, at.x, at.z, 0, 4);
+    }
+    const u = this.addUnit(s, door.x, door.z);
+    s.size = Math.max(s.size, s.units.length);
+    return u;
+  }
+
+  // The enemy's camp: a squad posted there holds its place until someone comes within reach of the camp.
+  post(team, kind, n, x, z, dir, cols) {
+    const s = this.addSquad(team, kind, n, x, z, dir, cols);
+    s.home = { x, z, dir };
+    this.foes0 += n;
+    return s;
+  }
+  nearCamp(o) {
+    const c = this.camp;
+    return Math.hypot(o.cx - c.x, o.cz - c.z) < c.leash + (c.alarm > this.time ? 5 : 0);
+  }
+
+  // ------------------------------------------------------- finding a way ----
+
+  // Is the straight line between two points open ground?
+  // (with a shoulder's width to spare on either side, so that nobody tries to squeeze past the corner of a house)
+  clear(x0, z0, x1, z1) {
+    const w = this.w, d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 0.22);
+    const px = d ? (-(z1 - z0) / d) * 0.24 : 0, pz = d ? ((x1 - x0) / d) * 0.24 : 0;
+    for (let i = 1; i <= n; i++) {
+      const t = i / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+      if (!w.walkable(Math.floor(x), Math.floor(z))) return false;
+      if (i < n && (!w.walkable(Math.floor(x + px), Math.floor(z + pz)) || !w.walkable(Math.floor(x - px), Math.floor(z - pz)))) return false;
+    }
+    return true;
+  }
+
+  // The tiles to walk from one point to another (the last one may stop beside a place that cannot be stood on).
+  pathTo(x0, z0, x1, z1) {
+    const w = this.w, tx = Math.floor(x1), tz = Math.floor(z1);
+    return w.findPath(Math.floor(x0), Math.floor(z0), tx, tz, !w.walkable(tx, tz)) || [];
+  }
+
+  // Where a squad should make for next on its way to (tx, tz): straight there over open ground, round by the
+  // paths when there is a wood, a house or the river in between.
+  waypoint(s, tx, tz, dt) {
+    if (this.clear(s.x, s.z, tx, tz)) { s.route = null; return { x: tx, z: tz }; }
+    let r = s.route;
+    if (!r || Math.hypot(r.tx - tx, r.tz - tz) > 2 || (r.age += dt) > 3) r = s.route = { tx, tz, age: 0, path: this.pathTo(s.x, s.z, tx, tz) };
+    const p = r.path;
+    while (p.length && Math.hypot(p[0].x - s.x, p[0].z - s.z) < 0.6) p.shift();
+    // cut the corners: the farthest step that can be seen from here
+    let k = 0;
+    while (k + 1 < p.length && k < 10 && this.clear(s.x, s.z, p[k + 1].x, p[k + 1].z)) k++;
+    if (k) p.splice(0, k);
+    return p.length ? p[0] : { x: tx, z: tz };
+  }
+
+  // A soldier making for a spot: straight there, or round by the paths if something stands between.
+  goTo(u, x, z, speed, dt, maxDist) {
+    const d = Math.hypot(x - u.x, z - u.z);
+    if (!this.paths || d < 1.2 || this.clear(u.x, u.z, x, z)) { u.way = null; return this.step(u, x, z, speed, dt, maxDist); }
+    if (!u.way || (u.wayT -= dt) <= 0 || Math.hypot(u.wayX - x, u.wayZ - z) > 2.5) {
+      u.way = this.pathTo(u.x, u.z, x, z); u.wayT = 2 + (u.id % 7) * 0.1; u.wayX = x; u.wayZ = z;
+    }
+    const p = u.way;
+    while (p.length && Math.hypot(p[0].x - u.x, p[0].z - u.z) < 0.35) p.shift();
+    let k = 0;
+    while (k + 1 < p.length && k < 6 && this.clear(u.x, u.z, p[k + 1].x, p[k + 1].z)) k++;
+    if (k) p.splice(0, k);
+    if (!p.length) return this.step(u, x, z, speed, dt, maxDist);
+    this.step(u, p[0].x, p[0].z, speed, dt, 99);
   }
 
   // Where the i-th soldier of a squad stands: ranks of `cols` behind the front centre.
@@ -115,6 +231,16 @@ export class Battle {
 
   move(s, x, z, dir) {
     const p = this.clampPoint(x, z);
+    if (this.paths && !this.w.walkable(Math.floor(p.x), Math.floor(p.z))) {
+      // not into the river or a house: the nearest open ground to it
+      let best = null, bd = Infinity;
+      for (let dz = -5; dz <= 5; dz++)
+        for (let dx = -5; dx <= 5; dx++) {
+          const tx = Math.floor(p.x) + dx, tz = Math.floor(p.z) + dz, d = Math.hypot(tx + 0.5 - p.x, tz + 0.5 - p.z);
+          if (d < bd && this.w.walkable(tx, tz)) { bd = d; best = { x: tx + 0.5, z: tz + 0.5 }; }
+        }
+      if (best) { p.x = best.x; p.z = best.z; }
+    }
     const d = Math.hypot(p.x - s.cx, p.z - s.cz);
     s.dest = { x: p.x, z: p.z, dir: dir ?? (d > 0.5 ? Math.atan2(p.x - s.cx, p.z - s.cz) : s.dir) };
     s.order = 'move'; s.target = null; s.melee = false;
@@ -186,7 +312,15 @@ export class Battle {
       const u = this.w.units[i];
       if (u.dead && u.deadT > 14) { this.w.units.splice(i, 1); (this.w.removed ||= []).push(u.id); }
     }
-    if (!this.over) {
+    if (this.skirmish) {
+      if (this.cheer > 0) this.cheer -= dt;
+      if (this.foes0 && !this.cleared && !this.alive(1)) {
+        // the last of the enemy is down: a cheer goes up, and the soldiers stand easy
+        this.cleared = this.time; this.cheer = 6;
+        for (const s of this.squads) this.halt(s);
+        this.fx.push({ type: 'won' });
+      }
+    } else if (!this.over) {
       const a = this.alive(0), b = this.alive(1);
       if (!a || !b) {
         this.over = { winner: a ? 0 : b ? 1 : -1, time: this.time };
@@ -236,7 +370,11 @@ export class Battle {
       if (Math.hypot(tx - s.x, tz - s.z) < 0.08) { s.order = 'hold'; s.dir = s.dest.dir; s.dest = null; }
     } else s.melee = false;
 
-    const dx = tx - s.x, dz = tz - s.z, d = Math.hypot(dx, dz);
+    let dx = tx - s.x, dz = tz - s.z, d = Math.hypot(dx, dz);
+    if (this.paths && d > 0.08) {
+      const p = this.waypoint(s, tx, tz, dt);
+      dx = p.x - s.x; dz = p.z - s.z; d = Math.hypot(dx, dz) || 1e-6;
+    }
     if (d > 0.08) {
       const head = Math.atan2(dx, dz), off = angDiff(head, s.dir);
       s.dir += clamp(off, -2.4 * dt, 2.4 * dt);
@@ -256,6 +394,7 @@ export class Battle {
     let best = null, bd = Infinity;
     for (const o of this.squads) {
       if (o.team === s.team || !o.units.length) continue;
+      if (s.home && !this.nearCamp(o)) continue; // the camp's own do not go looking for trouble
       const d = Math.hypot(o.cx - s.cx, o.cz - s.cz);
       if (d > within) continue;
       const v = d + (score ? score(o, d) : 0);
@@ -268,6 +407,16 @@ export class Battle {
   thinkAI(s) {
     const st = STATS[s.kind];
     const near = this.nearestSquad(s);
+    if (s.home) {
+      if (!near) {
+        // nobody within reach of the camp: back to the post
+        const h = s.home;
+        if (Math.hypot(s.x - h.x, s.z - h.z) > 0.3 && !(s.order === 'move' && s.dest && s.dest.x === h.x && s.dest.z === h.z)) this.move(s, h.x, h.z, h.dir);
+        else if (s.order === 'attack' || s.order === 'charge') this.halt(s);
+        return;
+      }
+      this.camp.alarm = Math.max(this.camp.alarm, this.time + 4);
+    }
     if (!near) return;
     const nd = Math.hypot(near.cx - s.cx, near.cz - s.cz);
     if (!this.alarm[s.team] && this.time < this.aiDelay && nd > 7.5) return;
@@ -354,6 +503,7 @@ export class Battle {
       u.anim = this.over.winner === u.team ? 'cheer' : 'idle';
       return;
     }
+    if (this.cheer > 0) { u.foe = null; u.pace = 0; u.anim = 'cheer'; return; }
     if ((u.think -= dt) <= 0 || (u.foe && u.foe.dead)) { u.think = 0.22 + this.rng() * 0.1; u.foe = this.pickFoe(u); }
     const foe = u.foe;
     u.pace = 0;
@@ -374,7 +524,7 @@ export class Battle {
         // close with them
         const sp = st.speed * (s.storm ? CHARGE : 1.12);
         if (d > reach + 0.5 && (s.storm || st.mounted)) u.charge = true;
-        this.step(u, foe.x, foe.z, sp, dt, d - reach * 0.9);
+        this.goTo(u, foe.x, foe.z, sp, dt, d - reach * 0.9);
         u.atk = Math.max(0, u.atk - dt); // a half-finished blow is lost
         return;
       }
@@ -392,7 +542,7 @@ export class Battle {
     const d = Math.hypot(p.x - u.x, p.z - u.z);
     if (d > 0.05) {
       const sp = st.speed * (s.storm ? CHARGE : 1) * (d > 0.6 ? 1.2 : d > 0.25 ? 1 : 0.7);
-      this.step(u, p.x, p.z, sp, dt, d);
+      this.goTo(u, p.x, p.z, sp, dt, d);
       if (d < 0.25) this.face(u, s.dir, dt, 6);
     } else { this.face(u, s.dir, dt, 6); u.anim = 'idle'; }
   }
@@ -404,7 +554,8 @@ export class Battle {
     const st = Math.min(speed * dt, Math.max(0, maxDist));
     let nx = u.x + (dx / d) * st, nz = u.z + (dz / d) * st;
     const w = this.w;
-    if (!w.walkable(Math.floor(nx), Math.floor(nz))) {
+    // (someone shoved on to ground that cannot be stood on is let straight back off it)
+    if (!w.walkable(Math.floor(nx), Math.floor(nz)) && (!this.paths || w.walkable(Math.floor(u.x), Math.floor(u.z)))) {
       // slide along whatever is in the way
       if (w.walkable(Math.floor(nx), Math.floor(u.z))) nz = u.z;
       else if (w.walkable(Math.floor(u.x), Math.floor(nz))) nx = u.x;
@@ -418,7 +569,8 @@ export class Battle {
 
   // Soldiers do not stand on top of each other.
   separate(live, dt) {
-    const k = Math.min(1, dt * 9);
+    const k = Math.min(1, dt * 9), w = this.w;
+    if (this.paths) for (const u of live) { u.px = u.x; u.pz = u.z; }
     for (let i = 0; i < live.length; i++) {
       const a = live[i], ra = STATS[a.kind].mounted ? BODY.horse : BODY.foot;
       for (let j = i + 1; j < live.length; j++) {
@@ -436,6 +588,8 @@ export class Battle {
     }
     const bd = this.bounds;
     for (const u of live) { u.x = clamp(u.x, bd.x0 - 1, bd.x1 + 1); u.z = clamp(u.z, bd.z0 - 1, bd.z1 + 1); }
+    // nobody is jostled into the river or through a wall
+    if (this.paths) for (const u of live) if (!w.walkable(Math.floor(u.x), Math.floor(u.z)) && w.walkable(Math.floor(u.px), Math.floor(u.pz))) { u.x = u.px; u.z = u.pz; }
   }
 
   // How exposed the defender is to a blow from where the attacker stands: front, flank or rear.
@@ -472,8 +626,9 @@ export class Battle {
     foe.hp -= 1;
     foe.hurt = 0.5;
     const dx = foe.x - by.x, dz = foe.z - by.z, d = Math.hypot(dx, dz) || 1;
-    if (knock) { foe.x += (dx / d) * knock; foe.z += (dz / d) * knock; }
+    if (knock && (!this.paths || this.w.walkable(Math.floor(foe.x + (dx / d) * knock), Math.floor(foe.z + (dz / d) * knock)))) { foe.x += (dx / d) * knock; foe.z += (dz / d) * knock; }
     this.alarm[foe.team] = true;
+    if (this.camp && foe.squad.home) this.camp.alarm = Math.max(this.camp.alarm, this.time + 12); // the whole camp turns out
     if (foe.hp <= 0) {
       foe.dead = true; foe.deadT = 0; foe.anim = 'die'; foe.foe = null; foe.pace = 0;
       foe.fall = Math.atan2(dx, dz); // which way the blow threw them

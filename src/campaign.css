@@ -12,7 +12,7 @@ body.menu .liblink.menu { display: none; }
 #goals .head {
   display: flex; align-items: center; gap: 7px; width: 100%; height: 32px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; text-align: left; text-shadow: inherit;
 }
-#goals .head small, #menu .begin small {
+#goals .head small, .sign .begin small, #menu .again small {
   flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
   font: 700 12px/1 var(--serif, Georgia, serif); color: #4a3008; text-shadow: none;
   background: radial-gradient(circle at 35% 30%, #ffe9a0, #e0aa3c 60%, #a8741c); box-shadow: 0 1px 2px rgba(20, 10, 0, 0.6), inset 0 0 0 1px rgba(255, 244, 200, 0.6);
@@ -57,7 +57,7 @@ body.menu .liblink.menu { display: none; }
 
 /* a board hung on two chains from the top of the screen */
 .hang { position: relative; }
-#menu .hang { width: min(380px, calc(100vw - 32px)); margin-top: max(56px, 13vh); transform-origin: 50% -60px; animation: hv-sway 7s ease-in-out infinite; transition: transform 0.5s cubic-bezier(0.5, 0, 0.8, 0.4); }
+#menu .hang { width: min(404px, calc(100vw - 32px)); margin-top: max(56px, 13vh); transform-origin: 50% -60px; animation: hv-sway 7s ease-in-out infinite; transition: transform 0.5s cubic-bezier(0.5, 0, 0.8, 0.4); }
 @keyframes hv-sway { 0%, 100% { transform: rotate(-0.5deg); } 50% { transform: rotate(0.5deg); } }
 @media (prefers-reduced-motion: reduce) { #menu .hang { animation: none; } }
 .chains i {
@@ -77,16 +77,20 @@ body.menu .liblink.menu { display: none; }
 /* the ampersand in "Axe & Acre": a lighter italic between the two words */
 #menu .sign h1 { white-space: nowrap; }
 #menu .sign h1 i { font-weight: 400; font-size: 0.82em; color: #e9c98a; margin: 0 0.04em; }
-#menu .begin { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; text-align: left; }
-#menu .begin small { width: 30px; height: 30px; font-size: 16px; }
-#menu .begin span { flex: 1; font: 700 20px/1.1 var(--serif, Georgia, serif); }
-#menu .begin em {
+/* one stone for each level of the game */
+.sign .begin { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; text-align: left; text-decoration: none; box-sizing: border-box; cursor: pointer; }
+.sign .begin + .begin { margin-top: 7px; }
+.sign .begin small { width: 30px; height: 30px; font-size: 15px; }
+.sign .begin span { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; font: 700 20px/1.1 var(--serif, Georgia, serif); white-space: nowrap; }
+.sign .begin .tick { flex: none; width: 17px; height: 17px; color: #3c7a26; }
+#menu .again small { display: inline-grid; width: 18px; height: 18px; font-size: 10.5px; margin-left: 5px; vertical-align: -3px; }
+.sign .begin em {
   flex: none; padding: 7px 13px; border-radius: 2px; font: 700 12px/1 var(--sans, system-ui); font-style: normal; letter-spacing: 0.12em; text-transform: uppercase;
   color: #fff6d8; background: linear-gradient(180deg, #5fa53f, #3c7a26); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 0 1px #1f3d12; text-shadow: 0 1px 0 rgba(10, 40, 0, 0.7);
 }
 #menu .again { display: block; width: 100%; margin-top: 6px; padding: 6px 12px; font: 700 12.5px var(--sans, sans-serif); letter-spacing: 0.04em; cursor: pointer; }
 #menu .again.sure { color: #8c1c0c; }
-#menu .begin:hover em { background: linear-gradient(180deg, #70ba4c, #46892c); }
+.sign .begin:hover em { background: linear-gradient(180deg, #70ba4c, #46892c); }
 .sign nav { display: flex; gap: 8px; margin-top: 10px; }
 .sign nav > * { flex: 1; padding: 8px 6px; font: 700 12.5px/1 var(--sans, system-ui); letter-spacing: 0.06em; text-align: center; }
 
@@ -97,6 +101,8 @@ body.menu .liblink.menu { display: none; }
 #victory .sign { padding: 18px 34px 24px; }
 #victory .laurel { width: 92px; height: 66px; margin: 0 auto -6px; filter: drop-shadow(0 2px 2px rgba(6, 2, 0, 0.7)); }
 #victory h1 { color: #ffd768; margin-bottom: 8px; }
+#victory .begin { margin: 12px 0 2px; }
+#victory .begin span { font-size: 17px; }
 #victory p { display: flex; justify-content: center; align-items: baseline; gap: 10px; margin: 0 0 6px; font: 700 15px/1.2 var(--serif, Georgia, serif); }
 #victory p span { font: 700 13px/1 var(--sans, system-ui); font-variant-numeric: tabular-nums; color: var(--on-wood-soft, #cdb78c); }
 @keyframes hv-fade { from { opacity: 0; } }

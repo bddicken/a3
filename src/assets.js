@@ -10,6 +10,7 @@ import { buildingModel, scaffoldModel, propModel } from './buildings.js';
 import { VILLAGER_KINDS, makeVillager, animateVillager, goodsObject } from './people.js';
 import { mulberry32 } from './noise.js';
 import { stationModel } from './stations.js';
+import { campModel } from './camp.js';
 
 // The bench that goes with each workshop pose, and how far back from it the worker stands (metres).
 const BENCH = { forge: ['anvil', 0.56], saw: ['sawhorse', 0.5], cleave: ['block', 0.52], knead: ['table', 0.5], scrape: ['frame', 0.46], stoke: ['crucible', 0.56], scoop: ['sacks', 0.5] };
@@ -244,6 +245,12 @@ const LIST = [
     ['block', "Butcher's block", ''], ['sacks', 'Flour sacks', "The miller's, one open"], ['table', "Baker's table", 'Loaves and a kneading cloth'],
     ['frame', 'Hide frame', 'A hide laced up for scraping'], ['crucible', 'Casting bed', 'Ingot moulds, one still bright'], ['heap', 'Ore heap', 'Broken small outside the mines'],
   ].map(([key, name, note], i) => [`P-${15 + i}`, { name, note, build: (c) => { const o = obj(stationModel(key), c); o.object.scale.setScalar(2 / 3.5); return o; } }]),
+  // the raiders' camp of the second level (at villager scale, like the benches)
+  ...[
+    ['tent', 'Raider tent', 'Patched canvas with a red skirt, flaps tied back'], ['fire', 'Camp fire', 'Stone ring, a pot on a tripod; the flames are drawn live in the game'],
+    ['standard', "Raiders' standard", 'Long red banner hung from a yard'], ['stakes', 'Stake line', 'Sharpened stakes braced on a log'],
+    ['supplies', 'Plunder', 'Casks, chests and sacks, spears stacked against them'],
+  ].map(([key, name, note], i) => [`P-${23 + i}`, { name, note, build: (c) => { const o = obj(campModel(key), c); o.object.scale.setScalar(2 / 3.5); return o; } }]),
   // ---- carried goods
   ['C-01', { name: 'Log', note: 'As carried on the shoulder', build: (c) => ({ object: goodsObject('log', c.mats) }) }],
   ['C-02', { name: 'Planks', note: '', build: (c) => ({ object: goodsObject('plank', c.mats) }) }],

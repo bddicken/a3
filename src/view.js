@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { N, GROUND } from './world.js';
 import { STYLES } from './styles.js';
-import { Lighting } from './lighting.js';
+import { Lighting, SHROUD } from './lighting.js';
 import { makeMaterials, disposeMaterials, makeTerrainMaterial, makeWaterMaterial, applyGlow } from './materials.js';
 import { Geo, toObject } from './geo.js';
 import { treeModel, rockModel, shrubModel, stoneModel, grassGeometry, cropGeometry, TREE_VARIANTS, TREE_TINT, ROCK_VARIANTS, SHRUB_VARIANTS } from './nature.js';
@@ -12,6 +12,7 @@ import { buildingModel, scaffoldModel } from './buildings.js';
 import { makeVillager, animateVillager, clearPeopleCache, goodsObject, setVillagerDetail, disposeVillager } from './people.js';
 import { mulberry32, makeNoise, fbm, smoothstep } from './noise.js';
 import { stationModel } from './stations.js';
+import { campModel } from './camp.js';
 import { TEAMS, STATS } from './battle.js';
 import { iconPicture } from './icons.js';
 
@@ -122,6 +123,41 @@ export class View {
     this.glow = { canvas: gc, ctx: gc.getContext('2d'), tex: new THREE.CanvasTexture(gc), amt: { value: 0 }, sig: '' };
     this.glow.tex.flipY = false;
     this.glow.tex.colorSpace = THREE.SRGBColorSpace;
+
+    // fog of war, where the world has it: the map of what is known, as the shaders read it
+    SHROUD.u[0] = 0; SHROUD.u[1] = N;
+    SHROUD.map.value = SHROUD.none;
+    if (world.seen) {
+      const data = new Uint8Array(N * N);
+      const tex = new THREE.DataTexture(data, N, N, THREE.RedFormat, THREE.UnsignedByteType);
+      tex.magFilter = tex.minFilter = THREE.LinearFilter;
+      this.shroud = { data, tex, shown: new Float32Array(N * N), n: -1, src: null, busy: true };
+      SHROUD.map.value = tex;
+      SHROUD.u[0] = 1;
+      this.updateShroud(0);
+      // Nothing is known of what lies beyond the map either. The water and its bed run on out there as two
+      // vast flat sheets, too coarse for the shaders to place the dark on exactly, so a plain black surround
+      // lies over them from the map's edge outwards.
+      const out = new THREE.Shape([[-1400, -1400], [1400, -1400], [1400, 1400], [-1400, 1400]].map(([x, y]) => new THREE.Vector2(x + N / 2, y + N / 2)));
+      out.holes.push(new THREE.Path([[0.5, 0.5], [0.5, N - 0.5], [N - 0.5, N - 0.5], [N - 0.5, 0.5]].map(([x, y]) => new THREE.Vector2(x, y))));
+      const og = new THREE.ShapeGeometry(out);
+      og.rotateX(Math.PI / 2); // (x, y) -> (x, 0, y)
+      const surround = new THREE.Mesh(og, new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide, fog: false })); // (no haze: black is black)
+      surround.material.defines = { HV_NO_SHROUD: '' };
+      surround.position.y = 0.04;
+      scene.add(surround);
+      // ...and the land itself is a sheet with nothing under it: where it stands high at the map's edge, a camera
+      // outside could look in beneath it. A black wall hangs from its edge all the way round.
+      const V = N + 1, hv = world.hv, wall = [];
+      const edge = (x0, z0, x1, z1) => {
+        const h0 = hv[z0 * V + x0] + 0.02, h1 = hv[z1 * V + x1] + 0.02;
+        wall.push(x0, h0, z0, x1, h1, z1, x0, -2, z0, x1, h1, z1, x1, -2, z1, x0, -2, z0);
+      };
+      for (let i = 0; i < N; i++) { edge(i, 0, i + 1, 0); edge(i, N, i + 1, N); edge(0, i, 0, i + 1); edge(N, i, N, i + 1); }
+      const wg2 = new THREE.BufferGeometry();
+      wg2.setAttribute('position', new THREE.BufferAttribute(new Float32Array(wall), 3));
+      scene.add(new THREE.Mesh(wg2, surround.material));
+    }
 
     this.bviews = new Map();
     this.uviews = new Map();
@@ -247,9 +283,41 @@ export class View {
     this.paintBase();
     this.buildTrees();
     this.buildRocks();
+    this.buildProps();
     this.buildDecor();
     this.paintGround();
     this.applyQuality();
+  }
+
+  // The fog of war lifting: the edge of the known land is soft (each tile takes after its neighbours), and newly
+  // seen ground comes up out of the dark over a moment instead of snapping on.
+  updateShroud(dt) {
+    const sh = this.shroud, w = this.world, seen = w.seen;
+    if (!sh || !seen) return;
+    const fresh = sh.src !== seen; // a new game, or a saved one just put back: show it as it is, at once
+    if (!fresh && !sh.busy && sh.n === w.seenN) return;
+    sh.src = seen; sh.n = w.seenN;
+    const k = fresh ? 1 : Math.min(1, dt * 2.6);
+    let busy = false;
+    for (let z = 0; z < N; z++)
+      for (let x = 0; x < N; x++) {
+        let t = 0;
+        for (let dz = -1; dz <= 1; dz++)
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx, nz = z + dz;
+            if (nx >= 0 && nz >= 0 && nx < N && nz < N && seen[nz * N + nx]) t += dx || dz ? 1 : 2;
+          }
+        t /= 10;
+        const i = z * N + x;
+        let v = sh.shown[i];
+        if (v === t) continue;
+        v += (t - v) * k;
+        if (Math.abs(t - v) < 0.004) v = t; else busy = true;
+        sh.shown[i] = v;
+        sh.data[i] = Math.round(v * 255);
+      }
+    sh.busy = busy;
+    sh.tex.needsUpdate = true;
   }
 
   // ------------------------------------------------------------ terrain ----
@@ -369,7 +437,7 @@ export class View {
         for (let a = 0; a < 16; a++) {
           const dx = Math.cos(a * 0.3927) * 0.7, dz = Math.sin(a * 0.3927) * 0.7;
           for (let px = x + dx, pz = z + dz; ; px += dx, pz += dz) {
-            if (px < 0 || pz < 0 || px > N || pz > N) { open++; break; }
+            if (px < 0 || pz < 0 || px > N || pz > N) { if (!this.world.inland) open++; break; } // (inland, water that runs off the map is a river going on its way, not the sea)
             if (hv[Math.round(pz) * V + Math.round(px)] >= 0) break;
           }
         }
@@ -501,6 +569,12 @@ export class View {
     for (const b of w.buildings) {
       soft(G, b.cx, b.cz + 0.3, b.w / 2 + 0.75, b.h / 2 + 0.8, P.dirt, 0.92);
       soft(K, b.cx, b.cz + 0.3, b.w / 2 + 0.75, b.h / 2 + 0.8, EARTH, 1);
+    }
+    // a camp wears the grass away: bare earth under every tent, and a trodden ring round the fire
+    for (const p of w.props || []) {
+      const r = p.kind === 'fire' ? 2.6 : p.kind === 'tent' ? 1.5 : 0.95;
+      soft(G, p.x + 0.5, p.z + 0.5, r, r, P.dirt, p.kind === 'fire' ? 0.8 : 0.7);
+      soft(K, p.x + 0.5, p.z + 0.5, r, r, EARTH, 0.9);
     }
 
     // ploughed fields
@@ -706,6 +780,36 @@ export class View {
     }
   }
 
+  // What stands about that is neither a building nor a growing thing: the raiders' tents, their fire and standard.
+  buildProps() {
+    this.pviews = [];
+    this.propParts ||= {};
+    for (const p of this.world.props || []) {
+      const parts = (this.propParts[p.kind] ||= campModel(p.kind).parts);
+      const o = toObject(parts, this.mats);
+      o.traverse((m) => { m.userData.sharedGeo = true; });
+      o.position.set(p.x + 0.5, this.world.heightAt(p.x + 0.5, p.z + 0.5) - 0.01, p.z + 0.5);
+      o.rotation.y = p.rot;
+      o.scale.setScalar(this.unitScale / 3.5);
+      const v = { p, o, flames: null, smokeT: Math.random() };
+      if (p.kind === 'fire') {
+        // the flames themselves: three tongues of light that lick and waver (see updateEffects)
+        this.flameGeo ||= new THREE.ConeGeometry(0.2, 1, 7, 3).translate(0, 0.5, 0);
+        this.flameMats ||= ['#ff6a1c', '#ffa62e', '#ffe27a'].map((c, i) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9 - i * 0.06, depthWrite: false, toneMapped: false }));
+        v.flames = this.flameMats.map((m, i) => {
+          const f = new THREE.Mesh(this.flameGeo, m);
+          f.userData.sharedGeo = true;
+          f.position.set(i === 1 ? 0.07 : i === 2 ? -0.04 : 0, 0.1, i === 1 ? -0.05 : i === 2 ? 0.06 : 0);
+          f.renderOrder = 4 + i;
+          o.add(f);
+          return f;
+        });
+      }
+      this.dyn.add(o);
+      this.pviews.push(v);
+    }
+  }
+
   buildDecor() {
     const w = this.world, rng = mulberry32(5);
     const make = (geo, count) => {
@@ -754,7 +858,7 @@ export class View {
         let d = null;
         for (let tries = 0; tries < 40 && !d; tries++) {
           const x = 1 + rng() * (N - 2), z = 1 + rng() * (N - 2), ti = w.idx(x | 0, z | 0);
-          if (w.bld[ti] || w.road[ti] || w.fieldAt[ti] || w.rockAt[ti]) continue;
+          if (w.bld[ti] || w.road[ti] || w.fieldAt[ti] || w.rockAt[ti] || w.propAt[ti]) continue;
           const o = pick(x, z, ti);
           if (o) d = { im: ims[0], ims, i, x, z, ti, sc: o.sc, sy: o.sy, sink: o.sink, rot: rng() * 6.3, hidden: false };
           if (o) for (const [k, im] of ims.entries()) im.setColorAt(i, _c.setRGB(...(k === ims.length - 1 ? o.tint : [1, 1, 1])));
@@ -765,11 +869,13 @@ export class View {
       for (const im of ims) if (im.instanceColor) im.instanceColor.needsUpdate = true;
     };
     const grassAt = (ti) => w.ground[ti] === GROUND.GRASS;
-    const fb = w.battle?.bounds, onField = (x, z) => !!fb && x > fb.x0 - 1 && x < fb.x1 + 1 && z > fb.z0 - 1 && z < fb.z1 + 1;
+    const camp = w.battle?.camp;
+    const fb = w.scenario === 'battle' ? w.battle.bounds : null, onField = (x, z) => !!fb && x > fb.x0 - 1 && x < fb.x1 + 1 && z > fb.z0 - 1 && z < fb.z1 + 1;
     for (let v = 0; v < SHRUB_VARIANTS; v++) {
       scatter(shrubModel(v).parts, 110, true, (x, z, ti) => {
         if (!grassAt(ti) || w.treeAt[ti]) return null;
         if (onField(x, z) && rng() > 0.012) return null; // the battlefield is open ground
+        if (camp && Math.hypot(x - camp.x, z - camp.z) < 8.5) return null; // and a camp is kept clear of scrub
         const f = w.forestAt(x, z);
         // thickest in a band round the woods, with the odd one out in the meadow
         if (rng() > (f > 0.44 && f < 0.6 ? 0.8 : f >= 0.6 ? 0.25 : 0.05)) return null;
@@ -1955,6 +2061,22 @@ export class View {
         this.puff(b.cx + s[0], v.baseY + s[1], b.cz + s[2]);
       }
     }
+    // the camp fire: flames that never hold still, and a thread of smoke
+    for (const v of this.pviews || []) {
+      v.o.scale.setScalar(this.unitScale / 3.5);
+      if (!v.flames) continue;
+      const t = this.world.time * 9 + v.p.id;
+      v.flames.forEach((f, i) => {
+        const h = [1.05, 0.8, 0.52][i] * (1 + 0.16 * Math.sin(t * (1 + i * 0.37) + i * 2) + 0.08 * Math.sin(t * 2.3 + i));
+        const r = [1.5, 1.1, 0.7][i] * (1 + 0.1 * Math.sin(t * 1.7 + i * 1.3));
+        f.scale.set(r, h, r);
+        f.rotation.set(Math.sin(t * 0.8 + i) * 0.1, t * 0.3 * (i % 2 ? -1 : 1), Math.cos(t * 0.6 + i * 2) * 0.1);
+      });
+      if ((v.smokeT -= dt) <= 0) {
+        v.smokeT = 0.45;
+        this.puff(v.o.position.x, v.o.position.y + 0.55 * this.unitScale / 1.8, v.o.position.z);
+      }
+    }
     for (let i = this.smoke.length - 1; i >= 0; i--) {
       const s = this.smoke[i];
       s.life += dt;
@@ -2046,6 +2168,8 @@ export class View {
       (this.eye ||= new THREE.Vector3()).set(cam.tx + Math.sin(cam.yaw) * cp * cam.dist, Math.sin(cam.pitch) * cam.dist, cam.tz + Math.cos(cam.yaw) * cp * cam.dist);
     }
 
+    this.updateShroud(realDt);
+
     if (w.terrainDirty) {
       w.terrainDirty = false;
       this.updateTerrain();
@@ -2086,7 +2210,7 @@ export class View {
     this.syncBuildings();
     this.syncUnits(dt);
     if (w.battle) this.syncBattle(dt, cam);
-    else this.greetings(dt);
+    if (w.scenario !== 'battle') this.greetings(dt);
     this.syncFields();
     this.syncRoadSites();
     this.updateEffects(dt);

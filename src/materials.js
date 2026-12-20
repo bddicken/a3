@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { sharedTextures, foliageTextures } from './textures.js';
 import { getScans } from './scans.js';
+import { SHROUD } from './lighting.js';
 
 const Std = THREE.MeshStandardMaterial;
 
@@ -53,6 +54,7 @@ WIND.flag = `
 
 function patch(mat, U, { noFlip = false, wind = null, flutter = false } = {}) {
   mat.onBeforeCompile = (sh) => {
+    SHROUD.hook(sh);
     sh.uniforms.uTime = U.uTime;
     sh.uniforms.uWind = U.uWind;
     if (noFlip)
@@ -122,6 +124,7 @@ export function makeMaterials(pal) {
   mats.glass.emissive = new THREE.Color('#ffb04e');
   mats.glass.emissiveIntensity = 0;
   mats.glass.onBeforeCompile = (sh) => {
+    SHROUD.hook(sh);
     sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= smoothstep(0.3, 0.95, vColor.r);');
   };
   mats.uniforms = U;
@@ -257,6 +260,7 @@ export function makeTerrainMaterial(macro, mask, tiles, shore, glow) {
   if (su) mat.defines = { ...mat.defines, HV_SHORE: '' };
   if (glow) mat.defines = { ...mat.defines, HV_GLOW: '' };
   mat.onBeforeCompile = (sh) => {
+    SHROUD.hook(sh);
     if (glow) Object.assign(sh.uniforms, { uGlowMap: { value: glow.tex }, uGlowAmt: glow.amt });
     Object.assign(sh.uniforms, su, {
       uMask: { value: mask }, uTiles: { value: tiles }, uSc: { value: new THREE.Vector3(...sc) },
@@ -379,6 +383,7 @@ export function makeWaterMaterial(pal, depthTex, n, time = { value: 0 }) {
   });
   if (depthTex) mat.defines = { ...mat.defines, HV_SHORE: '' };
   mat.onBeforeCompile = (sh) => {
+    SHROUD.hook(sh);
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')

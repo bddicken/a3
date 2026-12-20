@@ -56,3 +56,14 @@ body.battle #drops { right: 150px; } /* beside the roster of squads */
 #bt-over button { font: 700 15px var(--serif); padding: 8px 22px; border: 0; border-radius: 2px 3px 2px 3px; cursor: pointer; color: var(--on-stone); text-shadow: var(--engrave);
   background: var(--mat-stone); box-shadow: var(--bevel-stone); }
 #bt-over button:hover { filter: brightness(1.08); }
+
+/* in a level of the game the squads share the screen with the village's own HUD: the roster hangs under the top bar
+   on the right, and the orders for the chosen squads take the bottom-left corner, where a chosen building's panel goes */
+body.army #drops { right: 150px; }
+body.army #bt-roster[hidden] { display: none; }
+body.army #bt-orders { left: var(--gap); bottom: var(--gap); transform: none; }
+body.army #bt-orders.none { display: none; }
+body.army #bt-orders .who { min-width: 132px; }
+/* narrow windows: the orders lose their hint to fit beside the build menu, and go above it when even that is too wide */
+@media (max-width: 1200px) { body.army #bt-hint { display: none; } }
+@media (max-width: 1010px) { body.army #bt-orders { bottom: calc(var(--gap) + var(--build-h, 124px) + 12px); } }

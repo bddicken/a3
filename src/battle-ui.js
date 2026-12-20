@@ -1,4 +1,6 @@
-// The battle sandbox's interface: pick squads, give orders, watch the tally.
+// Commanding soldiers: pick squads, give orders, watch the tally. The battle sandbox is nothing but this; a level
+// of the game with an enemy in it (`level: true`) has the same squads and orders alongside the village's own HUD,
+// without the sandbox's tally, tools and end-of-battle board.
 //
 //   click a squad            choose it (shift-click adds to the choice)
 //   right-click the ground   march there and face that way
@@ -20,8 +22,9 @@ const ICON = {
 const plural = (n) => (n === 'Militia' ? n : /man$/.test(n) ? n.replace(/man$/, 'men') : n + 's');
 const shield = (c) => `<svg class="shield" viewBox="0 0 20 23"><path d="M1 1h18v10c0 6-4 9-9 11C5 20 1 17 1 11z" fill="${c}" stroke="#2c1a0c" stroke-width="1.5"/><path d="M10 3v17M3 9h14" stroke="rgba(255,255,255,.55)" stroke-width="2"/></svg>`;
 
-export function initBattleUI({ world, view, audio, setSpeed }) {
+export function initBattleUI({ world, view, audio, setSpeed, level = false, onChoose = null }) {
   const B = world.battle, me = 0;
+  document.body.classList.toggle('army', level);
   const sel = new Set();
   view.battleSel = sel;
   const hud = document.getElementById('hud');
@@ -29,7 +32,7 @@ export function initBattleUI({ world, view, audio, setSpeed }) {
 
   // --- the tally of both armies
   const tally = el('div', { id: 'bt-tally', className: 'panel' }, `<div class="side blue">${shield(TEAMS[0].color)}<span></span></div><div class="bar"><i></i></div><div class="side red">${shield(TEAMS[1].color)}<span></span></div>`);
-  hud.appendChild(tally);
+  if (!level) hud.appendChild(tally);
   const [nBlue, nRed] = tally.querySelectorAll('.side span'), bar = tally.querySelector('.bar i');
   const start = [B.alive(0), B.alive(1)];
 
@@ -50,7 +53,7 @@ export function initBattleUI({ world, view, audio, setSpeed }) {
   const who = orders.querySelector('.who'), btns = orders.querySelector('.btns'), hint = orders.querySelector('#bt-hint');
   const ORDERS = [
     ['halt', 'Halt', 'h', () => each((s) => B.halt(s))],
-    ['storm', 'Storm the nearest enemy', 'c', () => each((s) => { const t = s.target && s.target.units.length ? s.target : B.nearestSquad(s); if (t) B.attack(s, t, true); }, 'charge')],
+    ['storm', 'Storm the nearest enemy', 'c', () => each((s) => { const t = s.target && s.target.units.length ? s.target : B.nearestSquad(s); if (t && known(t)) B.attack(s, t, true); }, 'charge')],
     ['narrower', 'Narrower, deeper ranks', '[', () => each((s) => B.setCols(s, s.cols - 1))],
     ['wider', 'Wider, shallower ranks', ']', () => each((s) => B.setCols(s, s.cols + 1))],
     ['split', 'Split the squad in two', 'x', () => { for (const s of [...sel]) { const n = B.split(s); if (n) sel.add(n); } }],
@@ -74,9 +77,10 @@ export function initBattleUI({ world, view, audio, setSpeed }) {
   const back = el('a', { className: 'dockbtn', href: './?demo=town', title: 'The village demo' }, 'Village');
   back.style.textDecoration = 'none';
   tools.append(auto, again, back);
-  dock.appendChild(tools);
+  if (!level) dock.appendChild(tools);
   const help = document.getElementById('help');
-  if (help) help.innerHTML = [['Click', 'choose a squad'], ['Right-click', 'march / attack'], ['Shift + right-click', 'storm'], ['H', 'halt'], ['C', 'storm nearest'], ['[ ]', 'ranks'], ['X L', 'split / link'], ['F', 'whole army'], ['Drag', 'pan'], ['Right-drag', 'turn'], ['Space', 'pause']].map(([k, v]) => `<span><kbd>${k}</kbd></span><span>${v}</span>`).join('');
+  if (help && level) help.insertAdjacentHTML('beforeend', '<div><kbd>Click</kbd> choose a squad</div><div><kbd>Right-click</kbd> march / attack</div><div><kbd>F</kbd> all squads</div>');
+  else if (help) help.innerHTML = [['Click', 'choose a squad'], ['Right-click', 'march / attack'], ['Shift + right-click', 'storm'], ['H', 'halt'], ['C', 'storm nearest'], ['[ ]', 'ranks'], ['X L', 'split / link'], ['F', 'whole army'], ['Drag', 'pan'], ['Right-drag', 'turn'], ['Space', 'pause']].map(([k, v]) => `<span><kbd>${k}</kbd></span><span>${v}</span>`).join('');
 
   let over = null;
 
@@ -89,8 +93,12 @@ export function initBattleUI({ world, view, audio, setSpeed }) {
   function choose(s, add) {
     if (!add) sel.clear();
     if (s) { if (add && sel.has(s)) sel.delete(s); else sel.add(s); audio.play('click'); audio.say('hup', s.cx, s.cz, { gain: 0.8, deep: true }); }
+    if (s) onChoose?.(s);
     refresh();
   }
+
+  // has any of that squad been seen? (always, where there is no fog of war)
+  const known = (s) => !world.seen || s.units.some((u) => world.seenAt(Math.floor(u.x), Math.floor(u.z)));
 
   function unitNear(p, r = 0.9) {
     let best = null, bd = r;
@@ -101,17 +109,21 @@ export function initBattleUI({ world, view, audio, setSpeed }) {
     return best;
   }
 
-  // left = choose, right = order
-  function click(p, right, ev) {
-    if (!p || B.over) return;
-    const u = unitNear(p);
+  // left = choose, right = order. `hit` is the soldier under the pointer, if the caller has worked that out for
+  // itself (otherwise whoever stands nearest the point on the ground). True if the click meant something here.
+  function click(p, right, ev, hit) {
+    if (!p || B.over) return false;
+    let u = hit !== undefined ? hit : unitNear(p);
+    if (u && u.team !== me && !known(u.squad)) u = null; // an enemy still in the fog of war cannot be picked out
     if (!right) {
       if (u && u.team === me) choose(u.squad, ev.shiftKey);
       else if (u && sel.size) order(p, u, ev.shiftKey);
-      else choose(null);
-      return;
+      else { if (sel.size) choose(null); return false; }
+      return true;
     }
+    if (!sel.size) return false;
     order(p, u, ev.shiftKey);
+    return true;
   }
 
   function order(p, u, storm) {
@@ -135,7 +147,8 @@ export function initBattleUI({ world, view, audio, setSpeed }) {
   function key(k, ev) {
     const mine = B.squads.filter((s) => s.team === me);
     if (k === 'escape') { choose(null); return true; }
-    if (k === 'f') { sel.clear(); for (const s of mine) sel.add(s); refresh(); return true; }
+    if (level && !mine.length) return false; // no soldiers yet: the keys are not ours
+    if (k === 'f') { sel.clear(); for (const s of mine) sel.add(s); if (mine.length) onChoose?.(mine[0]); refresh(); return true; }
     if (k === 'tab') { ev.preventDefault(); const list = roster.querySelectorAll('.bt-squad:not(.gone)'); if (list.length) { const cur = [...list].findIndex((b) => b.classList.contains('sel')); list[(cur + 1) % list.length].click(); } return true; }
     if (k >= '1' && k <= '9') { const c = [...cards.values()][+k - 1]; if (c && c.s.units.length) choose(c.s, ev.shiftKey); return true; }
     const o = ORDERS.find((o) => o[2] === k);
@@ -150,13 +163,13 @@ export function initBattleUI({ world, view, audio, setSpeed }) {
     if (!list.length) {
       who.innerHTML = '';
       btns.style.display = 'none';
-      hint.textContent = B.ai[me] ? 'Auto-battle: the computer commands both armies' : 'Click a squad, then right-click to send it';
+      hint.textContent = level ? '' : B.ai[me] ? 'Auto-battle: the computer commands both armies' : 'Click a squad, then right-click to send it';
     } else {
       const men = list.reduce((n, s) => n + s.units.length, 0), k = list[0].kind, same = list.every((s) => s.kind === k);
       const hp = list.reduce((n, s) => n + s.units.reduce((a, u) => a + u.hp, 0), 0), max = list.reduce((n, s) => n + s.units.length * STATS[s.kind].hp, 0);
       who.innerHTML = `${uIcon(same ? k : 'swordsman', null, me)}<div><b>${same ? (men > 1 ? plural(STATS[k].name) : STATS[k].name) : list.length + ' squads'}</b><span>${men} strong · ${Math.round((hp / max) * 100)}% fit</span></div>`;
       btns.style.display = '';
-      hint.textContent = '';
+      hint.textContent = level && list.every((s) => s.order === 'hold') ? 'Right-click to send them' : '';
       buttons.link.disabled = !(list.length > 1 && same);
       buttons.split.disabled = !list.some((s) => s.units.length > 1);
       buttons.storm.classList.toggle('on', list.some((s) => s.order === 'charge'));
@@ -169,13 +182,19 @@ export function initBattleUI({ world, view, audio, setSpeed }) {
     bar.style.width = `${(a / Math.max(1, a + b)) * 100}%`;
     // new squads (after a split) get a card; emptied ones fade
     B.squads.forEach((s) => { if (s.team === me && !cards.has(s.id)) card(s, cards.size); });
+    if (level) {
+      // squads come and go over a long game: wiped-out ones leave the board, and the board itself shows only when there is someone on it
+      for (const [id, c] of cards) if (!c.s.units.length) { c.b.remove(); cards.delete(id); }
+      [...cards.values()].forEach((c, i) => { c.b.querySelector('.key').textContent = i < 9 ? i + 1 : ''; });
+      roster.hidden = !cards.size;
+    }
     for (const c of cards.values()) {
       c.n.textContent = c.s.units.length;
       c.b.classList.toggle('sel', sel.has(c.s));
       c.b.classList.toggle('gone', !c.s.units.length);
     }
     refresh();
-    if (B.over && !over) {
+    if (B.over && !over && !level) {
       const won = B.over.winner === me;
       over = el('div', { id: 'bt-over', className: `panel ${won ? 'win' : 'lose'}` }, `<h2>${won ? 'Victory!' : 'Defeat'}</h2><p>${a || b} of ${start[won ? 0 : 1]} still standing · ${B.losses[0]} blue and ${B.losses[1]} red fell</p><button>Fight again</button>`);
       over.querySelector('button').addEventListener('click', () => location.reload());
