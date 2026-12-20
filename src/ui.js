@@ -1,7 +1,7 @@
 // DOM heads-up display: stores, people, speed, build menu, selected building — and the workshop drawer of demo tools.
 
 import { BUILDINGS, BUILD_GROUPS, RES, RES_NAMES, RES_GROUPS, SOLDIERS, SOLDIER_KINDS } from './world.js';
-import { STYLES, STYLE_ORDER } from './styles.js';
+import { STYLES, STYLE } from './styles.js';
 import { bIconHtml, rIconHtml, uIconHtml } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -33,30 +33,15 @@ const TAB_STYLE = { Basics: ['#4f9440', 'plank'], Food: ['#d48a1c', 'bread'], Mi
 const TAB_FALLBACK = ['#4f9440', '#d48a1c', '#5f6f8c', '#b9552a', '#2f62b8', '#7a3a8a'];
 const GROUP_TITLES = { Building: 'Building materials' };
 
-const store = {
-  get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
-};
-
-export function initUI({ world, onTool, onStyle, onTime, onUnitScale, onSpeed, onGraphics, audio }) {
+export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics, audio }) {
   let tool = null;
   let selected = null;
-  let P = STYLES.summer.pal;
+  let P = STYLE.pal;
   const GROUPS = world.buildGroups || BUILD_GROUPS; // a level may offer only some of the buildings
 
   // ------------------------------------------------------------ workshop ----
-  // look presets, time, villager size, sound: demo tooling, kept apart from the game HUD
+  // time of day, villager size, sound: demo tooling, kept apart from the game HUD
 
-  const stylesEl = $('styles');
-  for (const key of STYLE_ORDER) {
-    const S = STYLES[key];
-    const b = document.createElement('button');
-    b.dataset.key = key;
-    b.title = `${S.label} — ${S.blurb}`;
-    b.innerHTML = `<span class="sw" style="--sun:${S.sunColor};background:linear-gradient(180deg, ${S.sky} 0 56%, ${S.pal.grassB} 56% 100%)"></span>${S.label.replace(/^Clear |^Moonlit | Day$| Hour$/g, '')}`;
-    b.onclick = () => onStyle(key);
-    stylesEl.append(b);
-  }
   $('time').oninput = (e) => onTime(+e.target.value);
   $('uscale').oninput = (e) => onUnitScale(+e.target.value);
 
@@ -78,16 +63,15 @@ export function initUI({ world, onTool, onStyle, onTime, onUnitScale, onSpeed, o
   const setGraphics = (g) => { $('gfx').value = g; $('gfxname').textContent = GFX[g] || ''; };
   $('gfx').oninput = (e) => { setGraphics(+e.target.value); onGraphics?.(+e.target.value); };
 
-  // two keys on the top bar open and close the options and the controls card, and remember it
-  const drawer = (btn, panel, key, def) => {
+  // two keys on the top bar open and close the options and the controls card. Both start closed, every time.
+  const drawer = (btn, panel) => {
     const paint = (open) => { panel.hidden = !open; btn.classList.toggle('on', open); btn.setAttribute('aria-expanded', open); };
-    paint(store.get(key, def) === '1');
-    btn.onclick = () => { const open = panel.hidden; paint(open); store.set(key, open ? '1' : '0'); };
+    paint(false);
+    btn.onclick = () => paint(panel.hidden);
   };
-  const inLevel = document.body.classList.contains('level');
-  $('workbtn').title = inLevel ? 'Options: sound, graphics, and the way back to the menu' : 'Workshop: look, sound, graphics and demo tools';
-  drawer($('workbtn'), $('stylepanel'), inLevel ? 'hv-options' : 'hv-workshop', '0');
-  drawer($('helpbtn'), $('help'), 'hv-help', '1');
+  $('workbtn').title = document.body.classList.contains('level') ? 'Options: sound, graphics, and the way back to the menu' : 'Workshop: sound, graphics and demo tools';
+  drawer($('workbtn'), $('stylepanel'));
+  drawer($('helpbtn'), $('help'));
 
   // a clicked button should not keep the keyboard: Space is pause
   $('hud').addEventListener('click', (e) => { if (e.detail) e.target.closest('button')?.blur(); });
@@ -335,8 +319,6 @@ export function initUI({ world, onTool, onStyle, onTime, onUnitScale, onSpeed, o
     },
     setStyle(key) {
       P = STYLES[key].pal;
-      for (const b of stylesEl.children) b.classList.toggle('on', b.dataset.key === key);
-      $('styleblurb').textContent = STYLES[key].blurb;
       $('time').value = STYLES[key].time;
       renderBar();
       renderStock();

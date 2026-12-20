@@ -8,6 +8,12 @@
     <link rel="stylesheet" href="/src/campaign.css" />
   </head>
   <body>
+    <!-- the loading screen: in front of everything until the page is whole (src/loading.js lifts it) -->
+    <div id="loading" role="status" aria-label="Loading">
+      <img class="crest" src="/emblem.svg" alt="" />
+      <b>Axe <i>&amp;</i> Acre</b>
+      <div class="bar"><i></i></div>
+    </div>
     <canvas id="game"></canvas>
 
     <div id="hud">
@@ -21,7 +27,7 @@
           <div id="speeds" class="seg" role="group" aria-label="Game speed"></div>
           <div id="menubtns" class="seg">
             <button id="helpbtn" title="Controls" aria-label="Controls">?</button>
-            <button id="workbtn" title="Workshop: look, sound and demo tools" aria-label="Options">
+            <button id="workbtn" title="Workshop: sound and demo tools" aria-label="Options">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.3 2h3.4l.5 2.6 1.7.7 2.2-1.5 2.4 2.4-1.5 2.2.7 1.7 2.6.5v3.4l-2.6.5-.7 1.7 1.5 2.2-2.4 2.4-2.2-1.5-1.7.7-.5 2.6h-3.4l-.5-2.6-1.7-.7-2.2 1.5-2.4-2.4 1.5-2.2-.7-1.7L2 13.7v-3.4l2.6-.5.7-1.7-1.5-2.2 2.4-2.4 2.2 1.5 1.7-.7zM12 8.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2z"/></svg>
             </button>
           </div>
@@ -39,9 +45,6 @@
           <div class="scroll">
           <h2 class="demo-only">Workshop <small>demo tools</small></h2>
           <h2 class="level-only">Options</h2>
-          <h3 class="demo-only">Look</h3>
-          <div id="styles" class="demo-only"></div>
-          <p id="styleblurb" class="demo-only"></p>
           <label class="demo-only"><span>Time of day</span><input type="range" id="time" min="0.04" max="0.96" step="0.01" /></label>
           <label class="demo-only"><span>Villager size</span><input type="range" id="uscale" min="1" max="3" step="0.05" value="1.8" /></label>
           <h3>Sound</h3>
@@ -75,7 +78,7 @@
         <div id="tip" class="wood"></div>
       </footer>
 
-      <!-- bottom-left dock: controls hint and a drawer. In the demos the drawer is the Workshop (look, time of day,
+      <!-- bottom-left dock: controls hint and a drawer. In the demos the drawer is the Workshop (time of day,
            villager size, sound); in a level of the game proper it is only Options (sound, back to the menu):
            everything marked demo-only is left out there. -->
       <div id="dock">

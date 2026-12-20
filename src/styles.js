@@ -1,5 +1,6 @@
-// Look presets: lighting, atmosphere and season. Everything that defines
+// The look of the game: its light, its air and its colours. Everything that defines
 // "the look" lives here so art direction can change without touching game code.
+// There is one look, a warm summer afternoon; the game, the demos and the asset library all use it.
 
 const cloth = {
   // one strong, period-plausible dye colour per trade, so a job reads at a glance
@@ -55,7 +56,7 @@ const base = {
   cloth,
 };
 
-// Lighting keys shared by every look (see lighting.js):
+// The lighting keys (see lighting.js):
 //   sun / hemi / env    the key light, the sky's fill (cool) and the ground's bounce (warm), and reflections
 //   skyGain, skySat     how bright and how blue the sky itself is drawn
 //   bloom…              the glow: strength, where it starts (threshold), how gradually (knee), its ceiling (cap), spread (radius)
@@ -66,84 +67,28 @@ const base = {
 //   shade, warm         the grade: what shadows and lights are multiplied by (r, g, b)
 //   gamma               below 1 lifts the middle tones;  aoColor: the colour of contact shadows
 //   glint               glitter on the water;  smoke: the colour of chimney smoke
-export const STYLES = {
-  summer: {
-    label: 'Clear Summer Day',
-    blurb: 'High sun, blue sky, crisp shadows',
-    sky: '#9fc4e8', fog: '#b4cdf0', fogDensity: 0.0038,
-    sunColor: '#fff0d2', sunIntensity: 5.8,
-    hemiSky: '#a8c2ff', hemiGround: '#b49c5c', hemiIntensity: 0.7,
-    turbidity: 2.2, rayleigh: 1.0, mie: 0.004, clouds: 0.3, cloudDensity: 0.42,
-    envIntensity: 0.5, exposure: 0.86, time: 0.6,
-    bloom: 0.6, bloomThreshold: 0.7, bloomKnee: 1.3, bloomCap: 1.3, bloomRadius: 0.8,
-    glow: 0.3, rays: 0.5, haze: 0.6, hazeColor: '#e4e6e0',
-    rim: 0.6, rimColor: '#fff0dc', cloudShadow: 0.26, cloudCover: 0.4,
-    saturation: 0.34, contrast: 1.06, gamma: 0.93, shade: [0.93, 0.97, 1.1], warm: [1.04, 1.0, 0.94],
-    aoColor: '#1c1a3a', vignette: 0.14,
-    pal: base,
-  },
-
-  golden: {
-    label: 'Golden Hour',
-    blurb: 'Low warm sun, long shadows, hazy air',
-    sky: '#e8c89a', fog: '#e6c8a4', fogDensity: 0.0052,
-    sunColor: '#ffcf94', sunIntensity: 5.4,
-    hemiSky: '#b0b8f6', hemiGround: '#c08a50', hemiIntensity: 0.68,
-    turbidity: 5, rayleigh: 1.6, mie: 0.008, clouds: 0.42, cloudDensity: 0.4,
-    envIntensity: 0.5, exposure: 0.92, time: 0.13,
-    skyGain: 0.27, skyMax: 1.0, skySat: 1.4,
-    bloom: 0.6, bloomThreshold: 0.74, bloomKnee: 1.2, bloomCap: 1.1, bloomRadius: 0.85,
-    glow: 0.4, glowColor: '#ffc07a', rays: 0.7, haze: 0.8, hazeColor: '#ffd09a',
-    rim: 0.9, rimColor: '#ffd9a0', cloudShadow: 0.2, cloudCover: 0.4,
-    saturation: 0.36, contrast: 1.07, gamma: 0.93, shade: [0.95, 0.95, 1.1], warm: [1.07, 1.0, 0.9],
-    aoColor: '#241a40', vignette: 0.18,
-    smoke: '#f4dcb8', glint: 1.2,
-    windowGlow: 0.75, // the first candles are lit indoors
-    pal: base,
-  },
-
-  autumn: {
-    label: 'Autumn',
-    blurb: 'Turning leaves, dry grass and a lower sun',
-    sky: '#b8cbe0', fog: '#c4d0e4', fogDensity: 0.0046,
-    sunColor: '#ffe2b4', sunIntensity: 5.9,
-    hemiSky: '#a6bcff', hemiGround: '#b88c50', hemiIntensity: 0.66,
-    turbidity: 3.5, rayleigh: 1.2, mie: 0.006, clouds: 0.5, cloudDensity: 0.45,
-    envIntensity: 0.5, exposure: 0.88, time: 0.3,
-    bloom: 0.62, bloomThreshold: 0.68, bloomKnee: 1.3, bloomCap: 1.3, bloomRadius: 0.8,
-    glow: 0.32, glowColor: '#ffd49a', rays: 0.6, haze: 0.7, hazeColor: '#f4dcb4',
-    rim: 0.7, rimColor: '#ffe6c0', cloudShadow: 0.3, cloudCover: 0.46,
-    saturation: 0.36, contrast: 1.07, gamma: 0.93, shade: [0.93, 0.96, 1.12], warm: [1.05, 1.0, 0.92],
-    aoColor: '#201a3c', vignette: 0.15,
-    pal: {
-      ...base,
-      grassA: '#6e7032', grassB: '#84803c', grassDark: '#58582a',
-      forestA: '#5a4826', forestB: '#6a4a28',
-      leaves: ['#6e3416', '#a85a1c', '#c48a28', '#8a6a24', '#5a5a22'],
-      grass: ['#5a5a26', '#74702e', '#908238', '#a89448'],
-      grassDry: '#b8a05c',
-      wheatYoung: '#8a8a3e',
-    },
-  },
+// A summer afternoon: half way between a clear midday (high sun, blue sky, crisp shadows) and the golden hour
+// (low warm sun, long shadows, hazy air). The sun stands about 40 degrees up, so shadows have some length
+// to them and the light is warm without turning the whole picture orange.
+export const STYLE = {
+  label: 'Summer Afternoon',
+  blurb: 'Warm sun, soft shadows, clear air',
+  sky: '#b4cbe4', fog: '#cdd0da', fogDensity: 0.0045,
+  sunColor: '#ffe0b3', sunIntensity: 5.6,
+  hemiSky: '#acbdfb', hemiGround: '#ba9356', hemiIntensity: 0.69,
+  turbidity: 3.6, rayleigh: 1.3, mie: 0.006, clouds: 0.36, cloudDensity: 0.41,
+  envIntensity: 0.5, exposure: 0.89, time: 0.24,
+  skyGain: 0.285, skyMax: 1.25, skySat: 1.28,
+  bloom: 0.6, bloomThreshold: 0.72, bloomKnee: 1.25, bloomCap: 1.2, bloomRadius: 0.825,
+  glow: 0.35, glowColor: '#ffce90', rays: 0.6, haze: 0.7, hazeColor: '#f2dbbd',
+  rim: 0.75, rimColor: '#ffe5be', cloudShadow: 0.23, cloudCover: 0.4,
+  saturation: 0.35, contrast: 1.065, gamma: 0.93, shade: [0.94, 0.96, 1.1], warm: [1.055, 1.0, 0.92],
+  aoColor: '#201a3d', vignette: 0.16,
+  smoke: '#e7d8c2', glint: 1.1,
+  windowGlow: 0.3, // a little warmth behind the panes
+  pal: base,
 };
 
-STYLES.night = {
-  label: 'Moonlit Night',
-  blurb: 'A bright moon, stars, lit windows and lanterns',
-  night: true,
-  sky: '#070f26', skyHorizon: '#24407c', fog: '#1e3464', fogDensity: 0.0052,
-  sunColor: '#a4c0ff', sunIntensity: 2.7, // the moon
-  hemiSky: '#6a8ce0', hemiGround: '#20284a', hemiIntensity: 0.7,
-  turbidity: 2, rayleigh: 1.0, mie: 0.004, clouds: 0.25, cloudDensity: 0.4,
-  envIntensity: 0.2, exposure: 0.84, time: 0.62,
-  bloom: 0.9, bloomThreshold: 0.55, bloomKnee: 0.9, bloomCap: 2.2, bloomRadius: 0.85,
-  glow: 0.25, glowColor: '#9cb8ff', rays: 0.3, haze: 0.5, hazeColor: '#3a5a9c',
-  rim: 1.1, rimColor: '#b8d0ff', rimOpen: 0.6, cloudShadow: 0,
-  saturation: 0.3, contrast: 1.05, gamma: 0.95, shade: [0.86, 0.94, 1.2], warm: [1.0, 1.0, 1.0],
-  aoColor: '#060a20', vignette: 0.22,
-  windowGlow: 3.4, groundGlow: 1.3, // lit panes, and the light they throw on the ground
-  smoke: '#8490b4', glint: 1.6,
-  pal: { ...base, water: '#16345c', shallow: '#3c88a8', shoal: '#5a9cb0', foam: '#93a2bc', foamAmt: 0.42, caustics: 0.3 },
-};
-
-export const STYLE_ORDER = ['golden', 'summer', 'autumn', 'night'];
+// The parts of the game that set a look do it by name, so the one look keeps one.
+export const DEFAULT_STYLE = 'afternoon';
+export const STYLES = { [DEFAULT_STYLE]: STYLE };

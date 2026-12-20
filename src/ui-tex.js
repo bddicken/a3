@@ -11,6 +11,9 @@
 // interface is ONE board: no joints or seams across it, only its sawn ends.
 // All are drawn at twice the size they are shown, so they stay sharp on a dense screen.
 
+import './cursors.js'; // the mouse pointers are drawn the same way, in their own file
+import './ui-relief.js'; // once the photo scans have loaded, the wood and stone drawn here give way to lit, real ones
+
 const K = 2; // drawn at this many canvas pixels to one on the page
 
 function rng(seed) {

@@ -2,7 +2,8 @@
 // (The village and battle demos are separate sandboxes and have none of this.)
 import { BUILDINGS, RES_NAMES } from './world.js';
 import { bIcon, rIcon } from './ui.js';
-import { STYLES } from './styles.js';
+import { STYLE } from './styles.js';
+import { dressSign, ROPE_SCALE } from './ui-relief.js';
 
 // A goal is one of: { build: type } a finished building, { road: n } tiles of road laid,
 // { make: good, n } goods produced.
@@ -21,12 +22,7 @@ export const LEVELS = {
 };
 
 const TICK = '<svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.6l3.3 3.3L13 4.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const CREST = `<svg class="crest" viewBox="0 0 32 36" aria-hidden="true">
-  <path d="M3 3h26v15c0 8.500-6 13.500-13 16C9 31.500 3 26.500 3 18z" fill="#c2402c" stroke="#7a4f12" stroke-width="2.400" stroke-linejoin="round"/>
-  <path d="M3 3h26v15c0 8.500-6 13.500-13 16C9 31.500 3 26.500 3 18z" fill="none" stroke="#f0c45a" stroke-width="1.200" stroke-linejoin="round"/>
-  <path d="M16 7.500c.6 3.400 5 5 5 9.700a5 5 0 0 1-10 0c0-2 .9-3.200 1.900-4.300.2 1.500.8 2.300 1.600 2.700-.3-3.100.3-5.800 1.500-8.100z" fill="#f6cf5c"/>
-  <path d="M16 14.500c.4 1.600 2.200 2.300 2.200 4.300a2.200 2.200 0 0 1-4.400 0c0-1.900 1.700-2.500 2.200-4.300z" fill="#fff3c4"/>
-  <path d="M9.500 26h13" stroke="#f0c45a" stroke-width="1.800" stroke-linecap="round"/></svg>`;
+const CREST = `<img class="crest" src="${import.meta.env.BASE_URL}emblem.svg" alt="">`; // the game's emblem (public/emblem.svg)
 // two sprays of leaves curving up round a star
 const LAUREL = '<svg class="laurel" viewBox="0 0 64 46" aria-hidden="true"><g fill="#f0c45a" stroke="#8a5a12" stroke-width=".7">' +
   [0, 1, 2, 3, 4, 5].map((i) => {
@@ -35,12 +31,14 @@ const LAUREL = '<svg class="laurel" viewBox="0 0 64 46" aria-hidden="true"><g fi
     return leaf(x, r) + leaf(64 - x, -r);
   }).join('') + '<path d="M32 12.5l2.9 6 6.6.9-4.8 4.6 1.2 6.500L32 27.400l-5.900 3.100 1.200-6.500-4.800-4.600 6.600-.9z"/></g></svg>';
 
+const ROPE_AT = 52 * ROPE_SCALE; // how far in from each end of the menu board its ropes hang (campaign.css places them to match)
+
 const $ = (id) => document.getElementById(id);
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 // `resumed`: the world was picked up from a save, and `saved` is what this kept with it (see `save` below).
 export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying, onNewGame, resumed = false, saved = null }) {
-  const P = STYLES.summer.pal;
+  const P = STYLE.pal;
   const goalsEl = $('goals'), menuEl = $('menu'), winEl = $('victory');
   let open = menu, won = !!saved?.won, t0 = saved?.t0 ?? world.time, folded = false;
 
@@ -61,6 +59,7 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
     </div>
     </div>`;
   menuEl.hidden = !menu;
+  const signReady = dressSign(menuEl.querySelector('.sign'), { ropeAt: ROPE_AT, scale: ROPE_SCALE });
   $('begin').onclick = () => {
     open = false;
     menuEl.classList.add('away');
@@ -116,6 +115,7 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
         <nav><button class="btn-stone" id="keep">Keep playing</button><a class="btn-stone" href="./">Menu</a></nav>
       </div></div>`;
     winEl.hidden = false;
+    dressSign(winEl.querySelector('.sign'), { seed: 19 });
     audio.play('fanfare');
     for (let i = 0; i < 4; i++) audio.say('cheer', undefined, undefined, { delay: 0.5 + i * 0.16 });
     $('keep').onclick = () => { winEl.hidden = true; audio.play('click'); onKeepPlaying?.(); };
@@ -145,5 +145,6 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
   }
 
   // what a save keeps of this: the goals met, whether the level is won, and when it was begun
-  return { update, get menu() { return open; }, get save() { return { was: [...was], won, t0 }; }, level };
+  // `ready` settles once the menu's sign has been dressed (see ui-relief.js): the loading screen waits for it
+  return { update, get menu() { return open; }, get save() { return { was: [...was], won, t0 }; }, level, ready: signReady };
 }

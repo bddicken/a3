@@ -2,12 +2,14 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { STYLES, STYLE_ORDER } from './styles.js';
+import { STYLES, DEFAULT_STYLE } from './styles.js';
 import { setupRenderer, Lighting, createComposer } from './lighting.js';
 import { makeMaterials, disposeMaterials, makeTerrainMaterial, applyGlow } from './materials.js';
 import { makeVillager, animateVillager, clearPeopleCache } from './people.js';
 import { ASSETS, GROUPS } from './assets.js';
 import { loadScans } from './scans.js';
+import { waitFor, allAsked, setProgress } from './loading.js';
+import { artReady } from './ui-relief.js';
 
 await loadScans(); // photoscanned textures, if present, before any material is built
 
@@ -19,10 +21,11 @@ const camera = new THREE.PerspectiveCamera(32, 1, 0.02, 4000);
 const lighting = new Lighting(scene, renderer, { shadowSize: 2048 });
 const post = createComposer(renderer, scene, camera, { aoRadius: 0.35, aoIntensity: 2.4 });
 const controls = new OrbitControls(camera, canvas);
+canvas.style.cursor = ''; // the controls pin the system pointer on the canvas: let the stylesheet's open hand and fist show
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.495;
 
-const state = { id: null, style: 'golden', time: 0.6, anim: 'idle', carry: null, spin: true, figure: true, ground: 'grass' };
+const state = { id: null, style: DEFAULT_STYLE, time: 0.6, anim: 'idle', carry: null, spin: true, figure: true, ground: 'grass' };
 let mats = null, ctx = null;
 let current = null; // { asset, object, animate, radius, centre }
 let figure = null;
@@ -217,8 +220,8 @@ async function makeThumbs() {
   const items = [...document.querySelectorAll('.item')];
   for (let i = 0; i < items.length; i++) {
     const el = items[i];
-    $('progress').textContent = `${el.dataset.id}  ·  ${i + 1} / ${items.length}`;
-    // yield so the progress text paints; don't depend on rAF alone, which stalls in a hidden tab
+    setProgress(i / items.length);
+    // yield so the progress paints; don't depend on rAF alone, which stalls in a hidden tab
     await new Promise((r) => { const t = setTimeout(r, 40); requestAnimationFrame(() => { clearTimeout(t); r(); }); });
     try {
       const asset = ASSETS.find((a) => a.id === el.dataset.id);
@@ -251,8 +254,6 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 
-for (const key of STYLE_ORDER) $('look').add(new Option(STYLES[key].label, key));
-$('look').onchange = (e) => applyStyle(e.target.value);
 $('time').oninput = (e) => { state.time = +e.target.value; lighting.apply(STYLES[state.style], state.time); };
 $('ground').onchange = (e) => { state.ground = e.target.value; show(state.id, true); };
 $('spin').onchange = (e) => { state.spin = e.target.checked; };
@@ -286,11 +287,13 @@ function tick(now) {
 
 buildList();
 resize();
-applyStyle('golden');
+applyStyle(DEFAULT_STYLE);
 window.viewer = { show, state, scene, camera, controls, renderer, lighting, post, get current() { return current; }, get mats() { return mats; } };
-(async () => {
+// the loading screen (assets.html) stays up until the interface has its wood and stone and every thumbnail is made
+waitFor(artReady, 'interface');
+waitFor((async () => {
   if (!new URLSearchParams(location.search).has('nothumbs')) await makeThumbs();
-  $('loading').classList.add('done');
   show(location.hash.slice(1) || 'B-01');
   requestAnimationFrame(tick);
-})();
+})(), 'thumbnails');
+allAsked();

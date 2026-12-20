@@ -12,7 +12,7 @@
 // filled in as soon as it does.
 
 import * as THREE from 'three';
-import { STYLES } from './styles.js';
+import { STYLE } from './styles.js';
 import { makeMaterials, disposeMaterials } from './materials.js';
 import { Geo, V, toObject } from './geo.js';
 import { OAK, HP, crate } from './kit.js';
@@ -44,7 +44,7 @@ const TUNE = {
 };
 // The light and the finish, the same for every picture.
 const LOOK = { sunPower: 5.0, sky: 1.5, env: 0.9, sat: 0.5, contrast: 1.06 };
-const PAL = STYLES.summer.pal;
+const PAL = STYLE.pal;
 const SUN = new THREE.Vector3();
 const pics = new Map(); // id -> { url, keep }
 const asked = [], rest = []; // ids waiting their turn
@@ -90,7 +90,7 @@ const POST_FRAG = `
   }`;
 
 function makeRig({ renderer, scene: gameScene }) {
-  const S = STYLES.summer;
+  const S = { sunColor: '#fff0d2', hemiSky: '#a8c2ff', hemiGround: '#b49c5c' }; // plain midday light, whatever the game's own
   const scene = new THREE.Scene();
   // the same kinds of light, sky reflection and haze as the game's own scene, so that its
   // compiled shaders serve here too (the haze is there in name only)
@@ -143,7 +143,7 @@ function makeRig({ renderer, scene: gameScene }) {
     scene, sun, env, target, flat, postMat, quad, postScene,
     camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100),
     postCamera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
-    mats: makeMaterials(S.pal),
+    mats: makeMaterials(PAL),
     pixels: new Uint8Array(PX * PX * 4),
     big, sheets: {}, own: [],
   };
@@ -590,11 +590,14 @@ const matches = (el, id) => {
 };
 
 // Keep the picture, and show it wherever it is already wanted.
+let pending = 0; // pictures taken but not yet handed to the page
 function finish(id, canvas) {
+  pending++;
   canvas.toBlob((blob) => {
-    if (!blob) return;
+    if (!blob) return void pending--;
     const url = URL.createObjectURL(blob), keep = new Image(), old = pics.get(id);
     keep.src = url; // held on to, so the picture stays decoded for menus drawn later
+    keep.decode().catch(() => {}).then(() => pending--);
     pics.set(id, { url, keep });
     for (const el of document.querySelectorAll(selector(id))) if (matches(el, id)) el.src = url;
     if (old) setTimeout(() => URL.revokeObjectURL(old.url), 1000);
@@ -608,13 +611,26 @@ function next() {
   }
 }
 
+// While the loading screen is up there is no game to keep smooth: the pictures are taken as fast as they will come.
+let rush = false;
+export const rushIcons = (on) => { rush = on; };
+
+// Every picture asked for so far has been taken and is in the page.
+export function iconsReady() {
+  return new Promise((resolve) => {
+    const t0 = performance.now();
+    const look = () => ((started && !asked.length && !rest.length && !pending) || performance.now() - t0 > 20000 ? resolve() : setTimeout(look, 40));
+    look();
+  });
+}
+
 // One turn at the queue. With frames coming, a turn is a few milliseconds: one picture, or two
 // or three when they come quickly, so the game never misses a beat. With none coming (the
 // tab is out of sight) there is no beat to miss.
 function work(live) {
   pump = 0;
   if (!host) return;
-  const t0 = performance.now(), budget = live ? 6 : 50;
+  const t0 = performance.now(), budget = live && !rush ? 6 : 50;
   if (!iconStats.first) iconStats.first = t0;
   if (!rig) rig = makeRig(host); // (a turn of its own: the first picture follows in the next)
   else {
