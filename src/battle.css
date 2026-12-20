@@ -12,7 +12,7 @@ body.battle #drops { right: 150px; } /* beside the roster of squads */
 #bt-tally .bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(180deg, #5c93ec, var(--blue)); transition: width 0.4s; box-shadow: 2px 0 0 #f6e7c4; }
 
 /* the roster: one board, each squad a trough in it to press */
-#bt-roster { position: absolute; right: var(--gap); top: 64px; display: flex; flex-direction: column; gap: 3px; padding: 12px 20px 13px; pointer-events: auto; }
+#bt-roster { position: absolute; right: var(--gap); top: calc(var(--top-h, 40px) + 24px); display: flex; flex-direction: column; gap: 3px; padding: 12px 20px 13px; pointer-events: auto; }
 .bt-squad { display: flex; align-items: center; gap: 6px; width: 96px; height: 32px; padding: 0 8px 0 4px; border: 0; cursor: var(--cur-hand, pointer); text-align: left;
   font: 700 13.5px/1 var(--sans); color: var(--on-wood-strong); text-shadow: var(--carve); font-variant-numeric: tabular-nums;
   background: rgba(6, 2, 0, 0.34); box-shadow: var(--bevel-recess); }
