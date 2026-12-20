@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 5183 --strictPort",
-    "build": "vite build"
+    "build": "vite build",
+    "test": "node --test tools/"
   },
   "dependencies": {
     "n8ao": "^2.1.1",
