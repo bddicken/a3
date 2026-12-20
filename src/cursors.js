@@ -6,6 +6,8 @@
 //   --cur-grab       an open hand: over something that can be dragged about
 //   --cur-grabbing   the hand closed to a fist: while the map (or a model) is being dragged
 //   --cur-build      a mason's hammer: while a building or the road is being placed
+//   --cur-attack     a sword, point first: over an enemy the chosen squads would be sent against
+//   --cur-march      a banner on its staff, to be planted: over ground the chosen squads would be sent to
 //
 // Each variable is a whole value for `cursor` (picture, hot spot, and the system pointer to fall back on), so a
 // rule reads `cursor: var(--cur-hand, pointer)`. A pointer is 32 x 32 on the page (larger ones are dropped by
@@ -29,6 +31,11 @@ const TONES = {
   cuff: { rgb: [0.44, 0.25, 0.13], vary: 0.08, gloss: 0.06 },  // the gauntlet: thicker, darker hide
   wood: { rgb: [0.62, 0.42, 0.22], vary: 0.14, gloss: 0.05 },
   iron: { rgb: [0.56, 0.58, 0.61], vary: 0.07, gloss: 0.55 },
+  steel: { rgb: [0.8, 0.83, 0.87], vary: 0.04, gloss: 0.7 },    // a blade, kept bright
+  brass: { rgb: [0.86, 0.66, 0.24], vary: 0.06, gloss: 0.5 },
+  red: { rgb: [0.72, 0.17, 0.12], vary: 0.08, gloss: 0.08 },    // a grip bound in red leather
+  cloth: { rgb: [0.2, 0.41, 0.84], vary: 0.07, gloss: 0.05 },   // our own colour
+  trim: { rgb: [0.95, 0.82, 0.3], vary: 0.05, gloss: 0.1 },
 };
 
 // ------------------------------------------------------------------- parts ----
@@ -106,6 +113,22 @@ const hammer = () => [
   pad(0, 0, 8.8, 4.3, { tone: 'iron', rc: 1.0, er: 1.1, top: 2.7 }),
 ];
 
+// a sword, its point at (0, 0) and the blade running down to the hilt: the caller turns it
+const sword = () => [
+  bar(0, 21.5, 0, 27, 1.6, 1.6, { tone: 'red', flat: 0.8, creases: [0.3, 0.65] }),     // the grip
+  pad(0, 29, 2.5, 2.5, { tone: 'brass', rc: 2.4, er: 2, top: 2.2 }),                   // the pommel
+  bar(0, 20, 0, 1.4, 2.5, 1.0, { tone: 'steel', flat: 0.55 }),                         // the blade, tapering to its point
+  pad(0, 20.6, 6.6, 1.7, { tone: 'brass', rc: 1.2, er: 1.2, top: 2.6 }),               // the guard
+];
+
+// a banner: the foot of its staff at (0, 0), the cloth flying to the right at the top
+const banner = () => [
+  bar(0, 0, 0, -27, 1.25, 1.1, { tone: 'wood', flat: 0.8 }),
+  pad(9.2, -19.6, 8.6, 6.2, { tone: 'cloth', rc: 1.2, er: 1.4, top: 1.5 }),
+  pad(9.2, -19.6, 8.6, 1.5, { tone: 'trim', rc: 0.6, er: 0.8, top: 1.9 }),             // a stripe across it
+  pad(0, -28, 2, 2, { tone: 'brass', rc: 1.9, er: 1.6, top: 2 }),                      // the knob on top
+];
+
 // what there is: the figure, how it is laid on the 32 x 32 square, its hot spot, and the pointer to use without it
 const KINDS = {
   point: { draw: pointing, at: [3.7, 3.0], turn: -30, size: 0.81, hot: [3, 2], back: 'default' },
@@ -113,6 +136,8 @@ const KINDS = {
   grab: { draw: openHand, at: [0.2, -1.0], turn: 0, size: 1, hot: [16, 15], back: 'grab' },
   grabbing: { draw: fist, at: [0, -2.6], turn: 0, size: 1, hot: [16, 14], back: 'grabbing' },
   build: { draw: hammer, at: [9.6, 9.6], turn: -45, size: 0.92, hot: [9, 9], back: 'crosshair' },
+  attack: { draw: sword, at: [3.6, 3.6], turn: -45, size: 0.9, hot: [3, 3], back: 'crosshair' },
+  march: { draw: banner, at: [6, 29.5], turn: 6, size: 0.92, hot: [6, 29], back: 'pointer' },
 };
 
 // --------------------------------------------------------------- modelling ----

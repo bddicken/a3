@@ -7,6 +7,7 @@ import { setupRenderer, createComposer, setClearDistance } from './lighting.js';
 import { loadScans } from './scans.js';
 import { GameAudio } from './audio.js';
 import { initBattleUI } from './battle-ui.js';
+import { STATS } from './battle.js';
 import { LEVELS, initCampaign } from './campaign.js';
 import { initIcons, iconsReady, rushIcons } from './icons.js';
 import { PRESETS, BEST, fromPreset, tidy, resolve } from './quality.js';
@@ -75,6 +76,11 @@ for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => a
 // ---------------------------------------------------------------- camera ----
 
 const cam = BATTLE ? { tx: 32, tz: 33.5, yaw: 0.3, pitch: 0.67, dist: 46 } : MENU ? { ...LEVEL.menuCam } : LEVEL ? { ...(savedCam || LEVEL.cam) } : { tx: 31.5, tz: 35.5, yaw: 0.36, pitch: 0.59, dist: 34 };
+// The view turns an eighth of a turn either way from straight up the map (yaw 0, looking north) and no further, so
+// the map always has the same side up. (The title menu's slow turn is let alone.)
+const YAW_SWING = Math.PI / 4;
+const clampYaw = (y) => Math.max(-YAW_SWING, Math.min(YAW_SWING, Math.atan2(Math.sin(y), Math.cos(y))));
+if (!MENU) cam.yaw = clampYaw(cam.yaw); // (a camera saved before the limit)
 const camGoal = { ...cam };
 
 function applyCamera() {
@@ -300,6 +306,7 @@ function updateHover(ev) {
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 canvas.addEventListener('pointerdown', (ev) => {
+  trackPointer(ev);
   canvas.setPointerCapture(ev.pointerId);
   drag.x = ev.clientX; drag.y = ev.clientY; drag.moved = 0;
   if (ev.button === 2 || ev.button === 1) {
@@ -319,11 +326,13 @@ canvas.addEventListener('pointerdown', (ev) => {
 });
 
 canvas.addEventListener('pointermove', (ev) => {
+  trackPointer(ev);
   const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
   if (drag.mode === 'rotate') {
     drag.moved += Math.abs(dx) + Math.abs(dy);
     if (drag.moved > 4) canvas.classList.add('grab'); // the hand takes hold of the map to turn it, as it does to pan
     camGoal.yaw -= dx * 0.006;
+    if (!campaign?.menu) camGoal.yaw = clampYaw(camGoal.yaw);
     camGoal.pitch = Math.max(MIN_PITCH, Math.min(1.25, camGoal.pitch + dy * 0.004));
     cam.yaw = camGoal.yaw; cam.pitch = camGoal.pitch;
     drag.x = ev.clientX; drag.y = ev.clientY;
@@ -347,34 +356,67 @@ canvas.addEventListener('pointermove', (ev) => {
   updateHover(ev);
 });
 
-// The soldier under the pointer, judged on the screen (a figure stands up off the ground, so the spot of turf
-// behind its head is a good step away from its feet): the nearest one within a thumb's width.
-const _sp = new THREE.Vector3();
-function pickSoldier(ev) {
-  let best = null, bd = 30;
-  const k = view.unitScale * 0.45;
+// The soldier under the pointer, judged on the screen, where a figure stands up off the ground (the spot of turf
+// behind its head is a good step away from its feet): the one whose whole height, feet to crown, the pointer is
+// nearest to, within a reach that grows with the figure as the camera comes close and is never less than a thumb's
+// width far off.
+// With squads chosen (`sel`) a click is an order, so the enemy is the easier to hit and our own the harder: a
+// chosen squad's men are looked past altogether (a click among them sends them there), unless Shift is held to
+// take the squad out of the choice, and the rest of ours must be pointed at squarely.
+const _sp = new THREE.Vector3(), _sq = new THREE.Vector3();
+function pickSoldier(ev, sel = null) {
+  let best = null, bd = 1;
+  const W = window.innerWidth, H = window.innerHeight, ordering = !!sel?.size;
   for (const u of world.battle?.live || []) {
     if (u.team !== 0 && !world.seenAt(Math.floor(u.x), Math.floor(u.z))) continue; // nobody can be pointed at in the fog of war
-    _sp.set(u.x, world.heightAt(u.x, u.z) + k, u.z).project(camera);
+    if (u.team === 0 && ordering && !ev.shiftKey && sel.has(u.squad)) continue;
+    const y = world.heightAt(u.x, u.z);
+    _sp.set(u.x, y + view.unitScale * 0.06, u.z).project(camera);
     if (_sp.z > 1) continue;
-    const d = Math.hypot((_sp.x * 0.5 + 0.5) * window.innerWidth - ev.clientX, (-_sp.y * 0.5 + 0.5) * window.innerHeight - ev.clientY) - (u.team === 0 ? 4 : 0);
+    _sq.set(u.x, y + view.unitScale * (STATS[u.kind].mounted ? 0.86 : 0.52), u.z).project(camera);
+    const ax = (_sp.x * 0.5 + 0.5) * W, ay = (-_sp.y * 0.5 + 0.5) * H, bx = (_sq.x * 0.5 + 0.5) * W - ax, by = (-_sq.y * 0.5 + 0.5) * H - ay;
+    const tall = Math.hypot(bx, by), t = Math.max(0, Math.min(1, ((ev.clientX - ax) * bx + (ev.clientY - ay) * by) / (tall * tall || 1)));
+    const reach = Math.max(22, tall * 0.34) * (u.team !== 0 ? 1.2 : ordering ? 0.7 : 1.1);
+    const d = Math.hypot(ev.clientX - ax - bx * t, ev.clientY - ay - by * t) / reach;
     if (d < bd) { bd = d; best = u; }
   }
   return best;
+}
+
+// Where the pointer is, for the squads' orders: what a click would do is shown before it is made (battle-ui.js).
+const ptr = { x: 0, y: 0, shift: false, on: false, moved: false, wait: 0 };
+function trackPointer(ev) { ptr.x = ev.clientX; ptr.y = ev.clientY; ptr.shift = ev.shiftKey; ptr.on = true; ptr.moved = true; }
+canvas.addEventListener('pointerleave', () => { ptr.on = false; });
+// (a building of ours under the pointer is chosen by a click, squads or no squads: it is not ground to be marched to)
+function buildingAt(ev) { setRay(ev); return view.pickBuilding(raycaster); }
+function updateAim() {
+  const A = battleUI || armyUI;
+  if (!A) return;
+  if (!ptr.on || tool || campaign?.menu || (drag.mode && drag.moved > 4)) { A.hover(); return; }
+  // (soldiers walk under a pointer that is held still, so it is looked at again a few times a second all the same)
+  if (!ptr.moved && --ptr.wait > 0) return;
+  ptr.moved = false; ptr.wait = 3;
+  const ev = { clientX: ptr.x, clientY: ptr.y, shiftKey: ptr.shift };
+  const u = pickSoldier(ev, A.sel);
+  if (!u && (!A.sel.size || (armyUI && buildingAt(ev)))) { A.hover(); return; }
+  A.hover(u ? null : pickPoint(ev), u, ptr);
 }
 
 canvas.addEventListener('pointerup', (ev) => {
   const mode = drag.mode;
   drag.mode = null;
   canvas.classList.remove('grab');
+  const click = drag.moved <= 4 && (mode === 'pan' || mode === 'rotate'); // (not a drag)
+  ptr.moved = true;
   if (battleUI) {
-    // a click (not a drag): left picks a squad, right sends it
-    if (drag.moved <= 4 && (mode === 'pan' || mode === 'rotate')) battleUI.click(pickPoint(ev), mode === 'rotate', ev);
+    // a click on a squad of ours chooses it; with squads chosen, a click of either button sends them
+    if (click) battleUI.click(pickPoint(ev), mode === 'rotate', ev, pickSoldier(ev, battleUI.sel));
     return;
   }
-  if (armyUI && drag.moved <= 4 && (mode === 'pan' || mode === 'rotate')) {
-    // in a level with soldiers: a click on one of them, or a right-click with squads chosen, is theirs
-    if (armyUI.click(pickPoint(ev), mode === 'rotate', ev, pickSoldier(ev))) return;
+  if (armyUI && click) {
+    // in a level with soldiers the same, except that a click on a building is still the building's
+    const u = pickSoldier(ev, armyUI.sel);
+    if ((u || mode === 'rotate' || !armyUI.sel.size || !buildingAt(ev)) && armyUI.click(pickPoint(ev), mode === 'rotate', ev, u)) return;
   }
   if (mode === 'place') {
     const t = pickTile(ev);
@@ -401,6 +443,7 @@ canvas.addEventListener('wheel', (ev) => {
   camGoal.dist = Math.max(4, Math.min(90, camGoal.dist * k));
 }, { passive: false });
 
+for (const t of ['keydown', 'keyup']) window.addEventListener(t, (ev) => { if (ev.key === 'Shift') { ptr.shift = ev.shiftKey; ptr.moved = true; } });
 window.addEventListener('keydown', (ev) => {
   if (ev.target.tagName === 'INPUT' || campaign?.menu) return;
   const k = ev.key.toLowerCase();
@@ -430,8 +473,9 @@ function updateCamera(dt) {
     camGoal.tx += (fx * cy - fz * sy) * move;
     camGoal.tz += (-fx * sy - fz * cy) * move;
   }
-  if (keys.has('q')) camGoal.yaw += dt * 1.6;
-  if (keys.has('e')) camGoal.yaw -= dt * 1.6;
+  if (keys.has('q')) camGoal.yaw -= dt * 1.6;
+  if (keys.has('e')) camGoal.yaw += dt * 1.6;
+  if (!campaign?.menu) camGoal.yaw = clampYaw(camGoal.yaw);
   camGoal.tx = Math.max(0, Math.min(N, camGoal.tx));
   camGoal.pitch = Math.max(MIN_PITCH, camGoal.pitch); // (a camera saved before the limit, or set from outside)
   camGoal.tz = Math.max(0, Math.min(N, camGoal.tz));
@@ -556,6 +600,7 @@ function frame(now) {
   }
 
   updateCamera(dt);
+  updateAim();
   view.update(dt * pace, cam, dt);
   post.render(view.lighting);
   if (peopleIn && drawn >= 2 && !view.unmade) { post.warm(); post.warm(view.warmObjects()); peopleIn(); peopleIn = null; } // (behind the loading screen still)

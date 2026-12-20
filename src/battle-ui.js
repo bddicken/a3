@@ -3,9 +3,14 @@
 // without the sandbox's tally, tools and end-of-battle board.
 //
 //   click a squad            choose it (shift-click adds to the choice)
-//   right-click the ground   march there and face that way
-//   right-click an enemy     attack that squad (shift: storm it at the run)
-//   H halt · C storm · [ ] narrower / wider · X split · L link · F all · 1-9 squads · Esc
+//   with squads chosen, any click is an order:
+//     click the ground       march there and face that way
+//     click an enemy         attack that squad (shift: storm it at the run)
+//   H halt · C storm · [ ] narrower / wider · X split · L link · F all · 1-9 squads · Esc stands them down
+//
+// Before the click, the pointer says what it would do (`hover`): the enemy squad it is over is lit red, the ground
+// is marked where the squads would be sent, the pointer itself turns to a sword or a banner, and a tag beside it
+// spells the order out.
 import './battle.css';
 import { STATS, TEAMS } from './battle.js';
 import { uIcon } from './ui.js';
@@ -18,6 +23,9 @@ const ICON = {
   narrower: '<path d="M3 12h6M15 12h6"/><path d="M6 8l4 4-4 4M18 8l-4 4 4 4"/>',
   split: '<path d="M12 21v-8"/><path d="M12 13 6 5M12 13l6-8"/><path d="M3 6l3-2 1 4M21 6l-3-2-1 4"/>',
   link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
+  attack: '<path d="M20 4 8.500 15.500"/><path d="M20 4h-5M20 4v5"/><path d="M6 12l6 6"/><path d="M8 16l-4 4"/>',
+  move: '<path d="M6 21V3.500"/><path d="M6 4.500h12l-3 3.750 3 3.750H6z" fill="currentColor"/>',
+  select: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.500" fill="currentColor"/>',
 };
 const plural = (n) => (n === 'Militia' ? n : /man$/.test(n) ? n.replace(/man$/, 'men') : n + 's');
 const shield = (c) => `<svg class="shield" viewBox="0 0 20 23"><path d="M1 1h18v10c0 6-4 9-9 11C5 20 1 17 1 11z" fill="${c}" stroke="#2c1a0c" stroke-width="1.5"/><path d="M10 3v17M3 9h14" stroke="rgba(255,255,255,.55)" stroke-width="2"/></svg>`;
@@ -48,9 +56,14 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
   }
 
   // --- orders for the chosen squads
-  const orders = el('div', { id: 'bt-orders', className: 'panel' }, `<div class="who"></div><div class="btns"></div><div id="bt-hint"></div>`);
+  const orders = el('div', { id: 'bt-orders', className: 'panel' }, `<div class="who"></div><div class="btns"></div><button class="bt-done" title="Stand them down (Esc)" aria-label="Stand them down">×</button><div id="bt-hint"></div>`);
   hud.appendChild(orders);
   const who = orders.querySelector('.who'), btns = orders.querySelector('.btns'), hint = orders.querySelector('#bt-hint');
+  orders.querySelector('.bt-done').addEventListener('click', () => { audio.play('click'); choose(null); });
+  // the tag that goes about with the pointer while there is an order to give, saying what a click would do
+  const tag = el('div', { id: 'bt-aim', hidden: true });
+  document.body.appendChild(tag);
+  const field = document.getElementById('game');
   const ORDERS = [
     ['halt', 'Halt', 'h', () => each((s) => B.halt(s))],
     ['storm', 'Storm the nearest enemy', 'c', () => each((s) => { const t = s.target && s.target.units.length ? s.target : B.nearestSquad(s); if (t && known(t)) B.attack(s, t, true); }, 'charge')],
@@ -79,8 +92,8 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
   tools.append(auto, again, back);
   if (!level) dock.appendChild(tools);
   const help = document.getElementById('help');
-  if (help && level) help.insertAdjacentHTML('beforeend', '<div><kbd>Click</kbd> choose a squad</div><div><kbd>Right-click</kbd> march / attack</div><div><kbd>F</kbd> all squads</div>');
-  else if (help) help.innerHTML = [['Click', 'choose a squad'], ['Right-click', 'march / attack'], ['Shift + right-click', 'storm'], ['H', 'halt'], ['C', 'storm nearest'], ['[ ]', 'ranks'], ['X L', 'split / link'], ['F', 'whole army'], ['Drag', 'pan'], ['Right-drag', 'turn'], ['Space', 'pause']].map(([k, v]) => `<span><kbd>${k}</kbd></span><span>${v}</span>`).join('');
+  if (help && level) help.insertAdjacentHTML('beforeend', '<div><kbd>Click</kbd> choose a squad</div><div><kbd>Then click</kbd> march / attack</div><div><kbd>F</kbd> all squads</div>');
+  else if (help) help.innerHTML = [['Click', 'choose a squad'], ['Then click', 'march / attack'], ['Shift + click', 'storm'], ['Esc', 'stand down'], ['H', 'halt'], ['C', 'storm nearest'], ['[ ]', 'ranks'], ['X L', 'split / link'], ['F', 'whole army'], ['Drag', 'pan'], ['Right-drag', 'turn'], ['Space', 'pause']].map(([k, v]) => `<span><kbd>${k}</kbd></span><span>${v}</span>`).join('');
 
   let over = null;
 
@@ -109,21 +122,71 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
     return best;
   }
 
-  // left = choose, right = order. `hit` is the soldier under the pointer, if the caller has worked that out for
-  // itself (otherwise whoever stands nearest the point on the ground). True if the click meant something here.
-  function click(p, right, ev, hit) {
-    if (!p || B.over) return false;
-    let u = hit !== undefined ? hit : unitNear(p);
+  // Where the chosen squads would go if sent to p: each keeps its place relative to the others, and they turn
+  // to face the way they go.
+  function plan(p) {
+    let cx = 0, cz = 0;
+    for (const s of sel) { cx += s.cx; cz += s.cz; }
+    cx /= sel.size; cz /= sel.size;
+    return { cx, cz, dir: Math.hypot(p.x - cx, p.z - cz) > 1 ? Math.atan2(p.x - cx, p.z - cz) : undefined };
+  }
+
+  // What a click here would do, as things stand. `hit` is the soldier under the pointer, if the caller has worked
+  // that out for itself (otherwise whoever stands nearest the point on the ground); `right`: the other button.
+  //   { type: 'select', squad }   one of ours: it would be chosen
+  //   { type: 'attack', squad }   an enemy, with squads chosen: they would go for it
+  //   { type: 'move', x, z }      anywhere else, with squads chosen: they would march there
+  function intent(p, hit, right = false) {
+    if (B.over) return null;
+    let u = hit !== undefined ? hit : p ? unitNear(p) : null;
     if (u && u.team !== me && !known(u.squad)) u = null; // an enemy still in the fog of war cannot be picked out
-    if (!right) {
-      if (u && u.team === me) choose(u.squad, ev.shiftKey);
-      else if (u && sel.size) order(p, u, ev.shiftKey);
-      else { if (sel.size) choose(null); return false; }
-      return true;
-    }
-    if (!sel.size) return false;
-    order(p, u, ev.shiftKey);
+    if (u && u.team === me && !right) return { type: 'select', squad: u.squad };
+    if (!sel.size || B.ai[me]) return null;
+    if (u && u.team !== me) return { type: 'attack', squad: u.squad };
+    return p ? { type: 'move', x: p.x, z: p.z } : null;
+  }
+
+  // With squads chosen any click is an order (shift: at the run); a click on one of ours chooses it instead.
+  // True if the click meant something here.
+  function click(p, right, ev, hit) {
+    const it = intent(p, hit, right);
+    if (!it) return false;
+    if (it.type === 'select') choose(it.squad, ev.shiftKey);
+    else order(p, it.type === 'attack' ? it.squad.units[0] : null, ev.shiftKey);
     return true;
+  }
+
+  // The pointer is at `at` ({ x, y } on the page, `shift` held or not), over the point p of the ground and the
+  // soldier `hit`; or nowhere that matters (no arguments). The view lights what a click would touch (`battleHover`),
+  // the pointer takes the shape of the order, and the tag beside it says it in words.
+  let aimKey = '', tagW = 0, tagH = 0;
+  function hover(p, hit, at) {
+    let it = at ? intent(p, hit) : null;
+    if (it && it.type === 'select' && sel.has(it.squad) && sel.size === 1) it = null; // (already the one chosen: nothing to say)
+    if (it && it.type === 'move') { const goal = B.destFor(p.x, p.z); it.x = goal.x; it.z = goal.z; } // (where they would really end up: not in the river)
+    view.battleHover = it;
+    const type = it ? it.type : '', storm = !!at?.shift;
+    const key = !it ? '' : type === 'move' ? 'move' : `${type}:${it.squad.id}:${it.squad.units.length}:${storm}:${sel.has(it.squad)}`;
+    if (key !== aimKey) {
+      aimKey = key;
+      for (const t of ['attack', 'move', 'select']) field?.classList.toggle(`aim-${t}`, t === type);
+      tag.hidden = !it;
+      tag.className = type;
+      if (it) {
+        const s = it.squad, name = s ? `${s.units.length > 1 ? plural(STATS[s.kind].name) : STATS[s.kind].name} · ${s.units.length}` : '';
+        const [head, sub] = type === 'attack' ? [storm ? 'Click to storm' : 'Click to attack', `${name}${storm ? '' : ' <i>· Shift: storm</i>'}`]
+          : type === 'move' ? ['Click to march here', '']
+          : [storm ? (sel.has(s) ? 'Click to leave out' : 'Click to add') : 'Click to choose', name];
+        tag.innerHTML = `${svg(ICON[type])}<div><b>${head}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
+        tagW = tag.offsetWidth; tagH = tag.offsetHeight;
+      }
+    }
+    if (it) {
+      // beside the pointer, below and to the right; on the other side of it near the window's edge
+      const x = at.x + 22 + tagW > window.innerWidth - 6 ? at.x - 14 - tagW : at.x + 22, y = at.y + 26 + tagH > window.innerHeight - 6 ? at.y - 12 - tagH : at.y + 26;
+      tag.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    }
+    return type;
   }
 
   function order(p, u, storm) {
@@ -131,15 +194,13 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
     if (u && u.team !== me) {
       each((s) => B.attack(s, u.squad, storm || !!STATS[s.kind].mounted), storm ? 'charge' : 'yes');
       view.battleMark = u.squad;
-    } else {
-      // keep the squads' places relative to each other, and turn them to face the way they go
-      let cx = 0, cz = 0;
-      for (const s of sel) { cx += s.cx; cz += s.cz; }
-      cx /= sel.size; cz /= sel.size;
-      const dir = Math.hypot(p.x - cx, p.z - cz) > 1 ? Math.atan2(p.x - cx, p.z - cz) : undefined;
+      view.orderMark?.(u.squad.cx, u.squad.cz, true);
+    } else if (p) {
+      const { cx, cz, dir } = plan(p);
       each((s) => B.move(s, p.x + (s.cx - cx), p.z + (s.cz - cz), dir));
       view.battleMark = null;
-      view.orderMark?.(p.x, p.z);
+      const goal = B.destFor(p.x, p.z);
+      view.orderMark?.(goal.x, goal.z);
     }
     refresh();
   }
@@ -163,13 +224,15 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
     if (!list.length) {
       who.innerHTML = '';
       btns.style.display = 'none';
-      hint.textContent = level ? '' : B.ai[me] ? 'Auto-battle: the computer commands both armies' : 'Click a squad, then right-click to send it';
+      hint.dataset.on = '';
+      hint.textContent = level ? '' : B.ai[me] ? 'Auto-battle: the computer commands both armies' : 'Click a squad, then click where to send it';
     } else {
       const men = list.reduce((n, s) => n + s.units.length, 0), k = list[0].kind, same = list.every((s) => s.kind === k);
       const hp = list.reduce((n, s) => n + s.units.reduce((a, u) => a + u.hp, 0), 0), max = list.reduce((n, s) => n + s.units.length * STATS[s.kind].hp, 0);
       who.innerHTML = `${uIcon(same ? k : 'swordsman', null, me)}<div><b>${same ? (men > 1 ? plural(STATS[k].name) : STATS[k].name) : list.length + ' squads'}</b><span>${men} strong · ${Math.round((hp / max) * 100)}% fit</span></div>`;
       btns.style.display = '';
-      hint.textContent = '';
+      if (hint.dataset.on !== '1') hint.innerHTML = 'Awaiting orders: <b>click the ground</b> to march, <b>click an enemy</b> to attack';
+      hint.dataset.on = '1';
       buttons.link.disabled = !(list.length > 1 && same);
       buttons.split.disabled = !list.some((s) => s.units.length > 1);
       buttons.storm.classList.toggle('on', list.some((s) => s.order === 'charge'));
@@ -204,5 +267,5 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
   }
 
   update();
-  return { click, key, update, sel, choose };
+  return { click, key, update, sel, choose, hover };
 }

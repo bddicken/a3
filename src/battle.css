@@ -48,6 +48,31 @@ body.battle #drops { right: 150px; } /* beside the roster of squads */
 .bt-btn.on kbd { color: var(--on-paint); text-shadow: none; }
 #bt-hint { font: italic 600 13px var(--serif); color: var(--on-wood-soft); padding: 0 6px; white-space: nowrap; }
 #bt-hint:empty { display: none; }
+#bt-hint b { font-style: normal; color: var(--on-wood-gilt); }
+/* with squads chosen the board says so, and what a click will do, along its foot; a stone at its end stands them down */
+#bt-orders:not(.none) { flex-wrap: wrap; row-gap: 5px; }
+#bt-orders:not(.none) #bt-hint { flex: none; width: 0; min-width: 100%; box-sizing: border-box; padding: 0 2px; font-size: 12.5px; white-space: normal; } /* (as wide as the row above it, and no wider) */
+#bt-orders.none .bt-done { display: none; }
+.bt-done { flex: none; align-self: flex-start; width: 22px; height: 22px; margin-left: auto; padding: 0; border: 0; border-radius: 2px; background: var(--mat-stone); color: #33302a; font: 700 15px/1 var(--sans);
+  cursor: var(--cur-hand, pointer); box-shadow: var(--bevel-stone); }
+.bt-done:hover { background: linear-gradient(180deg, rgba(226, 96, 70, 0.9), rgba(176, 52, 32, 0.94)), var(--mat-stone); color: #fff; text-shadow: none; }
+
+/* Giving orders. With squads chosen the pointer over the field is the order a click would give: a sword over an
+   enemy, a banner over ground to march to (the upright hand over a squad of ours that would be chosen instead)... */
+#game.aim-attack:not(.grab) { cursor: var(--cur-attack, crosshair); }
+#game.aim-move:not(.grab) { cursor: var(--cur-march, pointer); }
+#game.aim-select:not(.grab) { cursor: var(--cur-hand, pointer); }
+/* ...and a tag goes about beside it that says the same in words: red for an attack, gilt for a march */
+#bt-aim { position: fixed; left: 0; top: 0; z-index: 30; display: flex; align-items: center; gap: 7px; padding: 5px 11px 5px 8px; pointer-events: none; white-space: nowrap; will-change: transform;
+  border-radius: 3px; background: rgba(24, 13, 5, 0.9); color: var(--on-wood-strong); font: 600 12px/1.2 var(--sans);
+  box-shadow: inset 0 0 0 1.5px var(--aim, var(--gilt)), 0 2px 8px rgba(0, 0, 0, 0.55); }
+#bt-aim[hidden] { display: none; }
+#bt-aim svg { flex: none; width: 20px; height: 20px; color: var(--aim, var(--gilt)); }
+#bt-aim b { display: block; font: 700 14px/1.15 var(--serif); color: var(--aim-ink, var(--on-wood-gilt)); }
+#bt-aim span { display: block; color: var(--on-wood); font-variant-numeric: tabular-nums; }
+#bt-aim span i { font-style: normal; color: var(--on-wood-soft); }
+#bt-aim.attack { --aim: #ff5a44; --aim-ink: #ffb3a4; background: rgba(58, 10, 4, 0.92); }
+#bt-aim.select { --aim: #e9dcb8; --aim-ink: var(--on-wood-strong); }
 
 #bt-tools { display: flex; gap: 6px; align-items: center; }
 #bt-tools .dockbtn { pointer-events: auto; }

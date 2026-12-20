@@ -14,7 +14,7 @@ import { wantFigure } from './figures.js';
 import { mulberry32, makeNoise, fbm, smoothstep } from './noise.js';
 import { stationModel } from './stations.js';
 import { campModel } from './camp.js';
-import { TEAMS, STATS } from './battle.js';
+import { TEAMS, STATS, FALLEN } from './battle.js';
 import { iconPicture } from './icons.js';
 import { Scatter, Sight } from './cull.js';
 
@@ -47,6 +47,56 @@ const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const WHITE = new THREE.Color(1, 1, 1);
 const GOLD = new THREE.Color('#ffd84a'), RED = new THREE.Color('#ff5040');
 const PIP_BLUE = new THREE.Color('#5aa0ff'), PIP_RED = new THREE.Color('#ff6a5a'), PIP_OUT = new THREE.Color('#2a2622');
+const PALE = new THREE.Color('#fff6d0'), HOT = new THREE.Color('#ff3a26'), MARCH = new THREE.Color('#ffe066');
+
+// The pictures the battle's markers are cut from, painted once: the lit patch under a soldier the pointer is over,
+// the mark on the ground where a squad would be sent, and the token that goes up over a soldier as he falls
+// (a skull on his army's colour, so that a glance tells whose man it was).
+let _marks = null;
+function battleMarks() {
+  if (_marks) return _marks;
+  const TAU = Math.PI * 2;
+  const tex = (S, draw) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    draw(c.getContext('2d'), S, S / 2);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  };
+  const glow = tex(128, (g, S, c) => {
+    const gr = g.createRadialGradient(c, c, 0, c, c, c);
+    gr.addColorStop(0, 'rgba(255,255,255,0.16)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.34)'); gr.addColorStop(0.7, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.88, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  });
+  const goal = tex(256, (g, S, c) => {
+    g.translate(c, c);
+    g.fillStyle = 'rgba(255,255,255,0.2)'; g.beginPath(); g.arc(0, 0, S * 0.3, 0, TAU); g.fill();
+    g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = S * 0.045;
+    g.beginPath(); g.arc(0, 0, S * 0.3, 0, TAU); g.stroke();
+    g.beginPath(); g.arc(0, 0, S * 0.055, 0, TAU); g.fill();
+    for (let i = 0; i < 4; i++) { // four heads pointing in at the spot
+      g.beginPath(); g.moveTo(0, -S * 0.34); g.lineTo(-S * 0.085, -S * 0.48); g.lineTo(S * 0.085, -S * 0.48); g.closePath(); g.fill();
+      g.rotate(TAU / 4);
+    }
+  });
+  const fallen = (col) => tex(128, (g, S, c) => {
+    const u = S / 100;
+    g.fillStyle = '#1a0d05'; g.beginPath(); g.arc(c, c, 48 * u, 0, TAU); g.fill();
+    g.fillStyle = col; g.beginPath(); g.arc(c, c, 42 * u, 0, TAU); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.45)'; g.lineWidth = 2.5 * u; g.beginPath(); g.arc(c, c, 39 * u, 0, TAU); g.stroke();
+    g.fillStyle = '#fbf4e0';
+    g.beginPath(); g.arc(c, c - 5 * u, 23 * u, 0, TAU); g.fill();                       // the crown of the skull
+    g.beginPath(); g.roundRect(c - 13 * u, c + 8 * u, 26 * u, 18 * u, 5 * u); g.fill(); // the jaw
+    g.fillStyle = '#1a0d05';
+    for (const sx of [-1, 1]) { g.beginPath(); g.ellipse(c + sx * 9.5 * u, c - 3 * u, 6.5 * u, 7.5 * u, sx * 0.25, 0, TAU); g.fill(); }
+    g.beginPath(); g.moveTo(c, c + 6 * u); g.lineTo(c - 3.5 * u, c + 13 * u); g.lineTo(c + 3.5 * u, c + 13 * u); g.closePath(); g.fill();
+    for (const sx of [-1, 0, 1]) g.fillRect(c + sx * 6.5 * u - u, c + 17 * u, 2 * u, 9 * u);
+  });
+  return (_marks = { glow, goal, fallen: [fallen(TEAMS[0].color), fallen(TEAMS[1].color)] });
+}
 const _v2 = new THREE.Vector3(), _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _e1 = new THREE.Euler();
 const _q0b = new THREE.Quaternion(), _upY = new THREE.Vector3(0, 1, 0), _zAxis = new THREE.Vector3(0, 0, 1), _arcCol = new THREE.Color();
 const _c2 = new THREE.Color(), ONE = [1, 1, 1];
@@ -1520,18 +1570,20 @@ export class View {
       const turn = every <= 1 || (frameNo + u.id) % every === 0 || v.wasSeen !== seen || v.wasLow !== v.low;
       v.wasSeen = seen; v.wasLow = v.low; v.held = !turn;
       v.owed = (v.owed || 0) + dt;
+      let sunk = 0;
       if (u.squad) {
         // the battle keeps time for the blows; flinches and parries ease in and out
         v.sync = u.anim === 'fight' && !u.dead ? u.atk : null;
         v.flinch = (v.flinch || 0) + ((u.hurt > 0.12 ? 1 : 0) - (v.flinch || 0)) * Math.min(1, dt * 16);
         v.parry = (v.parry || 0) + ((u.block > 0.1 ? 1 : 0) - (v.parry || 0)) * Math.min(1, dt * 16);
-        if (u.dead && u.deadT > 10) v.group.position.y -= (u.deadT - 10) * 0.07 * this.unitScale; // the fallen sink away
+        sunk = u.dead && u.deadT > FALLEN.lie ? Math.min(1, (u.deadT - FALLEN.lie) / (FALLEN.gone - FALLEN.lie)) : 0;
+        if (sunk) v.group.position.y -= sunk * sunk * (v.horse ? 0.6 : 0.34) * this.unitScale; // the fallen sink away, and quickly
       }
       let dd = u.dir - v.dir;
       dd = Math.atan2(Math.sin(dd), Math.cos(dd));
       v.dir += dd * Math.min(1, dt * 12);
       v.group.rotation.y = v.dir;
-      v.group.scale.setScalar(this.unitScale);
+      v.group.scale.setScalar(this.unitScale * (1 - sunk * 0.25));
       // drive the legs from how fast the villager is really moving, so feet stay planted
       const moved = Math.hypot(u.x - (v.lx ?? u.x), u.z - (v.lz ?? u.z));
       v.lx = u.x; v.lz = u.z;
@@ -1572,6 +1624,26 @@ export class View {
       this.bt.arcs = mk(arc, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }), 96);
       this.bt.arcs.count = 0;
       this.bt.arcList = [];
+      // what the pointer is over while there are squads to order: a lit patch under each man, a mark on the ground
+      // where they would go, and an arrowhead bobbing over the place
+      const M = battleMarks(), flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+      const decal = (map) => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      this.bt.glow = mk(flat, decal(M.glow), 320);
+      this.bt.glow.count = 0;
+      // (each has its colours from the start: a board given its first colour in the middle of a fight would have its shader made then)
+      for (const im of [this.bt.rings, this.bt.pips, this.bt.arcs, this.bt.glow]) im.setColorAt(0, WHITE);
+      this.bt.goal = new THREE.Mesh(flat, decal(M.goal));
+      this.bt.goal.material.color.copy(MARCH);
+      const head = new THREE.ConeGeometry(0.5, 1, 4).rotateX(Math.PI);
+      this.bt.arrow = new THREE.Group();
+      this.bt.arrowMat = new THREE.MeshBasicMaterial({ toneMapped: false });
+      const rim = new THREE.Mesh(head, new THREE.MeshBasicMaterial({ color: '#1a0d05', side: THREE.BackSide, toneMapped: false }));
+      rim.scale.set(1.3, 1.16, 1.3);
+      this.bt.arrow.add(new THREE.Mesh(head, this.bt.arrowMat), rim);
+      for (const o of [this.bt.goal, this.bt.arrow]) { o.visible = false; o.frustumCulled = false; this.dyn.add(o); }
+      // the token over a soldier as he falls, one board of them for each army
+      this.bt.tokens = M.fallen.map((map) => { const im = mk(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }), 80); im.renderOrder = 21; im.count = 0; return im; });
+      this.bt.fallen = [];
     }
     const bt = this.bt, sel = this.battleSel || new Set(), mark = this.battleMark || null;
 
@@ -1594,7 +1666,8 @@ export class View {
       if (bt.arcs.instanceColor) bt.arcs.instanceColor.needsUpdate = true;
     }
 
-    // --- rings under the chosen squads (gold) and the squad they are sent against (red)
+    // --- rings under the squad the chosen ones are sent against (red); the chosen squads themselves stand on
+    // lit patches of gold (below, with what the pointer is over)
     let n = 0;
     const ringFor = (s, col) => {
       for (const u of s.units) {
@@ -1604,7 +1677,6 @@ export class View {
         bt.rings.setMatrixAt(n, _m); bt.rings.setColorAt(n, col); n++;
       }
     };
-    for (const s of sel) ringFor(s, GOLD);
     const marked = new Set();
     for (const s of sel) if (s.target && s.target.units.length) marked.add(s.target);
     if (mark && mark.units.length) marked.add(mark);
@@ -1615,11 +1687,50 @@ export class View {
       if ((mk.life -= dt) <= 0) { this.btMarks.splice(i, 1); continue; }
       const r = (1 + mk.life * 3.5) * k;
       _m.compose(_v.set(mk.x, w.heightAt(mk.x, mk.z) + 0.04, mk.z), _q0, _v2.set(r, 1, r));
-      if (n < 240) { bt.rings.setMatrixAt(n, _m); bt.rings.setColorAt(n, GOLD); n++; }
+      if (n < 240) { bt.rings.setMatrixAt(n, _m); bt.rings.setColorAt(n, mk.foe ? RED : GOLD); n++; }
     }
     bt.rings.count = n;
     bt.rings.instanceMatrix.needsUpdate = true;
     if (bt.rings.instanceColor) bt.rings.instanceColor.needsUpdate = true;
+
+    // --- what a click would do just now (battle-ui.js says: `battleHover`): the squad it would be an attack on
+    // is lit red, man by man, under an arrowhead; a squad it would choose is lit pale; and open ground shows
+    // the one mark the chosen squads would be sent to.
+    // (It beats by the wall clock, not the game's: orders are given with the game paused, too.)
+    {
+      const H = this.battleHover || null, now = performance.now() / 1000, beat = 0.5 + 0.5 * Math.sin(now * 7), far = Math.max(1, (cam?.dist || 30) / 30);
+      let g = 0, tip = null;
+      const lit = (x, z, size, col) => {
+        if (g >= 320) return;
+        _m.compose(_v.set(x, Math.max(0, w.heightAt(x, z)) + 0.04, z), _q0, _v2.set(size, 1, size));
+        bt.glow.setMatrixAt(g, _m); bt.glow.setColorAt(g, col); g++;
+      };
+      bt.goal.visible = false;
+      for (const s of sel) { const size = (STATS[s.kind].mounted ? 1.55 : 1) * k * 0.7; for (const u of s.units) lit(u.x, u.z, size, GOLD); }
+      if (H && H.squad && H.squad.units.length) {
+        const s = H.squad, foe = H.type === 'attack', horse = STATS[s.kind].mounted;
+        for (const u of s.units) lit(u.x, u.z, (horse ? 1.55 : 1) * k * (foe ? 0.78 + beat * 0.1 : 0.72), foe ? HOT : PALE);
+        if (foe) tip = { x: s.cx, z: s.cz, h: (horse ? 1.05 : 0.7) * this.unitScale, col: HOT };
+      } else if (H && H.type === 'move') {
+        const size = k * far * (1.15 + beat * 0.1);
+        bt.goal.visible = true;
+        bt.goal.position.set(H.x, Math.max(0, w.heightAt(H.x, H.z)) + 0.06, H.z);
+        bt.goal.rotation.y = now * 0.9;
+        bt.goal.scale.set(size, 1, size);
+        tip = { x: H.x, z: H.z, h: 0.3 * this.unitScale, col: MARCH };
+      }
+      bt.glow.count = g;
+      bt.glow.instanceMatrix.needsUpdate = true;
+      if (bt.glow.instanceColor) bt.glow.instanceColor.needsUpdate = true;
+      bt.arrow.visible = !!tip;
+      if (tip) {
+        const size = 0.34 * k * Math.max(0.8, Math.min(3, (cam?.dist || 30) / 24));
+        bt.arrowMat.color.copy(tip.col);
+        bt.arrow.position.set(tip.x, Math.max(0, w.heightAt(tip.x, tip.z)) + tip.h + size * (0.75 + beat * 0.35), tip.z);
+        bt.arrow.rotation.y = now * 2.2;
+        bt.arrow.scale.set(size * 0.8, size, size * 0.8);
+      }
+    }
 
     // --- wound pips over anyone who has been hurt (and over the chosen squads)
     n = 0;
@@ -1635,6 +1746,23 @@ export class View {
     bt.pips.count = n;
     bt.pips.instanceMatrix.needsUpdate = true;
     if (bt.pips.instanceColor) bt.pips.instanceColor.needsUpdate = true;
+
+    // --- a token over each soldier as he falls: it springs up, rises a little way and is gone
+    {
+      const counts = [0, 0], size = 0.4 * k * Math.max(1, (cam?.dist || 30) / 28), LIFE = 1.25;
+      for (let i = bt.fallen.length - 1; i >= 0; i--) {
+        const f = bt.fallen[i];
+        if ((f.t += dt) >= LIFE) { bt.fallen.splice(i, 1); continue; }
+        const im = bt.tokens[f.team], c = counts[f.team];
+        if (c >= 80) continue;
+        const a = f.t / 0.16, up = a < 1 ? 1.25 * (1 - (1 - a) ** 2) : 1 + 0.25 * Math.exp(-(f.t - 0.16) * 14);
+        const s = size * up * Math.min(1, (LIFE - f.t) / 0.25);
+        _m.compose(_v.set(f.x, f.y + (f.h + 0.3 * (1 - Math.exp(-f.t * 3))) * this.unitScale, f.z), cq, _v2.set(s, s, s));
+        im.setMatrixAt(c, _m);
+        counts[f.team] = c + 1;
+      }
+      bt.tokens.forEach((im, t) => { im.count = counts[t]; im.instanceMatrix.needsUpdate = true; });
+    }
 
     // --- a banner for every squad, carried beside its first man
     const seen = new Set();
@@ -1692,6 +1820,7 @@ export class View {
         this.sound('voice', e.x, e.z, { mood: 'oof', gain: 0.9 });
         if (STATS[e.kind].mounted) this.sound('neigh', e.x, e.z, { gain: 0.8 });
         bt.late.push({ t: 0.72, x: e.x, z: e.z, big: !!STATS[e.kind].mounted });
+        bt.fallen.push({ t: 0, x: e.x, y, z: e.z, team: e.team ? 1 : 0, h: STATS[e.kind].mounted ? 0.85 : 0.55 });
       } else if (e.type === 'loose') this.sound(e.kind === 'bolt' ? 'crossbow' : 'bow', e.x, e.z, { gain: 0.7 });
       else if (e.type === 'stuck') { if (!e.quiet) { bt.stuck.push({ x: e.x, y, z: e.z, dir: e.dir, kind: e.kind, life: 9 }); if (bt.stuck.length > 160) bt.stuck.shift(); } }
       else if (e.type === 'batter') {
@@ -1713,7 +1842,7 @@ export class View {
     }
   }
 
-  orderMark(x, z) { (this.btMarks ||= []).push({ x, z, life: 0.7 }); }
+  orderMark(x, z, foe = false) { (this.btMarks ||= []).push({ x, z, foe, life: 0.7 }); }
 
   // A squad's banner: a pole with a swallow-tailed flag in the army's colours and a device for the kind of troops.
   flagObject(s) {

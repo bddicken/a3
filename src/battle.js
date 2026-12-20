@@ -40,6 +40,9 @@ const BODY = { foot: 0.32, horse: 0.5 }; // how much room a soldier takes (radiu
 // A watchtower's archers: how far they see to shoot, how often, and how hard (an arrow as from a bow, a little surer for the height).
 export const TOWER = { range: 9, period: 1.35, power: 52, speed: 14 };
 const BATTER = 50; // attack it takes to do a building one point of harm
+// The fallen: how long one lies where he fell before he sinks away (seconds), and when he is gone altogether.
+// (Short, so that a glance at a fight tells who is still in it.)
+export const FALLEN = { lie: 1.3, gone: 2.6 };
 const REST = [12, 24]; // seconds of quiet in which a soldier standing easy gets over one wound: ours, the enemy's
 
 // [kind, men, files, place along the line, place behind it]
@@ -281,13 +284,19 @@ export class Battle {
     return { x: clamp(x, b.x0, b.x1), z: clamp(z, b.z0, b.z1) };
   }
 
-  move(s, x, z, dir) {
+  // Where a squad sent to (x, z) would really end up: on the field, and not in the river or a house (the nearest
+  // open ground to it instead).
+  destFor(x, z) {
     const p = this.clampPoint(x, z);
     if (this.paths && !this.w.walkable(Math.floor(p.x), Math.floor(p.z))) {
-      // not into the river or a house: the nearest open ground to it
       const best = this.openNear(p.x, p.z, 5);
       p.x = best.x; p.z = best.z;
     }
+    return p;
+  }
+
+  move(s, x, z, dir) {
+    const p = this.destFor(x, z);
     const d = Math.hypot(p.x - s.cx, p.z - s.cz);
     s.dest = { x: p.x, z: p.z, dir: dir ?? (d > 0.5 ? Math.atan2(p.x - s.cx, p.z - s.cz) : s.dir) };
     s.order = 'move'; s.target = null; s.melee = false; s.prey = null;
@@ -355,10 +364,10 @@ export class Battle {
     if (this.skirmish) { this.towers(dt); this.rest(dt); }
     this.updateShots(dt);
 
-    // the fallen are cleared away after a while
+    // the fallen are cleared away almost at once
     for (let i = this.w.units.length - 1; i >= 0; i--) {
       const u = this.w.units[i];
-      if (u.dead && u.deadT > 14) { this.w.units.splice(i, 1); (this.w.removed ||= []).push(u.id); }
+      if (u.dead && u.deadT > FALLEN.gone) { this.w.units.splice(i, 1); (this.w.removed ||= []).push(u.id); }
     }
     if (this.skirmish) {
       if (this.cheer > 0) this.cheer -= dt;
