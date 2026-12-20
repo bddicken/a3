@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Axe &amp; Acre</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/campaign.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <div id="hud">
+      <!-- game HUD: stores, people, speed -->
+      <header id="top">
+        <div class="panel" id="topbar">
+          <div id="stock"></div>
+        </div>
+        <div class="panel" id="status">
+          <div id="pop"></div>
+          <div id="speeds" class="seg" role="group" aria-label="Game speed"></div>
+          <div id="menubtns" class="seg">
+            <button id="helpbtn" title="Controls" aria-label="Controls">?</button>
+            <button id="workbtn" title="Workshop: look, sound and demo tools" aria-label="Options">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.3 2h3.4l.5 2.6 1.7.7 2.2-1.5 2.4 2.4-1.5 2.2.7 1.7 2.6.5v3.4l-2.6.5-.7 1.7 1.5 2.2-2.4 2.4-2.2-1.5-1.7.7-.5 2.6h-3.4l-.5-2.6-1.7-.7-2.2 1.5-2.4-2.4 1.5-2.2-.7-1.7L2 13.7v-3.4l2.6-.5.7-1.7-1.5-2.2 2.4-2.4 2.2 1.5 1.7-.7zM12 8.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2z"/></svg>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div id="paused" class="wood" aria-hidden="true">Paused</div>
+
+      <!-- selected building -->
+      <aside id="info" hidden></aside>
+
+      <!-- options and the controls card: they drop down from their buttons on the top bar -->
+      <div id="drops">
+        <aside class="workshop" id="stylepanel" hidden>
+          <div class="scroll">
+          <h2 class="demo-only">Workshop <small>demo tools</small></h2>
+          <h2 class="level-only">Options</h2>
+          <h3 class="demo-only">Look</h3>
+          <div id="styles" class="demo-only"></div>
+          <p id="styleblurb" class="demo-only"></p>
+          <label class="demo-only"><span>Time of day</span><input type="range" id="time" min="0.04" max="0.96" step="0.01" /></label>
+          <label class="demo-only"><span>Villager size</span><input type="range" id="uscale" min="1" max="3" step="0.05" value="1.8" /></label>
+          <h3>Sound</h3>
+          <div id="sound" class="seg"></div>
+          <label><span>Volume</span><input type="range" id="volume" min="0" max="1" step="0.02" /></label>
+          <h3 class="next">Graphics <small id="gfxname"></small></h3>
+          <label title="Lower it if the game runs slowly: each step leaves out something that is not needed to play"><span>Detail</span><input type="range" id="gfx" min="1" max="4" step="1" value="4" /></label>
+          <div class="links">
+            <a class="liblink demo-only" href="/assets.html">Asset library <span aria-hidden="true">→</span></a>
+            <a class="liblink battle demo-only" href="/?demo=battle">Battle <span aria-hidden="true">→</span></a>
+            <a class="liblink menu" href="/">Menu <span aria-hidden="true">→</span></a>
+          </div>
+          </div>
+        </aside>
+
+        <div class="panel" id="help" hidden>
+          <div><kbd>Drag</kbd> pan</div>
+          <div><kbd>Scroll</kbd> zoom</div>
+          <div><kbd>Right-drag</kbd> turn</div>
+          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</div>
+          <div><kbd>Q</kbd><kbd>E</kbd> turn</div>
+          <div><kbd>R</kbd> road</div>
+          <div><kbd>Esc</kbd> cancel</div>
+          <div><kbd>Space</kbd> pause</div>
+        </div>
+      </div>
+
+      <!-- build menu -->
+      <footer id="bottom">
+        <div id="buildbar"></div>
+        <div id="tip" class="wood"></div>
+      </footer>
+
+      <!-- bottom-left dock: controls hint and a drawer. In the demos the drawer is the Workshop (look, time of day,
+           villager size, sound); in a level of the game proper it is only Options (sound, back to the menu):
+           everything marked demo-only is left out there. -->
+      <div id="dock">
+        <div id="dockbtns"></div>
+      </div>
+    </div>
+
+    <!-- the game proper: goals for the level, the title menu, the banner when the level is won -->
+    <aside id="goals" hidden></aside>
+    <div id="menu" hidden></div>
+    <div id="victory" hidden></div>
+
+    <script type="module" src="/src/ui-tex.js"></script>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

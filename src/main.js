@@ -1,0 +1,470 @@
+import * as THREE from 'three';
+import { World, N, BUILDINGS } from './world.js';
+import { View } from './view.js';
+import { initUI } from './ui.js';
+import { STYLES } from './styles.js';
+import { setupRenderer, createComposer, setClearDistance } from './lighting.js';
+import { loadScans } from './scans.js';
+import { GameAudio } from './audio.js';
+import { initBattleUI } from './battle-ui.js';
+import { LEVELS, initCampaign } from './campaign.js';
+import { initIcons } from './icons.js';
+import { TIERS, BEST } from './quality.js';
+import { openGame, saveGame, clearGame } from './save.js';
+
+// The game opens on its title menu, with the first level waiting behind it (?level=1 goes straight in).
+// ?demo=town is the finished demo village and ?demo=battle the battle sandbox.
+const QUERY = new URLSearchParams(location.search);
+const DEMO = QUERY.get('demo');
+const BATTLE = DEMO === 'battle';
+const LEVEL = DEMO ? null : LEVELS[QUERY.get('level')] || LEVELS[1];
+const MENU = !!LEVEL && !QUERY.get('level');
+document.body.classList.toggle('battle', BATTLE);
+document.body.classList.toggle('level', !!LEVEL);
+document.body.classList.toggle('menu', MENU);
+
+await loadScans(); // photoscanned textures, if present, before any material is built
+
+const canvas = document.getElementById('game');
+const renderer = setupRenderer(canvas);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 1, 4000);
+const post = createComposer(renderer, scene, camera, { aoRadius: 0.7, aoIntensity: 2.6 });
+
+const makeWorld = () => new World(11, { scenario: BATTLE ? 'battle' : LEVEL ? LEVEL.scenario : 'town' });
+// A level is kept in the browser's storage as it is played and picked up again on the next visit
+// (the demos are not; ?slot=name keeps a save of its own, apart from the player's).
+const SLOT = (QUERY.get('slot') || '').replace(/[^a-z0-9]/gi, '');
+const SAVE_KEY = LEVEL ? `hv-save-${LEVEL.scenario}${SLOT ? `-${SLOT}` : ''}` : null;
+const opened = SAVE_KEY ? openGame(SAVE_KEY, makeWorld) : { world: makeWorld(), extra: {}, resumed: false };
+const world = opened.world;
+const savedCam = opened.resumed && opened.extra.cam ? opened.extra.cam : null;
+const view = new View(world, scene, renderer);
+initIcons({ renderer, scene, model: (type) => view.model(type), keys: Object.keys(BUILDINGS) }); // the HUD's building pictures are drawn from the models
+const audio = new GameAudio();
+view.sound = (name, x, z, o) => audio.play(name, x, z, o);
+// browsers hold sound back until the first click or key press
+for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => audio.start(), { capture: true });
+
+// ---------------------------------------------------------------- camera ----
+
+const cam = BATTLE ? { tx: 32, tz: 33.5, yaw: 0.3, pitch: 0.67, dist: 46 } : MENU ? { ...LEVEL.menuCam } : LEVEL ? { ...(savedCam || LEVEL.cam) } : { tx: 31.5, tz: 35.5, yaw: 0.36, pitch: 0.59, dist: 34 };
+const camGoal = { ...cam };
+
+function applyCamera() {
+  const y0 = Math.max(0, world.heightAt(cam.tx, cam.tz));
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  camera.position.set(
+    cam.tx + Math.sin(cam.yaw) * cp * cam.dist,
+    y0 + sp * cam.dist,
+    cam.tz + Math.cos(cam.yaw) * cp * cam.dist,
+  );
+  camera.lookAt(cam.tx, y0, cam.tz);
+  // the land never hazes over, however far out the camera is: only the open sea beyond it fades into the sky
+  setClearDistance(cam.dist + Math.hypot(cam.tx - N / 2, cam.tz - N / 2) + N * 0.75);
+}
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  post.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Keeping it smooth. The graphics setting says what is drawn at all (quality.js); within it the picture
+// is drawn at full sharpness, and only if frames start to run long is it drawn a little smaller and
+// scaled up. When there is room again it goes back, more warily each time it has to come down again.
+// Until the player picks a setting for themselves the game also steps the setting itself down, if the
+// smaller picture was still not enough.
+const screenRatio = Math.min(window.devicePixelRatio, 2);
+let gfx = BEST, gfxAuto = true;
+try {
+  const g = +localStorage.getItem('hv-gfx'), found = +localStorage.getItem('hv-gfx-found');
+  if (TIERS[g]) { gfx = g; gfxAuto = false; } // the player's own choice
+  else if (TIERS[found]) gfx = found; // what this machine turned out to manage last time
+} catch {}
+let fullRatio = screenRatio;
+const scaler = { scale: 1, floor: 0.6, avg: 1 / 60, wait: 3, calm: 0, hold: 8, raised: 0 };
+function setScale(k) {
+  scaler.scale = k;
+  renderer.setPixelRatio(fullRatio * k);
+  resize();
+  scaler.wait = 1.5; // let the new size settle before judging it
+}
+function setGraphics(level, byPlayer = false) {
+  gfx = TIERS[level] ? level : BEST;
+  const T = TIERS[gfx];
+  if (byPlayer) { gfxAuto = false; try { localStorage.setItem('hv-gfx', gfx); } catch {} }
+  fullRatio = Math.min(screenRatio, T.ratio);
+  scaler.floor = Math.max(0.6, Math.min(1, 1 / fullRatio));
+  post.setQuality(T);
+  view.setQuality(T);
+  scaler.calm = 0; scaler.raised = 0; scaler.avg = 1 / 60;
+  setScale(1);
+  ui.setGraphics?.(gfx);
+}
+function adaptResolution(raw) {
+  const s = scaler;
+  if (raw > 0.25 || document.hidden) { s.avg = 1 / 60; s.calm = 0; return; } // the page was not being drawn: nothing to learn
+  s.avg += (raw - s.avg) * 0.06;
+  s.raised += raw;
+  if ((s.wait -= raw) > 0) return;
+  if (s.avg > 1 / 45 && s.scale > s.floor + 0.01) {
+    if (s.raised < 6) s.hold = Math.min(120, s.hold * 2); // it was the step up that did it: wait longer next time
+    s.calm = 0;
+    setScale(Math.max(s.floor, s.scale - 0.12));
+  } else if (s.avg > 1 / 40 && gfxAuto && gfx > 1) {
+    setGraphics(gfx - 1); // as small as the picture goes and still slow: leave something out
+    try { localStorage.setItem('hv-gfx-found', gfx); } catch {}
+    s.wait = 4;
+  } else if (s.avg < 1 / 55 && s.scale < 1) {
+    if ((s.calm += raw) > s.hold) { s.calm = 0; s.raised = 0; setScale(Math.min(1, s.scale + 0.12)); }
+  } else s.calm = 0;
+}
+
+// ----------------------------------------------------------------- state ----
+
+let tool = null; // null | 'road' | building type
+let speed = 1;
+let selected = null;
+
+const ui = initUI({
+  world,
+  onTool: setTool,
+  onStyle: setStyle,
+  onTime: (t) => view.setTime(t),
+  onUnitScale: (s) => (view.unitScale = s),
+  onSpeed: setSpeed,
+  onGraphics: (g) => setGraphics(g, true),
+  audio,
+});
+setGraphics(gfx);
+
+function setTool(t) {
+  if (t !== tool) audio.play('click');
+  tool = t;
+  canvas.classList.toggle('tool', !!t);
+  view.clearGhost();
+  ui.setTool(t);
+}
+
+function setStyle(key) {
+  view.setStyle(key);
+  ui.setStyle(key);
+  document.body.style.background = view.style.sky;
+  if (!LEVEL) try { localStorage.setItem('hv-look2', key); } catch {} // the look is a demo tool: a level has its own
+}
+
+function setSpeed(v) {
+  speed = v;
+  ui.setSpeed(v);
+}
+
+function select(b) {
+  if (b && b !== selected) {
+    audio.play('click');
+    // whoever works there answers
+    if (b.state === 'done' && b.staffed) audio.say(b.def.recruit ? 'hup' : 'hm', b.cx, b.cz, { delay: 0.08 });
+  }
+  selected = b;
+  view.setSelection(b);
+  ui.select(b);
+}
+
+// ----------------------------------------------------------------- input ----
+
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const keys = new Set();
+const drag = { mode: null, x: 0, y: 0, moved: 0, anchor: null, lastTile: null };
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+function setRay(ev) {
+  ndc.set((ev.clientX / window.innerWidth) * 2 - 1, -(ev.clientY / window.innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+}
+
+function pickTile(ev) {
+  setRay(ev);
+  const hit = raycaster.intersectObject(view.terrain, false)[0];
+  if (!hit) return null;
+  const x = Math.floor(hit.point.x), z = Math.floor(hit.point.z);
+  return world.inb(x, z) ? { x, z } : null;
+}
+
+// The point on the ground under the pointer (not snapped to a tile).
+function pickPoint(ev) {
+  setRay(ev);
+  const hit = raycaster.intersectObject(view.terrain, false)[0];
+  return hit ? hit.point : null;
+}
+
+function planePoint(ev) {
+  setRay(ev);
+  groundPlane.constant = -Math.max(0, world.heightAt(cam.tx, cam.tz));
+  return raycaster.ray.intersectPlane(groundPlane, new THREE.Vector3());
+}
+
+function roadOk(x, z) {
+  const i = world.idx(x, z);
+  return world.inb(x, z) && !world.road[i] && !world.bld[i] && !world.rockAt[i] && !world.treeAt[i] &&
+    !world.fieldAt[i] && world.ground[i] !== 2;
+}
+
+function paintRoad(t) {
+  // fill in every tile between the last painted one and this one (with Shift held, the road there is taken up instead)
+  let { x, z } = drag.lastTile || t;
+  for (let guard = 0; guard < 200; guard++) {
+    if (drag.erase) { if (world.removeRoad(x, z)) audio.play('roadPlan', x + 0.5, z + 0.5); }
+    else {
+      if (roadOk(x, z)) audio.play('roadPlan', x + 0.5, z + 0.5);
+      world.planRoad(x, z);
+    }
+    if (x === t.x && z === t.z) break;
+    const dx = Math.sign(t.x - x), dz = Math.sign(t.z - z);
+    if (Math.abs(t.x - x) >= Math.abs(t.z - z)) x += dx; else z += dz;
+  }
+  drag.lastTile = t;
+}
+
+function updateHover(ev) {
+  if (!tool) return;
+  const t = pickTile(ev);
+  if (!t) return view.clearGhost();
+  if (tool === 'road') return view.setHoverTile(t.x, t.z, (drag.mode === 'road' ? drag.erase : ev.shiftKey) ? world.canRemoveRoad(t.x, t.z) : roadOk(t.x, t.z));
+  const d = BUILDINGS[tool];
+  const x = t.x - (d.w >> 1), z = t.z - (d.h >> 1);
+  view.setGhost(tool, x, z, d.w, d.h, world.canPlace(tool, x, z), tool === 'farm' ? world.fieldSpots(x, z, d) : null);
+}
+
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+canvas.addEventListener('pointerdown', (ev) => {
+  canvas.setPointerCapture(ev.pointerId);
+  drag.x = ev.clientX; drag.y = ev.clientY; drag.moved = 0;
+  if (ev.button === 2 || ev.button === 1) {
+    drag.mode = 'rotate';
+  } else if (tool === 'road') {
+    drag.mode = 'road';
+    drag.erase = ev.shiftKey; // Shift-drag takes road up
+    drag.lastTile = null;
+    const t = pickTile(ev);
+    if (t) paintRoad(t);
+  } else if (tool) {
+    drag.mode = 'place';
+  } else {
+    drag.mode = 'pan';
+    drag.anchor = planePoint(ev);
+  }
+});
+
+canvas.addEventListener('pointermove', (ev) => {
+  const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+  if (drag.mode === 'rotate') {
+    drag.moved += Math.abs(dx) + Math.abs(dy);
+    camGoal.yaw -= dx * 0.006;
+    camGoal.pitch = Math.max(0.2, Math.min(1.25, camGoal.pitch + dy * 0.004));
+    cam.yaw = camGoal.yaw; cam.pitch = camGoal.pitch;
+    drag.x = ev.clientX; drag.y = ev.clientY;
+  } else if (drag.mode === 'pan') {
+    drag.moved += Math.abs(dx) + Math.abs(dy);
+    drag.x = ev.clientX; drag.y = ev.clientY;
+    if (drag.moved > 4 && drag.anchor) {
+      canvas.classList.add('grab');
+      const p = planePoint(ev);
+      if (p) {
+        cam.tx = camGoal.tx = Math.max(0, Math.min(N, cam.tx + drag.anchor.x - p.x));
+        cam.tz = camGoal.tz = Math.max(0, Math.min(N, cam.tz + drag.anchor.z - p.z));
+        applyCamera();
+        camera.updateMatrixWorld();
+      }
+    }
+  } else if (drag.mode === 'road') {
+    const t = pickTile(ev);
+    if (t) paintRoad(t);
+  }
+  updateHover(ev);
+});
+
+canvas.addEventListener('pointerup', (ev) => {
+  const mode = drag.mode;
+  drag.mode = null;
+  canvas.classList.remove('grab');
+  if (battleUI) {
+    // a click (not a drag): left picks a squad, right sends it
+    if (drag.moved <= 4 && (mode === 'pan' || mode === 'rotate')) battleUI.click(pickPoint(ev), mode === 'rotate', ev);
+    return;
+  }
+  if (mode === 'place') {
+    const t = pickTile(ev);
+    const d = BUILDINGS[tool];
+    if (t) {
+      const x = t.x - (d.w >> 1), z = t.z - (d.h >> 1);
+      if (world.canPlace(tool, x, z)) {
+        const b = world.addBuilding(tool, x, z);
+        audio.play('place', b.cx, b.cz);
+        audio.say('yes', b.cx, b.cz, { delay: 0.5 });
+        if (!ev.shiftKey) setTool(null);
+        select(b);
+      } else audio.play('error');
+    }
+  } else if (mode === 'pan' && drag.moved <= 4) {
+    setRay(ev);
+    select(view.pickBuilding(raycaster));
+  }
+});
+
+canvas.addEventListener('wheel', (ev) => {
+  ev.preventDefault();
+  const k = Math.exp(ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0015));
+  camGoal.dist = Math.max(4, Math.min(90, camGoal.dist * k));
+}, { passive: false });
+
+window.addEventListener('keydown', (ev) => {
+  if (ev.target.tagName === 'INPUT' || campaign?.menu) return;
+  const k = ev.key.toLowerCase();
+  keys.add(k);
+  if (battleUI) {
+    if (k === ' ') { setSpeed(speed ? 0 : 1); ev.preventDefault(); }
+    else if (!ev.metaKey && !ev.ctrlKey && battleUI.key(k, ev)) keys.delete(k);
+    return;
+  }
+  if (k === 'escape') { setTool(null); select(null); }
+  else if (k === ' ') { setSpeed(speed ? 0 : 1); ev.preventDefault(); }
+  else if (k === 'r') setTool(tool === 'road' ? null : 'road');
+});
+window.addEventListener('keyup', (ev) => keys.delete(ev.key.toLowerCase()));
+window.addEventListener('blur', () => keys.clear());
+
+function updateCamera(dt) {
+  const move = cam.dist * 0.9 * dt;
+  let fx = 0, fz = 0;
+  if (keys.has('w') || keys.has('arrowup')) fz += 1;
+  if (keys.has('s') || keys.has('arrowdown')) fz -= 1;
+  if (keys.has('d') || keys.has('arrowright')) fx += 1;
+  if (keys.has('a') || keys.has('arrowleft')) fx -= 1;
+  if (fx || fz) {
+    const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
+    camGoal.tx += (fx * cy - fz * sy) * move;
+    camGoal.tz += (-fx * sy - fz * cy) * move;
+  }
+  if (keys.has('q')) camGoal.yaw += dt * 1.6;
+  if (keys.has('e')) camGoal.yaw -= dt * 1.6;
+  camGoal.tx = Math.max(0, Math.min(N, camGoal.tx));
+  camGoal.tz = Math.max(0, Math.min(N, camGoal.tz));
+  if (campaign?.menu) camGoal.yaw += dt * 0.02; // the valley turns slowly behind the title menu
+  if (glide > 0) glide -= dt;
+  const k = 1 - Math.exp(-dt * (glide > 0 ? 2.2 : 14));
+  cam.tx += (camGoal.tx - cam.tx) * k;
+  cam.tz += (camGoal.tz - cam.tz) * k;
+  cam.yaw += (camGoal.yaw - cam.yaw) * k;
+  cam.pitch += (camGoal.pitch - cam.pitch) * k;
+  cam.dist += (camGoal.dist - cam.dist) * k;
+  applyCamera();
+}
+
+// ------------------------------------------------------------------ loop ----
+
+const battleUI = BATTLE ? initBattleUI({ world, view, audio, setSpeed }) : null;
+// the level's goals, and the title menu in front of it until the player begins
+const campaign = LEVEL ? initCampaign({
+  world, level: LEVEL, menu: MENU, audio,
+  resumed: opened.resumed, saved: opened.extra.campaign,
+  onBegin() {
+    document.body.classList.remove('menu');
+    Object.assign(camGoal, savedCam || LEVEL.cam);
+    glide = 2.5;
+    try { history.replaceState(null, '', `?level=1${SLOT ? `&slot=${SLOT}` : ''}`); } catch {}
+  },
+  // start the level over: the save goes, and the page comes back straight into a fresh one
+  onNewGame() {
+    saving = false;
+    clearGame(SAVE_KEY);
+    location.assign(`./?level=1${SLOT ? `&slot=${SLOT}` : ''}`);
+  },
+}) : null;
+let saving = !!SAVE_KEY, saveT = 10;
+function saveNow() {
+  if (!saving || !campaign || campaign.menu) return; // nothing to keep until the player has begun
+  saveGame(SAVE_KEY, world, { cam: { ...camGoal }, campaign: campaign.save });
+}
+// every few seconds, and whenever the page is put away or closed
+window.addEventListener('pagehide', saveNow);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+let glide = 0; // seconds left of the slow sweep from the menu's view down to the village
+
+// a level of the game is played in its own look; the demos remember the one last chosen in the Workshop
+// (golden is the look the game opens in; 'hv-look2' so that a look saved before that was settled does not override it)
+const DEFAULT_LOOK = 'golden';
+let saved = DEFAULT_LOOK;
+if (LEVEL) saved = LEVEL.look || DEFAULT_LOOK;
+else try { saved = localStorage.getItem('hv-look2') || saved; } catch {}
+setStyle(saved in STYLES ? saved : DEFAULT_LOOK);
+setSpeed(1);
+
+// How much open water lies around what the camera is looking at (0..1), for the surf.
+let shore = 0, shoreT = 0, chatT = 6;
+function updateSound(dt) {
+  if ((shoreT -= dt) <= 0) {
+    shoreT = 0.4;
+    let wet = 0, n = 0;
+    const R = Math.min(22, cam.dist * 0.45);
+    for (let a = 0; a < 12; a++)
+      for (const k of [0.35, 0.7, 1]) { n++; if (world.heightAt(cam.tx + Math.sin(a * 0.5236) * R * k, cam.tz + Math.cos(a * 0.5236) * R * k) < 0.02) wet++; }
+    shore = Math.min(1, (wet / n) * 2.2);
+  }
+  // now and then somebody out and about whistles or hums to themselves
+  if (speed && !BATTLE && (chatT -= dt) <= 0) {
+    chatT = 7 + Math.random() * 12;
+    const out = world.units.filter((u) => !u.hidden && Math.hypot(u.x - cam.tx, u.z - cam.tz) < cam.dist * 0.5);
+    if (out.length) {
+      const u = out[(Math.random() * out.length) | 0];
+      audio.say(u.carry ? 'heave' : Math.random() < 0.5 ? 'whistle' : 'hm', u.x, u.z, { gain: 0.6 });
+    }
+  }
+  audio.update(dt, cam, world, { night: !!view.style.night, shore, paused: !speed });
+}
+
+let last = performance.now();
+let uiT = 0;
+// Sixty pictures a second is plenty: a faster screen (120 Hz and up) would otherwise have the graphics
+// card draw everything twice as often for no gain that can be seen in a game of this pace.
+const MIN_FRAME = 1000 / 60 * 0.8;
+function frame(now) {
+  if (now - last < MIN_FRAME) { requestAnimationFrame(frame); return; }
+  const dt = Math.min(0.1, (now - last) / 1000);
+  adaptResolution((now - last) / 1000);
+  last = now;
+
+  let simDt = dt * speed;
+  while (simDt > 1e-6) {
+    const step = Math.min(simDt, 0.05);
+    world.update(step);
+    simDt -= step;
+  }
+
+  updateCamera(dt);
+  view.update(dt * speed, cam, dt);
+  post.render(view.lighting);
+  updateSound(dt);
+
+  uiT -= dt;
+  if (uiT <= 0) { uiT = 0.25; ui.update(); battleUI?.update(); campaign?.update(); }
+  if (saving && (saveT -= dt) <= 0) { saveT = 10; saveNow(); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// handy for poking at things from the console
+window.game = {
+  world, view, cam, camGoal, camera, setStyle, setTool, setSpeed, renderer, post, audio, battleUI, campaign, saveNow,
+  // advance and draw by hand: tick(seconds of game time, frames)
+  tick(sec = 1 / 60, frames = 1) {
+    for (let i = 0; i < frames; i++) { world.update(sec); updateCamera(1 / 60); view.update(sec, cam, 1 / 60); }
+    post.render(view.lighting);
+  },
+};

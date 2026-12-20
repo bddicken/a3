@@ -1,0 +1,148 @@
+/* Axe & Acre asset library: the same dark boards and castle stones as the game (see ui-theme.css). */
+@import './ui-theme.css';
+
+:root {
+  --accent: var(--red);
+  --display: var(--serif);
+  --ui: var(--sans);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; font: 13px/1.4 var(--ui); color: var(--on-wood); background: #1c1a18; overflow: hidden; -webkit-font-smoothing: antialiased; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+kbd { margin-left: 6px; }
+kbd + kbd { margin-left: 2px; }
+
+/* --------------------------------------------------------------- sidebar ---- */
+
+/* one tall board down the side of the window; its sawn end faces the stage */
+#side { width: 334px; flex: none; display: flex; flex-direction: column; position: relative; z-index: 1; text-shadow: var(--carve); filter: drop-shadow(3px 0 5px rgba(10, 5, 0, 0.5)); }
+#side::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--tex-end-r) right 0 / 26px 256px repeat-y, var(--tex-wood) 0 0 / 512px 256px;
+  -webkit-mask: var(--mask-end-r) right 0 / 26px 256px repeat-y, linear-gradient(#000, #000) left / calc(100% - 25px) 100% no-repeat;
+  mask: var(--mask-end-r) right 0 / 26px 256px repeat-y, linear-gradient(#000, #000) left / calc(100% - 25px) 100% no-repeat;
+}
+#side header { display: flex; align-items: center; gap: 10px; padding: 12px 18px 10px 14px; box-shadow: 0 1px 0 rgba(6, 2, 0, 0.55), 0 2px 0 rgba(255, 226, 170, 0.1); }
+.crest { width: 30px; height: 34px; flex: none; filter: drop-shadow(0 1px 1px rgba(6, 2, 0, 0.7)); }
+.brand { flex: 1; font: 700 19px/1.1 var(--display); color: var(--on-wood-strong); }
+.brand span { display: block; font: 700 9.5px var(--ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--on-wood-soft); margin-top: 3px; }
+/* the way back: a stone */
+.back {
+  flex: none; padding: 6px 11px 6px 9px; border-radius: 2px 3px 2px 3px; color: var(--on-stone); text-decoration: none; font: 700 12px var(--ui); white-space: nowrap; text-shadow: var(--engrave);
+  background: var(--mat-stone); box-shadow: var(--bevel-stone);
+}
+.back:hover { filter: brightness(1.08); }
+
+.find { padding: 10px 18px 9px 12px; }
+#search {
+  width: 100%; padding: 7px 10px 7px 30px; border: 0; border-radius: 2px; font: 600 13px var(--ui); color: var(--on-stone);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='6.8' cy='6.8' r='4.3' fill='none' stroke='%2326221b' stroke-width='1.8'/%3E%3Cpath d='M10.2 10.2l3.6 3.6' stroke='%2326221b' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat 9px center / 14px 14px, var(--mat-stone);
+  box-shadow: inset 0 2px 3px rgba(20, 16, 10, 0.4), 0 0 0 1px var(--stone-edge);
+}
+#search::placeholder { color: var(--on-stone-soft); }
+#search:focus { outline: 2px solid var(--gilt); outline-offset: 0; }
+#jump { display: flex; gap: 4px; margin-top: 8px; }
+#jump button {
+  flex: 1; height: 23px; padding: 0; border: 0; border-radius: 2px; background: var(--tex-block) var(--gx, 0) var(--gy, 0) / 240px 240px; color: var(--on-stone);
+  font: 700 11.5px var(--mono); cursor: pointer; text-shadow: var(--engrave); box-shadow: var(--bevel-stone);
+}
+#jump button:nth-child(3n + 2) { --gx: -173px; --gy: -67px; }
+#jump button:nth-child(3n) { --gx: -111px; --gy: -151px; }
+#jump button:hover { filter: brightness(1.1); }
+#jump button.on { background: linear-gradient(180deg, rgba(226, 96, 70, 0.9), rgba(176, 52, 32, 0.94)), var(--mat-stone); color: var(--on-paint); text-shadow: 0 -1px 0 rgba(84, 10, 0, 0.7); box-shadow: inset 0 0 0 1.5px var(--gilt), 0 0 0 1px var(--stone-edge); }
+#jump button:disabled { opacity: 0.35; cursor: default; }
+
+#list { flex: 1; overflow-y: auto; padding: 0 16px 20px 12px; scrollbar-width: thin; scrollbar-color: rgba(255, 226, 170, 0.3) transparent; }
+#list h3 {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 7px; margin: 0 -4px; padding: 10px 4px 7px; background: var(--mat-wood);
+  font: 700 10.5px var(--ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--on-wood-soft);
+}
+#list h3 i { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 2px; background: var(--red); color: #fff3d6; font: 700 11px var(--mono); letter-spacing: 0; text-shadow: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2), 0 0 0 1px var(--edge); }
+#list h3 small { margin-left: auto; font: 700 10.5px var(--mono); letter-spacing: 0; text-transform: none; color: var(--on-wood-soft); }
+#list .none { padding: 24px 8px; color: var(--on-wood-soft); text-align: center; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+/* every asset is on its own stone */
+.item {
+  position: relative; display: block; padding: 3px; border: 0; border-radius: 2px 3px 2px 3px; background: var(--tex-block) var(--gx, 0) var(--gy, 0) / 240px 240px; overflow: hidden; cursor: pointer; text-align: left;
+  font: inherit; color: var(--on-stone); text-shadow: var(--engrave); box-shadow: var(--bevel-stone);
+}
+.item:nth-child(4n + 2) { --gx: -173px; --gy: -67px; }
+.item:nth-child(4n + 3) { --gx: -111px; --gy: -151px; }
+.item:nth-child(4n) { --gx: -89px; --gy: -199px; }
+.item:hover { filter: brightness(1.07); }
+.item.on { box-shadow: var(--inlay-gilt), 0 0 0 1px var(--stone-edge), 0 0 0 3px var(--red); }
+.item canvas { display: block; width: 100%; aspect-ratio: 4 / 3; background: #cdc8ba; box-shadow: inset 0 0 0 1px rgba(30, 26, 18, 0.35); }
+.item .cap { display: block; padding: 4px 4px 3px; }
+/* the ID is what feedback is given by: a tag pinned to the corner of every thumbnail */
+.item .cap b {
+  position: absolute; top: 6px; left: 6px; padding: 1px 6px 2px; border-radius: 2px; background: rgba(28, 16, 7, 0.88); color: #ffe7a6; font: 700 11.5px var(--mono); letter-spacing: 0.02em; text-shadow: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.item.on .cap b { background: var(--red); color: #fff; }
+.item .cap span { display: block; font-size: 12px; font-weight: 700; line-height: 1.25; }
+/* no thumbnails (?nothumbs): a plain list of ID and name */
+#list.plain .grid { grid-template-columns: 1fr; gap: 4px; }
+#list.plain .item canvas { display: none; }
+#list.plain .item .cap { display: flex; align-items: baseline; gap: 8px; padding: 3px 5px; }
+#list.plain .item .cap b { position: static; flex: none; min-width: 44px; text-align: center; }
+
+/* ----------------------------------------------------------------- stage ---- */
+
+main { position: relative; flex: 1; min-width: 0; }
+#stage { display: block; width: 100%; height: 100%; cursor: grab; }
+#stage:active { cursor: grabbing; }
+
+/* what is on show: one board */
+#card { position: absolute; top: 14px; left: 14px; max-width: 310px; padding: 11px 26px 13px 24px; }
+#card .id {
+  display: inline-block; margin: 0 0 5px; padding: 3px 9px 4px; background: linear-gradient(180deg, #d9523a, #b23422); color: #fff3d0;
+  font: 700 17px/1 var(--mono); letter-spacing: 0.06em; text-shadow: 0 1px 0 rgba(90, 10, 0, 0.6); box-shadow: 0 0 0 1px var(--edge), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+#card h1 { margin: 0 0 3px; font: 700 22px/1.15 var(--display); color: var(--on-wood-strong); }
+#card p { margin: 0 0 8px; color: var(--on-wood); font-size: 12.5px; font-weight: 600; }
+#card p:empty { display: none; }
+#card dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; padding-top: 7px; border-top: 1px solid var(--line); font-size: 12px; }
+#card dt { color: var(--on-wood-soft); font-weight: 600; }
+#card dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+
+/* poses and loads: a board of stones to press */
+#anims { position: absolute; top: 14px; right: 14px; width: min(388px, calc(100% - 350px)); display: flex; flex-direction: column; gap: 9px; padding: 10px 24px 13px; }
+#anims .row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+#anims .row > span { flex: 0 0 100%; font: 700 10px var(--ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--on-wood-soft); }
+#anims button, #tools .chk {
+  padding: 4px 9px; border: 0; border-radius: 2px 3px 2px 3px; background: var(--tex-block) var(--gx, 0) var(--gy, 0) / 240px 240px; color: var(--on-stone);
+  font: 700 12px var(--ui); cursor: pointer; text-shadow: var(--engrave); box-shadow: var(--bevel-stone);
+}
+#anims button:nth-child(4n + 2) { --gx: -173px; --gy: -67px; }
+#anims button:nth-child(4n + 3) { --gx: -111px; --gy: -151px; }
+#anims button:nth-child(4n) { --gx: -89px; --gy: -199px; }
+#anims button:hover, #tools .chk:hover { filter: brightness(1.1); }
+#anims button.on, #tools .chk:has(input:checked) {
+  color: var(--on-paint); text-shadow: 0 -1px 0 rgba(84, 10, 0, 0.7);
+  background: linear-gradient(180deg, rgba(226, 96, 70, 0.9), rgba(176, 52, 32, 0.94)), var(--mat-stone);
+  box-shadow: inset 0 0 0 1.5px var(--gilt), 0 0 0 1px var(--stone-edge);
+}
+
+#tools { position: absolute; left: 14px; right: 14px; bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-height: 44px; padding: 7px 26px; }
+#tools label { display: flex; align-items: center; gap: 7px; white-space: nowrap; font: 700 10px var(--ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--on-wood-soft); }
+#tools select {
+  font: 700 12px var(--ui); letter-spacing: 0; text-transform: none; color: var(--on-stone); padding: 4px 24px 4px 8px; border-radius: 2px; border: 0; cursor: pointer; text-shadow: var(--engrave);
+  appearance: none; -webkit-appearance: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2326221b' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 8px center / 9px 6px, var(--mat-stone);
+  box-shadow: var(--bevel-stone);
+}
+#tools .chk { letter-spacing: 0; text-transform: none; gap: 0; }
+#tools .chk input { position: absolute; opacity: 0; pointer-events: none; }
+#tools .chk span::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: rgba(30, 26, 18, 0.3); box-shadow: inset 0 1px 1px rgba(20, 16, 10, 0.5); }
+#tools .chk:has(input:checked) span::before { background: #ffe7a6; box-shadow: 0 0 4px rgba(255, 231, 166, 0.8); }
+#tools .chk:has(input:focus-visible) { outline: 2px solid var(--blue); outline-offset: 1px; }
+#tools .hint { margin-left: auto; color: var(--on-wood-soft); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+@media (max-width: 1340px) { #tools .hint { display: none; } }
+#tools input[type='range'] { width: 120px; }
+
+#loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: radial-gradient(circle at 50% 40%, #3a2a1c, #1c1410); color: #f6e6c0; font: 500 14px var(--ui); }
+#loading b { font: 700 24px var(--display); }
+#loading span { color: #c9b38a; font: 600 12px var(--mono); min-height: 1.4em; }
+#loading.done { display: none; }

@@ -1,0 +1,177 @@
+/* Axe & Acre UI theme: everything is a dark timber board or a block of castle stone.
+ *
+ * Shared by style.css (game HUD), battle.css, viewer.css (asset library) and campaign.css.
+ * The pictures of wood and stone are drawn at startup by ui-tex.js and arrive as CSS variables
+ * (--tex-wood, --mask-end-*, --tex-end-*, --tex-masonry*, --tex-block*);
+ * the values below are only a plain stand-in until then. Nothing is downloaded.
+ *
+ * WOOD: one dark timber throughout, no frame, no trim, square corners. Every wooden element is ONE board,
+ * whatever its size: no joints across it. Its left and right edges are the sawn ends of that board.
+ *   .wood            a board with sawn ends. Cream lettering.               (.panel and .workshop are the same thing)
+ *   .recess          a trough cut into a board
+ * The board is drawn on the element's ::before (cut out with a mask), and the element casts a soft shadow
+ * (filter: var(--drop)). So a board must not scroll its own content (put the scroller inside it), and a rule
+ * that sets another filter on a board (hover brightness) must add var(--drop) after it.
+ *
+ * STONE: counters, keys and buttons are single cut blocks; a larger stone surface is coursed masonry.
+ *   .stone           one pale limestone block. Dark engraved lettering.   .stone.dark is slate with pale lettering.
+ *   .stone.wall      a piece of coursed wall (28px courses) instead of one block
+ *
+ * BUTTONS
+ *   .btn-stone       a block that can be pressed (hover lifts, :active sinks). .dark for slate.
+ *   .btn-wood        a short board that can be pressed.  .btn-wood.paint is painted red: the one main action.
+ *   .on / .active / [aria-pressed='true'] = chosen: sunk, with a gilt line let in.
+ *   .big             larger, with serif lettering, for menus.
+ *
+ * TEXT COLOURS  on wood --on-wood, --on-wood-strong, --on-wood-soft, --on-wood-gilt (shadow --carve)
+ *               on stone --on-stone, --on-stone-soft (shadow --engrave);  on red paint --on-paint
+ */
+
+:root {
+  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+
+  /* stand-ins for the drawn textures */
+  --tex-wood: linear-gradient(180deg, #432a15, #3a2311);
+  --mask-end-l: linear-gradient(#000, #000); --mask-end-r: linear-gradient(#000, #000);
+  --tex-end-l: none; --tex-end-r: none;
+  --tex-masonry: linear-gradient(180deg, #d6d2c6, #c6c2b6); --tex-masonry-dark: linear-gradient(180deg, #666a70, #55595f);
+  --tex-block: linear-gradient(180deg, #d6d2c6, #c6c2b6); --tex-block-dark: linear-gradient(180deg, #666a70, #55595f);
+
+  /* palette */
+  --edge: #150b04;
+  --stone-edge: #2e2b25;
+  --gilt: #f0c252; --gilt-d: #a8781f;
+  --red: #c8432e; --red-d: #8f2618;
+  --blue: #3f78d4; --green: #4a8a3c;
+
+  /* lettering */
+  --on-wood: #f6e7c4; --on-wood-strong: #fff3d2; --on-wood-soft: #cdb78c; --on-wood-gilt: #ffd978;
+  --on-stone: #26221b; --on-stone-soft: #5a554a;
+  --on-paint: #fff3d6;
+  --carve: 0 1px 1px rgba(10, 4, 0, 0.85);
+  --engrave: 0 1px 0 rgba(255, 255, 255, 0.6);
+
+  /* ready-made backgrounds */
+  --mat-wood: var(--tex-wood) 0 0 / 512px 256px;
+  --mat-stone: var(--tex-block) 0 0 / 240px 240px;
+  --mat-stone-dark: var(--tex-block-dark) 0 0 / 240px 240px;
+  --mat-wall: var(--tex-masonry) 0 0 / 336px 168px;
+  --mat-wall-dark: var(--tex-masonry-dark) 0 0 / 336px 168px;
+  --mat-paint: linear-gradient(180deg, rgba(222, 92, 67, 0.92), rgba(200, 67, 46, 0.94) 50%, rgba(160, 44, 26, 0.95)), var(--tex-wood) 0 0 / 512px 256px;
+
+  /* edges */
+  --bevel-stone: inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 1px 0 0 rgba(255, 255, 255, 0.4), inset 0 -2px 0 rgba(30, 26, 18, 0.3), inset -1px 0 0 rgba(30, 26, 18, 0.2), 0 0 0 1px var(--stone-edge);
+  --bevel-stone-down: inset 0 2px 3px rgba(20, 16, 10, 0.55), inset 0 0 0 1px rgba(20, 16, 10, 0.2), 0 0 0 1px var(--stone-edge);
+  --bevel-stone-dark: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 1px 0 0 rgba(255, 255, 255, 0.1), inset 0 -2px 0 rgba(0, 0, 0, 0.35), inset -1px 0 0 rgba(0, 0, 0, 0.2), 0 0 0 1px #0f1012;
+  --bevel-recess: inset 0 2px 3px rgba(5, 2, 0, 0.7), inset 0 0 0 1px rgba(5, 2, 0, 0.35), 0 1px 0 rgba(255, 220, 160, 0.1);
+  --inlay-gilt: inset 0 0 0 2px var(--gilt), inset 0 0 0 3px rgba(60, 34, 2, 0.7);
+  --drop: drop-shadow(0 1px 0 rgba(10, 5, 0, 0.5)) drop-shadow(0 4px 5px rgba(10, 5, 0, 0.42));
+
+  /* names older rules still use: all wood is the one dark timber now */
+  --ink: var(--on-wood); --ink-soft: var(--on-wood-soft);
+  --on-pale: var(--on-wood); --on-pale-soft: var(--on-wood-soft);
+  --burn: var(--carve);
+  --line: rgba(255, 226, 170, 0.16);
+  --mat-wood-dark: var(--mat-wood); --mat-wood-pale: var(--mat-wood); --mat-wood-tile: var(--mat-wood);
+  --wood-1: #5a3a1f; --wood-2: #3a2412; --wood-3: #1c1007;
+  --parch-1: #f6e7c4; --parch-2: #e6d2a4; --parch-3: #cdb78c;
+}
+
+/* ---------------------------------------------------------------- boards ---- */
+
+/* The element itself carries only the text and the shadow; the board is drawn on its ::before, cut to shape by a
+   mask. That way the shadow (a filter on the element) follows the sawn ends instead of being masked away. */
+.wood, .panel, .workshop, .btn-wood, .dockbtn {
+  --off: 0px; /* where on the big picture of wood this board is cut from, so neighbours differ */
+  --paint: linear-gradient(transparent, transparent);
+  --board:
+    var(--tex-end-l) left var(--off) / 26px 256px repeat-y,
+    var(--tex-end-r) right var(--off) / 26px 256px repeat-y,
+    var(--paint),
+    var(--tex-wood) var(--col, 0px) var(--off) / 512px 256px;
+  --board-mask:
+    var(--mask-end-l) left var(--off) / 26px 256px repeat-y,
+    var(--mask-end-r) right var(--off) / 26px 256px repeat-y,
+    linear-gradient(#000, #000) center / calc(100% - 50px) 100% no-repeat;
+  /* the long edges of the board: lit along the top, in shadow underneath */
+  --board-edge: inset 0 1px 0 rgba(255, 226, 170, 0.2), inset 0 -2px 0 rgba(6, 2, 0, 0.55);
+  position: relative; isolation: isolate;
+  color: var(--on-wood); text-shadow: var(--carve);
+  border: 0; border-radius: 0; background: none;
+  filter: var(--drop);
+}
+:is(.wood, .panel, .workshop, .btn-wood, .dockbtn)::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--board); -webkit-mask: var(--board-mask); mask: var(--board-mask); box-shadow: var(--board-edge);
+}
+.recess { background: rgba(8, 3, 0, 0.38); box-shadow: var(--bevel-recess); }
+
+/* ---------------------------------------------------------------- stones ---- */
+
+.stone, .btn-stone {
+  --face: var(--mat-stone);
+  color: var(--on-stone); text-shadow: var(--engrave);
+  border: 0; border-radius: 2px 3px 2px 3px;
+  background: var(--tex-block) var(--gx, 0) var(--gy, 0) / 240px 240px;
+  box-shadow: var(--bevel-stone);
+}
+.stone.dark, .btn-stone.dark {
+  color: #f1ede3; text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.6);
+  background: var(--tex-block-dark) var(--gx, 0) var(--gy, 0) / 240px 240px;
+  box-shadow: var(--bevel-stone-dark);
+}
+.stone.wall { border-radius: 1px; background: var(--mat-wall); box-shadow: 0 0 0 1px var(--stone-edge); }
+.stone.wall.dark { background: var(--mat-wall-dark); }
+
+/* --------------------------------------------------------------- buttons ---- */
+
+.btn-wood, .btn-stone {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 6px 14px; font: 700 13px/1.2 var(--sans); text-decoration: none; cursor: pointer;
+  transition: transform 0.08s, filter 0.1s;
+}
+.btn-wood { padding-inline: 16px; }
+.btn-wood.paint { --paint: linear-gradient(180deg, rgba(226, 96, 70, 0.9), rgba(200, 67, 46, 0.93) 50%, rgba(156, 42, 24, 0.95)); color: var(--on-paint); text-shadow: 0 -1px 0 rgba(84, 10, 0, 0.75); }
+.btn-wood.big, .btn-stone.big { padding: 11px 26px 12px; font: 700 19px/1.1 var(--serif); letter-spacing: 0.02em; }
+.btn-stone:hover { filter: brightness(1.12); }
+.btn-wood:hover { filter: brightness(1.12) var(--drop); }
+.btn-stone:active { transform: translateY(1px); filter: brightness(0.95); }
+.btn-wood:active { transform: translateY(1px); filter: brightness(0.95) var(--drop); }
+.btn-stone:active { box-shadow: var(--bevel-stone-down); }
+.btn-stone.on, .btn-stone.active, .btn-stone[aria-pressed='true'] { box-shadow: var(--inlay-gilt), var(--bevel-stone-down); }
+.btn-wood.on, .btn-wood.active, .btn-wood[aria-pressed='true'] { color: var(--on-wood-gilt); }
+:is(.btn-wood.on, .btn-wood.active, .btn-wood[aria-pressed='true'])::before { box-shadow: var(--inlay-gilt), inset 0 4px 6px rgba(0, 0, 0, 0.5); }
+.btn-wood:disabled, .btn-stone:disabled, .btn-wood[aria-disabled='true'], .btn-stone[aria-disabled='true'] { cursor: default; opacity: 0.5; filter: grayscale(0.7); transform: none; }
+.btn-wood:disabled, .btn-wood[aria-disabled='true'] { filter: grayscale(0.7) var(--drop); }
+.btn-wood:focus-visible, .btn-stone:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+
+/* neighbours should not all be cut from the same piece */
+:is(.btn-stone, .stone):nth-child(4n + 2) { --gx: -173px; --gy: -67px; }
+:is(.btn-stone, .stone):nth-child(4n + 3) { --gx: -111px; --gy: -151px; }
+:is(.btn-stone, .stone):nth-child(4n) { --gx: -89px; --gy: -199px; }
+:is(.btn-wood, .dockbtn, .wood, .panel):nth-child(4n + 2) { --off: -67px; --col: -170px; }
+:is(.btn-wood, .dockbtn, .wood, .panel):nth-child(4n + 3) { --off: -151px; --col: -310px; }
+:is(.btn-wood, .dockbtn, .wood, .panel):nth-child(4n) { --off: -203px; --col: -90px; }
+
+/* ------------------------------------------------------------------ text ---- */
+
+.carved { color: var(--on-wood-gilt); text-shadow: var(--carve); }
+.engraved { color: var(--on-stone); text-shadow: var(--engrave); }
+
+/* ------------------------------------------------------ small shared parts ---- */
+
+/* a key cap is a little stone */
+kbd {
+  display: inline-block; min-width: 17px; padding: 1px 4px; border-radius: 2px;
+  background: var(--mat-stone); color: var(--on-stone); font: 700 10px/1.3 var(--sans); text-align: center; text-shadow: var(--engrave);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 -2px 0 rgba(30, 26, 18, 0.3), 0 0 0 1px var(--stone-edge);
+}
+
+/* sliders: a groove cut in the wood, and a gilt stud to push along it */
+input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 16px; margin: 0; background: transparent; cursor: pointer; }
+input[type='range']::-webkit-slider-runnable-track { height: 6px; border-radius: 1px; background: rgba(6, 2, 0, 0.6); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 220, 160, 0.14); }
+input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -4px; border-radius: 50%; border: 1px solid #5a3c08; background: radial-gradient(circle at 35% 30%, #fff3c4, var(--gilt) 55%, var(--gilt-d)); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+input[type='range']::-moz-range-track { height: 6px; border-radius: 1px; background: rgba(6, 2, 0, 0.6); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8); }
+input[type='range']::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; border: 1px solid #5a3c08; background: radial-gradient(circle at 35% 30%, #fff3c4, var(--gilt) 55%, var(--gilt-d)); }

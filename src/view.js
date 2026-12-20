@@ -1,0 +1,2111 @@
+// Rendering: turns the World into a three.js scene using the shared asset
+// library (see assets.js). Everything is rebuilt when the look preset changes.
+
+import * as THREE from 'three';
+import { N, GROUND } from './world.js';
+import { STYLES } from './styles.js';
+import { Lighting } from './lighting.js';
+import { makeMaterials, disposeMaterials, makeTerrainMaterial, makeWaterMaterial, applyGlow } from './materials.js';
+import { Geo, toObject } from './geo.js';
+import { treeModel, rockModel, shrubModel, stoneModel, grassGeometry, cropGeometry, TREE_VARIANTS, TREE_TINT, ROCK_VARIANTS, SHRUB_VARIANTS } from './nature.js';
+import { buildingModel, scaffoldModel } from './buildings.js';
+import { makeVillager, animateVillager, clearPeopleCache, goodsObject, setVillagerDetail, disposeVillager } from './people.js';
+import { mulberry32, makeNoise, fbm, smoothstep } from './noise.js';
+import { stationModel } from './stations.js';
+import { TEAMS, STATS } from './battle.js';
+import { iconPicture } from './icons.js';
+
+const PX = 24; // ground texture pixels per tile
+const SHORE = N * 4 + 1; // shore texture: four samples to the tile
+const TREE_CAP = 1400;
+const TREE_SCALE = 0.82;
+const BITS = 420; // loose chips, leaves and flakes in the air at once
+const EARTH = ['#6a5238', '#7a6244', '#5a4630'];
+const CHIPS = ['#ecd9ac', '#dcc490', '#f2e2bc', '#c9a970'];
+const LEAVES = ['#4f8230', '#628f34', '#3f7428', '#77963c'];
+const NEEDLES = ['#2f5e30', '#285428', '#3d6a30'];
+const FLAKES = ['#d9d4c8', '#bdb7a8', '#a8a294', '#ece8dc'];
+const sm = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+const TUFTS = 42000, FLOWERS = 6000;
+const GLOW_PX = 8; // pixels per tile in the map of lamplight on the ground
+const UP = new THREE.Vector3(0, 1, 0);
+
+const _m = new THREE.Matrix4();
+const _q = new THREE.Quaternion();
+const _q2 = new THREE.Quaternion();
+const _p = new THREE.Vector3();
+const _s = new THREE.Vector3();
+const _v = new THREE.Vector3();
+const _c = new THREE.Color();
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const WHITE = new THREE.Color(1, 1, 1);
+const GOLD = new THREE.Color('#ffd84a'), RED = new THREE.Color('#ff5040');
+const PIP_BLUE = new THREE.Color('#5aa0ff'), PIP_RED = new THREE.Color('#ff6a5a'), PIP_OUT = new THREE.Color('#2a2622');
+const _v2 = new THREE.Vector3(), _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _e1 = new THREE.Euler();
+const _q0b = new THREE.Quaternion(), _upY = new THREE.Vector3(0, 1, 0), _zAxis = new THREE.Vector3(0, 0, 1), _arcCol = new THREE.Color();
+const _c2 = new THREE.Color(), ONE = [1, 1, 1];
+
+function hexRgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+const rgba = (hex, a) => { const [r, g, b] = hexRgb(hex); return `rgba(${r},${g},${b},${a})`; };
+const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+function makeCanvas(size) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  return c;
+}
+
+// Share of the building work done by the end of each construction stage.
+const BUBBLE_PICS = { food: 'bread' }; // what a villager is thinking of: the goods picture shown in their bubble
+const SITE_SPLIT = [0.07, 0.32, 0.52, 0.66, 0.9, 1];
+
+export class View {
+  constructor(world, scene, renderer) {
+    this.world = world;
+    this.scene = scene;
+    this.renderer = renderer;
+    this.unitScale = 1.8; // people are drawn at 1.8 times true scale by default so they read from the game camera
+    this.time = 0.6;
+    this.nA = makeNoise(77);
+    this.lighting = new Lighting(scene, renderer, { cloudShadows: true });
+
+    // painted ground: colour map + a mask choosing the detail texture
+    // (red = cobbles, green = bare earth, black = grass)
+    const mk = (srgb) => {
+      const canvas = makeCanvas(N * PX), base = makeCanvas(N * PX);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.flipY = false;
+      if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      return { canvas, base, tex, ctx: canvas.getContext('2d') };
+    };
+    this.gnd = mk(true);
+    this.msk = mk(false);
+
+    // terrain height as a texture, so the water knows how deep it is and where the shore runs
+    this.shoreTex = new THREE.DataTexture(new Uint16Array(SHORE * SHORE * 4), SHORE, SHORE, THREE.RGBAFormat, THREE.HalfFloatType);
+    this.shoreTex.magFilter = this.shoreTex.minFilter = THREE.LinearFilter;
+    this.shoreH = new Float32Array(SHORE * SHORE);
+    this.seaTime = { value: 0 }; // one clock for the water and the wet sand
+
+    this.buildTerrainMesh();
+
+    const wg = new THREE.PlaneGeometry(2800, 2800);
+    wg.rotateX(-Math.PI / 2);
+    this.water = new THREE.Mesh(wg, null);
+    this.water.position.set(N / 2, 0, N / 2);
+    this.water.receiveShadow = true;
+    // the sea floor carries on beyond the island so open water looks the same everywhere
+    this.seabed = new THREE.Mesh(wg, new THREE.MeshStandardMaterial({ roughness: 1 }));
+    this.seabed.position.set(N / 2, -1.72, N / 2);
+    scene.add(this.water, this.seabed);
+
+    this.dyn = new THREE.Group(); // everything that is rebuilt on style change
+    scene.add(this.dyn);
+
+    // warm light spilling from doorways at night: a fixed pool of lamps, moved to
+    // whichever buildings are nearest the camera
+    this.lamps = [];
+    for (let i = 0; i < 7; i++) {
+      const l = new THREE.PointLight('#ffb060', 0, 5.5, 1.7);
+      l.visible = false;
+      scene.add(l);
+      this.lamps.push(l);
+    }
+    this.lampT = 0;
+    // ...and, for every house however far off, the light its door and windows throw on the
+    // ground: painted into a map of the land that the terrain adds to itself at night
+    const gc = makeCanvas(N * GLOW_PX);
+    this.glow = { canvas: gc, ctx: gc.getContext('2d'), tex: new THREE.CanvasTexture(gc), amt: { value: 0 }, sig: '' };
+    this.glow.tex.flipY = false;
+    this.glow.tex.colorSpace = THREE.SRGBColorSpace;
+
+    this.bviews = new Map();
+    this.uviews = new Map();
+    this.fviews = new Map();
+    this.rviews = new Map();
+    this.models = new Map();
+    this.ghosts = new Map();
+    this.falling = [];
+    this.shaking = [];
+    this.stumps = [];
+    this.rsites = new Map();
+    this.smoke = [];
+    this.sound = () => {}; // set by the game: (name, x, z, options)
+    this.treeT = 0;
+
+    // placement helpers
+    this.ghostMat = new THREE.MeshBasicMaterial({ color: 0x7dff8a, transparent: true, opacity: 0.5, depthWrite: false });
+    this.ghost = null;
+    this.hiMat = new THREE.MeshBasicMaterial({ color: 0x7dff8a, transparent: true, opacity: 0.4, depthTest: false });
+    this.hiMatBad = new THREE.MeshBasicMaterial({ color: 0xff5a4d, transparent: true, opacity: 0.45, depthTest: false });
+    this.hiMatDoor = new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.6, depthTest: false });
+    this.hiMatField = new THREE.MeshBasicMaterial({ color: 0xe9b83a, transparent: true, opacity: 0.55, depthTest: false }); // where a farm's plots will go
+    const hg = new THREE.PlaneGeometry(0.92, 0.92);
+    hg.rotateX(-Math.PI / 2);
+    this.his = [];
+    for (let i = 0; i < 28; i++) {
+      const h = new THREE.Mesh(hg, this.hiMat);
+      h.visible = false;
+      h.renderOrder = 10;
+      scene.add(h);
+      this.his.push(h);
+    }
+    // the chosen building stands in a ring of warm light laid on the ground round its footings:
+    // a gilt line with a soft glow either side, breathing slowly; the building itself hides the far side
+    this.selMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+      uniforms: { uHalf: { value: new THREE.Vector2(1, 1) }, uTime: this.seaTime, uIn: { value: 1 } },
+      vertexShader: 'attribute vec2 aAt; varying vec2 vAt; void main() { vAt = aAt; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+      fragmentShader: `
+        uniform vec2 uHalf; uniform float uTime, uIn; varying vec2 vAt;
+        float box( vec2 p, vec2 b, float r ) { vec2 q = abs( p ) - b + r; return length( max( q, 0.0 ) ) + min( max( q.x, q.y ), 0.0 ) - r; }
+        void main() {
+          float d = box( vAt, uHalf * ( 1.0 + ( 1.0 - uIn ) * 0.25 ), 0.34 );
+          float breath = 0.82 + 0.18 * sin( uTime * 2.4 );
+          float line = smoothstep( 0.05, 0.018, abs( d ) );
+          float glow = d > 0.0 ? exp( -d * 4.2 ) * 0.5 : exp( d * 3.0 ) * 0.3;
+          float a = clamp( line * 0.92 + glow * breath, 0.0, 1.0 ) * uIn;
+          vec3 gold = vec3( 1.0, 0.72, 0.2 ), cream = vec3( 1.0, 0.94, 0.72 );
+          gl_FragColor = vec4( mix( gold, cream, line ) * ( 1.0 + line * 0.5 ), a );
+        }`,
+    });
+    const SG = 14, sg = new THREE.BufferGeometry(), sidx = [];
+    sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array((SG + 1) * (SG + 1) * 3), 3));
+    sg.setAttribute('aAt', new THREE.BufferAttribute(new Float32Array((SG + 1) * (SG + 1) * 2), 2));
+    for (let z = 0; z < SG; z++)
+      for (let x = 0; x < SG; x++) { const a = z * (SG + 1) + x; sidx.push(a, a + SG + 1, a + 1, a + 1, a + SG + 1, a + SG + 2); }
+    sg.setIndex(sidx);
+    this.sel = new THREE.Mesh(sg, this.selMat);
+    this.sel.frustumCulled = false;
+    this.sel.renderOrder = 3;
+    this.selGrid = SG;
+    this.sel.visible = false;
+    scene.add(this.sel);
+  }
+
+  // -------------------------------------------------------------- style ----
+
+  setStyle(key) {
+    this.styleKey = key;
+    const S = (this.style = STYLES[key]);
+    this.pal = S.pal;
+    this.time = S.time;
+    this.lighting.apply(S, this.time);
+
+    disposeMaterials(this.mats);
+    for (const m of [this.terrainMat, this.waterMat]) m?.dispose();
+    this.mats = makeMaterials(S.pal);
+    applyGlow(this.mats, S);
+    for (const l of this.lamps) l.visible = !!S.night;
+    this.glow.sig = '';
+    this.terrainMat = makeTerrainMaterial(this.gnd.tex, this.msk.tex, N, { tex: this.shoreTex, time: this.seaTime, pal: S.pal }, S.night ? this.glow : null);
+    this.terrain.material = this.terrainMat;
+    this.waterMat = makeWaterMaterial(S.pal, this.shoreTex, N, this.seaTime);
+    this.waterMat.userData.u.uGlint.value = S.glint ?? 1;
+    this.water.material = this.waterMat;
+    this.seabed.material.color.set(S.pal.lakebed);
+    this.rebuildAll();
+  }
+
+  setTime(t) { this.time = t; this.lighting.apply(this.style, t); }
+
+  rebuildAll() {
+    const kill = [];
+    this.dyn.traverse((o) => { if (o.isMesh && !o.userData.sharedGeo) kill.push(o); });
+    for (const o of kill) o.geometry.dispose();
+    this.dyn.clear();
+    for (const m of this.models.values()) {
+      for (const p of m.parts) p.geometry.dispose();
+      if (m.scaffold) for (const p of m.scaffold.parts) p.geometry.dispose();
+    }
+    this.models.clear();
+    for (const m of this.rockModels || []) for (const p of m.parts) p.geometry.dispose();
+    this.ghosts.clear();
+    this.ghost = null;
+    clearPeopleCache();
+    this.bt = null; // battle markers are rebuilt with everything else
+    this.bviews.clear();
+    for (const v of this.uviews.values()) disposeVillager(v);
+    this.uviews.clear();
+    this.fviews.clear();
+    this.rviews.clear();
+    this.falling.length = 0;
+    this.shaking.length = 0;
+    this.stumps.length = 0;
+    this.rsites.clear();
+    this.smoke.length = 0;
+    this.cropGeo = cropGeometry();
+    this.buildBits();
+    this.buildBirds();
+    this.nightT = 0;
+    this.buildButterflies();
+
+    this.paintBase();
+    this.buildTrees();
+    this.buildRocks();
+    this.buildDecor();
+    this.paintGround();
+    this.applyQuality();
+  }
+
+  // ------------------------------------------------------------ terrain ----
+
+  buildTerrainMesh() {
+    const V = N + 1;
+    const pos = new Float32Array(V * V * 3), uv = new Float32Array(V * V * 2);
+    const index = new Uint32Array(N * N * 6);
+    for (let z = 0; z < V; z++)
+      for (let x = 0; x < V; x++) {
+        const i = z * V + x;
+        pos[i * 3] = x; pos[i * 3 + 2] = z;
+        uv[i * 2] = x / N; uv[i * 2 + 1] = z / N;
+      }
+    let k = 0;
+    for (let z = 0; z < N; z++)
+      for (let x = 0; x < N; x++) {
+        const a = z * V + x, b = a + 1, c = a + V, d = c + 1;
+        index[k++] = a; index[k++] = c; index[k++] = b;
+        index[k++] = b; index[k++] = c; index[k++] = d;
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setIndex(new THREE.BufferAttribute(index, 1));
+    this.terrain = new THREE.Mesh(g, null);
+    this.terrain.receiveShadow = true;
+    this.scene.add(this.terrain);
+    this.updateTerrain();
+  }
+
+  updateTerrain() {
+    const g = this.terrain.geometry, pos = g.attributes.position, hv = this.world.hv;
+    for (let i = 0; i < hv.length; i++) pos.array[i * 3 + 1] = hv[i];
+    pos.needsUpdate = true;
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    g.computeBoundingBox();
+    this.updateShore();
+  }
+
+  // The shoreline as the water and ground shaders see it, four samples to the
+  // tile: r = ground height, smoothed so the waterline has no corners;
+  // g = distance out from the waterline in tiles (negative just inland);
+  // b = how open the water is (1 sea, 0 lake or pond); a = how steep the beach is.
+  updateShore() {
+    const hv = this.world.hv, V = N + 1, S = SHORE, H = this.shoreH, d = this.shoreTex.image.data;
+    // a smooth curve through the height grid, along x and then along z
+    const cr = (a, b, c, e, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - e + t * (3 * (b - c) + e - a)));
+    const row = new Float32Array(V * S);
+    for (let z = 0; z < V; z++)
+      for (let i = 0; i < S; i++) {
+        const x0 = Math.min(N - 1, i >> 2), o = z * V + x0;
+        row[z * S + i] = cr(hv[o - (x0 > 0 ? 1 : 0)], hv[o], hv[o + 1], hv[o + (x0 < N - 1 ? 2 : 1)], i / 4 - x0);
+      }
+    for (let j = 0; j < S; j++) {
+      const z0 = Math.min(N - 1, j >> 2), t = j / 4 - z0;
+      const r0 = (z0 > 0 ? z0 - 1 : z0) * S, r1 = z0 * S, r2 = r1 + S, r3 = (z0 < N - 1 ? z0 + 2 : z0 + 1) * S;
+      for (let i = 0; i < S; i++) H[j * S + i] = cr(row[r0 + i], row[r1 + i], row[r2 + i], row[r3 + i], t);
+    }
+    // distance from the waterline: exact beside it, then spread outwards over the water
+    const D = new Float32Array(S * S), slope = new Float32Array(S * S), FAR = 8;
+    for (let j = 0; j < S; j++)
+      for (let i = 0; i < S; i++) {
+        const o = j * S + i, h = H[o];
+        const l = H[i > 0 ? o - 1 : o], r = H[i < S - 1 ? o + 1 : o], u = H[j > 0 ? o - S : o], b = H[j < S - 1 ? o + S : o];
+        const g = Math.hypot((r - l) * (i > 0 && i < S - 1 ? 2 : 4), (b - u) * (j > 0 && j < S - 1 ? 2 : 4));
+        slope[o] = Math.max(0.04, Math.min(2, g));
+        const edge = h < 0 ? l >= 0 || r >= 0 || u >= 0 || b >= 0 : l < 0 || r < 0 || u < 0 || b < 0;
+        D[o] = edge ? Math.max(-0.25, Math.min(0.25, -h / Math.max(0.04, g))) : h < 0 ? FAR : -0.25;
+      }
+    const NX = [-1, 0, -1, 1, -2, -1, 1, 2], NZ = [0, -1, -1, -1, -1, -2, -2, -1], NW = [0.25, 0.25, 0.3536, 0.3536, 0.559, 0.559, 0.559, 0.559];
+    for (let dir = 1; dir >= -1; dir -= 2)
+      for (let j = dir > 0 ? 0 : S - 1; j >= 0 && j < S; j += dir)
+        for (let i = dir > 0 ? 0 : S - 1; i >= 0 && i < S; i += dir) {
+          const o = j * S + i;
+          if (H[o] >= 0) continue;
+          let v = D[o];
+          for (let k = 0; k < 8; k++) {
+            const x = i + NX[k] * dir, z = j + NZ[k] * dir;
+            if (x < 0 || z < 0 || x >= S || z >= S) continue;
+            const q = D[z * S + x];
+            if (q >= 0 && q + NW[k] < v) v = q + NW[k];
+          }
+          D[o] = v;
+        }
+    // round the lines of equal distance off away from the beach, so wave fronts sweep
+    // round a bay instead of meeting at a point
+    {
+      const A = new Float32Array(S * S), W = new Float32Array(S * S), B = new Float32Array(S * S);
+      for (let o = 0; o < S * S; o++) { W[o] = H[o] < 0 ? 1 : 0; A[o] = H[o] < 0 ? D[o] : 0; }
+      for (let pass = 0; pass < 3; pass++)
+        for (const [src, step, n] of [[A, 1, S], [B, S, S]]) {
+          const dst = src === A ? B : A;
+          for (let j = 0; j < S; j++)
+            for (let i = 0; i < S; i++) {
+              const o = j * S + i, c = step === 1 ? i : j;
+              let sum = 0, wt = 0;
+              for (let k = -2; k <= 2; k++) {
+                if (c + k < 0 || c + k >= n) continue;
+                const q = o + k * step;
+                sum += src[q] * W[q]; wt += W[q];
+              }
+              dst[o] = wt ? sum / wt : 0;
+            }
+        }
+      for (let o = 0; o < S * S; o++) if (H[o] < 0) D[o] += (A[o] - D[o]) * smoothstep(0.15, 0.9, D[o]);
+    }
+    // how open the water is: the share of the horizon, looking out from each spot, that is
+    // unbroken water to the edge of the map. The sea coast sees half of it, a lagoon only
+    // its mouth, a pond none; each beach then takes after the water it borders.
+    let O = new Float32Array(V * V).fill(-1);
+    for (let z = 0; z < V; z++)
+      for (let x = 0; x < V; x++) {
+        if (hv[z * V + x] >= 0) continue;
+        let open = 0;
+        for (let a = 0; a < 16; a++) {
+          const dx = Math.cos(a * 0.3927) * 0.7, dz = Math.sin(a * 0.3927) * 0.7;
+          for (let px = x + dx, pz = z + dz; ; px += dx, pz += dz) {
+            if (px < 0 || pz < 0 || px > N || pz > N) { open++; break; }
+            if (hv[Math.round(pz) * V + Math.round(px)] >= 0) break;
+          }
+        }
+        O[z * V + x] = smoothstep(0.17, 0.42, open / 16);
+      }
+    for (let pass = 0; pass < 5; pass++) {
+      const P = O.slice();
+      for (let z = 0; z < V; z++)
+        for (let x = 0; x < V; x++) {
+          const o = z * V + x;
+          let sum = 0, cnt = 0;
+          for (let k = 0; k < 4; k++) {
+            const nx = x + (k === 0) - (k === 1), nz = z + (k === 2) - (k === 3);
+            if (nx < 0 || nz < 0 || nx > N || nz > N || O[nz * V + nx] < 0) continue;
+            sum += O[nz * V + nx]; cnt++;
+          }
+          // land joins in from the water's edge; water is smoothed a little
+          if (cnt) P[o] = O[o] < 0 ? sum / cnt : (O[o] * 2 + sum) / (2 + cnt);
+        }
+      O = P;
+    }
+    const hf = THREE.DataUtils.toHalfFloat;
+    for (let j = 0; j < S; j++)
+      for (let i = 0; i < S; i++) {
+        const o = j * S + i, x0 = Math.min(N - 1, i >> 2), z0 = Math.min(N - 1, j >> 2), tx = i / 4 - x0, tz = j / 4 - z0, c = z0 * V + x0;
+        const e = (Math.abs(O[c]) * (1 - tx) + Math.abs(O[c + 1]) * tx) * (1 - tz) + (Math.abs(O[c + V]) * (1 - tx) + Math.abs(O[c + V + 1]) * tx) * tz;
+        d[o * 4] = hf(Math.max(-4, Math.min(8, H[o])));
+        d[o * 4 + 1] = hf(D[o]);
+        d[o * 4 + 2] = hf(e);
+        d[o * 4 + 3] = hf(slope[o]);
+      }
+    this.shoreTex.needsUpdate = true;
+  }
+
+  // the smoothed ground height the shore shaders use, so the painted sand follows the same line
+  shoreHeightAt(x, z) {
+    const fx = Math.max(0, Math.min(SHORE - 1.001, x * 4)), fz = Math.max(0, Math.min(SHORE - 1.001, z * 4));
+    const i = fx | 0, j = fz | 0, tx = fx - i, tz = fz - j, o = j * SHORE + i, H = this.shoreH;
+    return (H[o] * (1 - tx) + H[o + 1] * tx) * (1 - tz) + (H[o + SHORE] * (1 - tx) + H[o + SHORE + 1] * tx) * tz;
+  }
+
+  // Natural ground: meadow, forest floor, shoreline, lake bed.
+  paintBase() {
+    const w = this.world, P = this.pal;
+    const S = N * 4;
+    const small = this.small || (this.small = makeCanvas(S)), smallM = this.smallM || (this.smallM = makeCanvas(S));
+    const sctx = small.getContext('2d'), mctx = smallM.getContext('2d');
+    const img = sctx.createImageData(S, S), imgM = mctx.createImageData(S, S);
+    const d = img.data, dm = imgM.data;
+    const cA = hexRgb(P.grassA), cB = hexRgb(P.grassB), cD = hexRgb(P.grassDark), cDry = hexRgb(P.grassDry);
+    const cF1 = hexRgb(P.forestA), cF2 = hexRgb(P.forestB);
+    const cS = hexRgb(P.sand), cW = hexRgb(P.sandWet), cL = hexRgb(P.lakebed), cR = hexRgb(P.stoneDark);
+    for (let py = 0; py < S; py++)
+      for (let px = 0; px < S; px++) {
+        const x = (px + 0.5) / 4, z = (py + 0.5) / 4;
+        const h = w.heightAt(x, z);
+        const n1 = fbm(this.nA, x * 0.11, z * 0.11, 3), n2 = this.nA(x * 0.9 + 70, z * 0.9 + 3), n3 = fbm(this.nA, x * 0.31 + 40, z * 0.31 + 9, 2);
+        let c = mix(cA, cB, smoothstep(0.3, 0.7, n1));
+        c = mix(c, cD, smoothstep(0.52, 0.75, n3) * 0.55);
+        c = mix(c, cDry, smoothstep(0.62, 0.82, n1) * smoothstep(0.4, 0.6, n2) * 0.3);
+        // under the trees: leaf litter and bare, shaded earth
+        const forest = smoothstep(0.46, 0.66, w.forestAt(x, z) + (n2 - 0.5) * 0.12);
+        c = mix(c, mix(cF1, cF2, n3), forest * 0.8);
+        let earth = forest * (0.35 + n2 * 0.4);
+        const k = 0.9 + n2 * 0.2;
+        c = [c[0] * k, c[1] * k, c[2] * k];
+        const rocky = smoothstep(2.4, 3.5, h) * 0.5;
+        c = mix(c, cR, rocky);
+        earth = Math.max(earth, rocky);
+        // shoreline: the turf gives out along a ragged edge with a fringe of dry grass;
+        // the sand is pale and dry at the top of the beach and darker and damp by the water
+        // (the waves themselves and the sand they wet are drawn live, see SHORE_GLSL)
+        const hs = this.shoreHeightAt(x, z);
+        const nE = fbm(this.nA, x * 0.47 + 11, z * 0.47 + 5, 3);
+        const top = hs + (nE - 0.5) * 0.3 + (n2 - 0.5) * 0.07;
+        const shore = 1 - smoothstep(0.2, 0.36, top);
+        c = mix(c, cDry, smoothstep(0.2, 0.34, top) * (1 - smoothstep(0.36, 0.56, top)) * 0.45);
+        const damp = 1 - smoothstep(0.0, 0.2, hs + (nE - 0.5) * 0.1);
+        const kS = 0.94 + n3 * 0.12;
+        c = mix(c, mix(cS, cW, damp * 0.4).map((v) => v * kS), shore);
+        earth = Math.max(earth, shore);
+        if (hs < 0) c = mix(cL, c, smoothstep(-1.15, -0.22, hs));
+        const o = (py * S + px) * 4;
+        d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
+        dm[o] = 0; dm[o + 1] = earth * 255; dm[o + 2] = 0; dm[o + 3] = 255;
+      }
+    sctx.putImageData(img, 0, 0);
+    mctx.putImageData(imgM, 0, 0);
+    for (const [src, dst] of [[small, this.gnd.base], [smallM, this.msk.base]]) {
+      const ctx = dst.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(src, 0, 0, N * PX, N * PX);
+    }
+  }
+
+  // Everything people have done to the ground: yards, fields, roads.
+  paintGround() {
+    const w = this.world, P = this.pal, s = PX;
+    const G = this.gnd.ctx, K = this.msk.ctx;
+    for (const [ctx, base] of [[G, this.gnd.base], [K, this.msk.base]]) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.setLineDash([]);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.drawImage(base, 0, 0);
+    }
+    const EARTH = '#00ff00', COBBLE = '#ff0000';
+
+    const soft = (ctx, x, z, rx, rz, color, alpha) => {
+      ctx.save();
+      ctx.translate(x * s, z * s);
+      ctx.scale(rx * s, rz * s);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, rgba(color, alpha));
+      g.addColorStop(0.55, rgba(color, alpha * 0.85));
+      g.addColorStop(1, rgba(color, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    for (const r of w.rocks.values()) {
+      soft(G, r.x + 0.5, r.z + 0.5, 0.85, 0.85, P.dirt, 0.6);
+      soft(K, r.x + 0.5, r.z + 0.5, 0.85, 0.85, EARTH, 0.8);
+    }
+    for (const b of w.buildings) {
+      soft(G, b.cx, b.cz + 0.3, b.w / 2 + 0.75, b.h / 2 + 0.8, P.dirt, 0.92);
+      soft(K, b.cx, b.cz + 0.3, b.w / 2 + 0.75, b.h / 2 + 0.8, EARTH, 1);
+    }
+
+    // ploughed fields
+    for (const f of w.fields.values()) {
+      const x = f.x * s, z = f.z * s;
+      G.fillStyle = P.soil;
+      G.fillRect(x - 1, z - 1, s + 2, s + 2);
+      K.fillStyle = EARTH;
+      K.fillRect(x - 1, z - 1, s + 2, s + 2);
+      G.strokeStyle = 'rgba(0,0,0,0.28)';
+      G.lineWidth = 1.6;
+      G.beginPath();
+      for (let k = 0; k < 6; k++) { G.moveTo(x, z + ((k + 0.5) * s) / 6); G.lineTo(x + s, z + ((k + 0.5) * s) / 6); }
+      G.stroke();
+      G.strokeStyle = 'rgba(190,150,110,0.14)';
+      G.beginPath();
+      for (let k = 0; k < 6; k++) { G.moveTo(x, z + (k * s) / 6); G.lineTo(x + s, z + (k * s) / 6); }
+      G.stroke();
+    }
+
+    const road = w.road;
+    const at = (x, z) => (w.inb(x, z) ? road[z * N + x] : 0);
+    const trace = (ctx, cls) => {
+      ctx.beginPath();
+      for (let z = 0; z < N; z++)
+        for (let x = 0; x < N; x++) {
+          if (road[z * N + x] !== cls) continue;
+          const cx = (x + 0.5) * s, cz = (z + 0.5) * s;
+          const nb = cls === 2 ? (a, b) => at(a, b) === 2 : (a, b) => at(a, b) >= 1;
+          const line = (dx, dz) => { ctx.moveTo(cx, cz); ctx.lineTo(cx + dx * s, cz + dz * s); };
+          line(0.001, 0);
+          if (nb(x + 1, z)) line(1, 0);
+          if (nb(x, z + 1)) line(0, 1);
+          if (nb(x + 1, z + 1) && !nb(x + 1, z) && !nb(x, z + 1)) line(1, 1);
+          if (nb(x - 1, z + 1) && !nb(x - 1, z) && !nb(x, z + 1)) line(-1, 1);
+          if (cls === 1) {
+            if (nb(x - 1, z)) line(-1, 0);
+            if (nb(x, z - 1)) line(0, -1);
+          }
+        }
+      for (const b of w.buildings) {
+        if ((road[b.ez * N + b.ex] === 2) !== (cls === 2)) continue;
+        ctx.moveTo((b.ex + 0.5) * s, (b.ez + 0.5) * s);
+        ctx.lineTo((b.ex + 0.5) * s, (b.ez - 0.25) * s);
+      }
+    };
+    const stroke = (ctx, cls, color, width, fill = true) => {
+      trace(ctx, cls);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = s * width;
+      ctx.stroke();
+      if (!fill) return;
+      // roads more than one tile wide: pave the gap left between parallel strokes
+      ctx.fillStyle = color;
+      const ok = cls === 2 ? (a, b) => at(a, b) === 2 : (a, b) => at(a, b) >= 1;
+      for (let z = 0; z < N - 1; z++)
+        for (let x = 0; x < N - 1; x++)
+          if (ok(x, z) && ok(x + 1, z) && ok(x, z + 1) && ok(x + 1, z + 1) && (cls === 2 || at(x, z) === 1 || at(x + 1, z + 1) === 1))
+            ctx.fillRect((x + 0.5) * s, (z + 0.5) * s, s, s);
+    };
+    // planned roads: cleared earth with a marked centre line
+    stroke(G, 1, rgba(P.dirt, 0.75), 0.66);
+    stroke(K, 1, EARTH, 0.66);
+    G.setLineDash([s * 0.16, s * 0.24]);
+    stroke(G, 1, 'rgba(236,228,200,0.8)', 0.09, false);
+    G.setLineDash([]);
+    // built roads: trodden earth that spreads unevenly into the grass...
+    for (let i = 0; i < N * N; i++) {
+      if (road[i] !== 2) continue;
+      const rng = mulberry32(i * 53 + 11), x = i % N, z = (i / N) | 0;
+      for (let k = 0; k < 2; k++) {
+        const bx = x + 0.5 + (rng() - 0.5) * 1.0, bz = z + 0.5 + (rng() - 0.5) * 1.0, r = 0.45 + rng() * 0.5, a = 0.35 + rng() * 0.3;
+        soft(G, bx, bz, r, r, P.roadEdge, a);
+        soft(K, bx, bz, r, r, EARTH, a + 0.15);
+      }
+    }
+    for (const [wd, a] of [[1.14, 0.22], [1.0, 0.45], [0.86, 0.8]]) {
+      stroke(G, 2, rgba(P.dirt, a), wd);
+      stroke(K, 2, rgba(EARTH, a), wd);
+    }
+    // ...then the cobbles, feathered so the shader can break the edge up stone by stone
+    for (const [wd, a] of [[0.8, 0.3], [0.72, 0.62], [0.63, 1]]) {
+      stroke(G, 2, rgba(P.road, a), wd);
+      stroke(K, 2, rgba(COBBLE, a), wd);
+    }
+    // worn places where the setts have sunk or gone and the earth shows through
+    for (let i = 0; i < N * N; i++) {
+      if (road[i] !== 2) continue;
+      const rng = mulberry32(i * 97 + 3);
+      if (rng() > 0.4) continue;
+      const side = rng() < 0.5 ? -1 : 1, along = rng() < 0.5;
+      const px = ((i % N) + 0.5 + (along ? (rng() - 0.5) * 0.8 : side * (0.2 + rng() * 0.12))) * s;
+      const pz = (((i / N) | 0) + 0.5 + (along ? side * (0.2 + rng() * 0.12) : (rng() - 0.5) * 0.8)) * s;
+      const ra = (0.1 + rng() * 0.14) * s, rb = (0.07 + rng() * 0.08) * s, rot = rng() * 3;
+      for (const [ctx, col] of [[G, rgba(P.dirt, 0.55)], [K, rgba(EARTH, 0.75)]]) {
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.ellipse(px, pz, ra, rb, rot, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    // wheel ruts and wear
+    for (let i = 0; i < N * N; i++) {
+      if (road[i] !== 2) continue;
+      const rng = mulberry32(i * 31 + 7);
+      const cx = ((i % N) + 0.5) * s, cz = (((i / N) | 0) + 0.5) * s;
+      for (let k = 0; k < 5; k++) {
+        G.fillStyle = k % 2 ? rgba(P.roadEdge, 0.22) : 'rgba(255,250,235,0.1)';
+        G.beginPath();
+        G.ellipse(cx + (rng() - 0.5) * s * 0.6, cz + (rng() - 0.5) * s * 0.6, 2 + rng() * 4, 1.5 + rng() * 3, rng() * 3, 0, Math.PI * 2);
+        G.fill();
+      }
+    }
+    this.gnd.tex.needsUpdate = true;
+    this.msk.tex.needsUpdate = true;
+    this.refreshDecor();
+  }
+
+  // ------------------------------------------------------------ quality ----
+
+  // The graphics setting (see quality.js): what is left out of the scene on a weaker machine.
+  setQuality(q) { this.q = q; this.applyQuality(); }
+
+  applyQuality() {
+    const q = this.q || {}, grass = q.grass ?? 1;
+    // (the grass was scattered at random, so drawing the first so-many thins it evenly)
+    for (const [im, n] of [[this.tufts, TUFTS], [this.flowers, FLOWERS]]) if (im) { im.count = Math.round(n * grass); im.visible = im.count > 0; }
+    if (this.mats?.uniforms?.uWind) this.mats.uniforms.uWind.value = q.wind === false ? 0 : 1;
+    if (q.life === false) for (const b of this.birds || []) b.g.visible = false;
+    this.lighting.setShadowSize(q.shadow || 4096);
+  }
+
+  // ------------------------------------------------------------- nature ----
+
+  buildTrees() {
+    this.treeSets = {};
+    for (const type of Object.keys(TREE_VARIANTS)) {
+      this.treeSets[type] = TREE_VARIANTS[type].map((_, vi) => {
+        const model = treeModel(type, vi);
+        const meshes = model.parts.map((p) => {
+          const im = new THREE.InstancedMesh(p.geometry, this.mats[p.key], TREE_CAP);
+          im.castShadow = true;
+          im.receiveShadow = true;
+          im.frustumCulled = false;
+          im.count = 0;
+          this.dyn.add(im);
+          return im;
+        });
+        return { meshes, next: 0, free: [] };
+      });
+    }
+    for (const t of this.world.trees.values()) this.addTree(t);
+  }
+
+  treeSet(t) { const sets = this.treeSets[t.type]; return sets[t.id % sets.length]; }
+
+  addTree(t) {
+    const set = this.treeSet(t);
+    if (!set.free.length && set.next >= TREE_CAP) return;
+    t._slot = set.free.length ? set.free.pop() : set.next++;
+    const T = TREE_TINT[t.type], lf = (T && T.leaf) || ONE;
+    _c.setRGB((0.82 + t.tint * 0.3) * lf[0], (0.86 + t.tint * 0.2) * lf[1], (0.78 + t.tint * 0.26) * lf[2]);
+    if (T && T.bark) _c2.setRGB(...T.bark); else _c2.copy(WHITE);
+    for (const im of set.meshes) {
+      im.count = set.next;
+      im.setColorAt(t._slot, im === set.meshes[0] ? _c2 : _c);
+      im.instanceColor.needsUpdate = true;
+    }
+    this.setTreeMatrix(t, 0);
+  }
+
+  // `fall` tips the tree over (1 = flat on the ground) in its fall direction;
+  // `shrink` scales it away towards the point `pull` tiles along the trunk.
+  setTreeMatrix(t, fall, shrink = 1, pull = 0) {
+    if (t._slot === undefined) return;
+    const set = this.treeSet(t);
+    const sc = TREE_SCALE * t.scale * (0.2 + 0.8 * t.growth) * shrink;
+    const d = t.fallDir || 0;
+    const bx = t.x + 0.5 + t.ox, bz = t.z + 0.5 + t.oz, k = pull * (1 - shrink);
+    const x = bx + Math.sin(d) * k, z = bz + Math.cos(d) * k;
+    _p.set(x, this.world.heightAt(bx, bz) - 0.02 + (fall > 0.5 ? 0.05 * (1 - shrink) : 0), z);
+    _q.setFromAxisAngle(UP, t.rot);
+    if (fall) {
+      _q2.setFromAxisAngle(_v.set(Math.cos(d), 0, -Math.sin(d)), fall * Math.PI * 0.5);
+      _q.premultiply(_q2);
+    }
+    _m.compose(_p, _q, _s.setScalar(sc));
+    for (const im of set.meshes) {
+      im.setMatrixAt(t._slot, _m);
+      im.instanceMatrix.needsUpdate = true;
+    }
+    t._shown = t.growth;
+  }
+
+  buildRocks() {
+    this.rockModels = Array.from({ length: ROCK_VARIANTS }, (_, v) => rockModel(v));
+    for (const r of this.world.rocks.values()) {
+      const m = toObject(this.rockModels[r.variant % ROCK_VARIANTS].parts, this.mats);
+      m.traverse((o) => { o.userData.sharedGeo = true; });
+      m.position.set(r.x + 0.5, this.world.heightAt(r.x + 0.5, r.z + 0.5) - 0.03, r.z + 0.5);
+      m.rotation.y = r.rot;
+      m.scale.setScalar(0.75 + 0.75 * (r.amount / r.max));
+      this.dyn.add(m);
+      this.rviews.set(r.id, m);
+    }
+  }
+
+  buildDecor() {
+    const w = this.world, rng = mulberry32(5);
+    const make = (geo, count) => {
+      const im = new THREE.InstancedMesh(geo, this.mats.grass, count);
+      im.receiveShadow = true;
+      im.frustumCulled = false;
+      this.dyn.add(im);
+      return im;
+    };
+    this.decor = [];
+    const tufts = (this.tufts = make(grassGeometry(false), TUFTS));
+    const flowers = (this.flowers = make(grassGeometry(true), FLOWERS));
+    const place = (im, i, isFlower) => {
+      for (let tries = 0; tries < 30; tries++) {
+        const x = rng() * N, z = rng() * N;
+        const ti = w.idx(x | 0, z | 0);
+        if (w.ground[ti] !== GROUND.GRASS) continue;
+        const forest = w.forestAt(x, z);
+        if (forest > 0.5 && rng() < 0.75) continue;
+        // meadows come in drifts rather than an even carpet
+        const patch = fbm(this.nA, x * 0.23 + 11, z * 0.23 + 5, 2);
+        if (rng() > 0.25 + smoothstep(0.35, 0.65, patch) * (isFlower ? 1.2 : 0.75)) continue;
+        const sc = 0.65 + rng() * 0.75;
+        const d = { im, i, x, z, ti, sc, rot: rng() * 6.3, hidden: false };
+        const k = 0.8 + rng() * 0.35;
+        im.setColorAt(i, _c.setRGB(k * (0.95 + rng() * 0.15), k, k * (0.9 + rng() * 0.1)));
+        this.decor.push(d);
+        this.setDecor(d, false);
+        return;
+      }
+      im.setMatrixAt(i, _m.makeScale(0, 0, 0));
+    };
+    for (let i = 0; i < TUFTS; i++) place(tufts, i, false);
+    for (let i = 0; i < FLOWERS; i++) place(flowers, i, true);
+    tufts.instanceColor.needsUpdate = flowers.instanceColor.needsUpdate = true;
+
+    // --- shrubs along the forest edge, loose field stones, reeds at the water
+    const scatter = (parts, count, cast, pick) => {
+      const ims = parts.map((p) => {
+        const im = new THREE.InstancedMesh(p.geometry, p.mat || this.mats[p.key], count);
+        im.castShadow = cast; im.receiveShadow = true; im.frustumCulled = false;
+        this.dyn.add(im);
+        return im;
+      });
+      for (let i = 0; i < count; i++) {
+        let d = null;
+        for (let tries = 0; tries < 40 && !d; tries++) {
+          const x = 1 + rng() * (N - 2), z = 1 + rng() * (N - 2), ti = w.idx(x | 0, z | 0);
+          if (w.bld[ti] || w.road[ti] || w.fieldAt[ti] || w.rockAt[ti]) continue;
+          const o = pick(x, z, ti);
+          if (o) d = { im: ims[0], ims, i, x, z, ti, sc: o.sc, sy: o.sy, sink: o.sink, rot: rng() * 6.3, hidden: false };
+          if (o) for (const [k, im] of ims.entries()) im.setColorAt(i, _c.setRGB(...(k === ims.length - 1 ? o.tint : [1, 1, 1])));
+        }
+        if (d) { this.decor.push(d); this.setDecor(d, false); }
+        else for (const im of ims) im.setMatrixAt(i, _m.makeScale(0, 0, 0));
+      }
+      for (const im of ims) if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    };
+    const grassAt = (ti) => w.ground[ti] === GROUND.GRASS;
+    const fb = w.battle?.bounds, onField = (x, z) => !!fb && x > fb.x0 - 1 && x < fb.x1 + 1 && z > fb.z0 - 1 && z < fb.z1 + 1;
+    for (let v = 0; v < SHRUB_VARIANTS; v++) {
+      scatter(shrubModel(v).parts, 110, true, (x, z, ti) => {
+        if (!grassAt(ti) || w.treeAt[ti]) return null;
+        if (onField(x, z) && rng() > 0.012) return null; // the battlefield is open ground
+        const f = w.forestAt(x, z);
+        // thickest in a band round the woods, with the odd one out in the meadow
+        if (rng() > (f > 0.44 && f < 0.6 ? 0.8 : f >= 0.6 ? 0.25 : 0.05)) return null;
+        const k = 0.8 + rng() * 0.35, berry = rng() < 0.2;
+        return { sc: TREE_SCALE * (0.7 + rng() * 0.7), tint: berry ? [k * 1.2, k * 0.95, k * 0.7] : [k * 0.95, k * 1.05, k * 0.85] };
+      });
+    }
+    for (let v = 0; v < 3; v++) {
+      const parts = stoneModel(900 + v * 13, 0.1).parts;
+      scatter(parts, 90, true, (x, z, ti) => {
+        if (w.ground[ti] === GROUND.WATER || w.treeAt[ti]) return null;
+        const hilly = w.blob(x, z, 12, 13, 16), sand = w.ground[ti] === GROUND.SAND;
+        if (rng() > 0.06 + hilly * 0.7 + (sand ? 0.25 : 0)) return null;
+        const k = 0.85 + rng() * 0.3, big = rng() < 0.12 && !onField(x, z);
+        return { sc: (big ? 2.2 : 0.5) + rng() * 1.1, sy: 0.6 + rng() * 0.5, sink: 0.02, tint: [k * 1.02, k, k * 0.96] };
+      });
+    }
+    scatter([{ geometry: grassGeometry(false), mat: this.mats.grass }], 520, false, (x, z, ti) => {
+      if (w.ground[ti] === GROUND.WATER) return null;
+      const h = w.heightAt(x, z);
+      if (h > 0.2 || h < 0.03) return null; // only the wet margin
+      const k = 0.62 + rng() * 0.25;
+      return { sc: 1.5 + rng() * 1.2, sy: 2.2 + rng() * 1.4, tint: [k * 1.0, k * 0.98, k * 0.6] };
+    });
+  }
+
+  setDecor(d, hidden) {
+    d.hidden = hidden;
+    _p.set(d.x, this.world.heightAt(d.x, d.z) - 0.005, d.z);
+    _q.setFromAxisAngle(UP, d.rot);
+    if (d.sink) _p.y -= d.sink * d.sc;
+    _s.setScalar(hidden ? 0 : d.sc);
+    if (d.sy && !hidden) _s.y *= d.sy;
+    _m.compose(_p, _q, _s);
+    for (const im of d.ims || [d.im]) { im.setMatrixAt(d.i, _m); im.instanceMatrix.needsUpdate = true; }
+  }
+
+  refreshDecor() {
+    const w = this.world;
+    if (!this.decor) return;
+    for (const d of this.decor) {
+      const hide = !!(w.bld[d.ti] || w.road[d.ti] || w.fieldAt[d.ti] || w.rockAt[d.ti]);
+      if (hide !== d.hidden) this.setDecor(d, hide);
+    }
+  }
+
+  // ---------------------------------------------------------- buildings ----
+
+  model(type) {
+    let m = this.models.get(type);
+    if (!m) {
+      m = buildingModel(type);
+      this.models.set(type, m);
+    }
+    return m;
+  }
+
+  buildingObject(parts, mats) {
+    const g = toObject(parts, mats);
+    g.traverse((o) => { o.userData.sharedGeo = true; });
+    return g;
+  }
+
+  // Turning parts (windmill sails, water wheels) ride on the finished building.
+  addSpins(v) {
+    v.spins = (v.model.spin || []).map((sp) => {
+      const o = this.buildingObject(sp.parts, this.mats);
+      o.position.set(...sp.at);
+      o.rotation[sp.axis || 'z'] = Math.random() * 6.28;
+      v.mesh.add(o);
+      return { o, axis: sp.axis || 'z', speed: sp.speed ?? 0.7, rate: 0.3 };
+    });
+  }
+
+  // A second geometry over the same vertex data, so a site can draw just the
+  // triangles of the stages it has reached.
+  viewGeometry(src) {
+    const g = new THREE.BufferGeometry();
+    for (const k in src.attributes) g.setAttribute(k, src.attributes[k]);
+    g.boundingBox = src.boundingBox;
+    g.boundingSphere = src.boundingSphere;
+    return g;
+  }
+
+  // A model split for construction: `done` holds finished stages, `rising` the
+  // stage in hand, revealed from the bottom up by `plane`.
+  siteObject(parts, plane) {
+    const group = new THREE.Group(), pieces = [], mats = [];
+    for (const p of parts) {
+      const clipped = this.mats[p.key].clone();
+      clipped.clippingPlanes = [plane];
+      clipped.clipShadows = true;
+      mats.push(clipped);
+      const done = new THREE.Mesh(this.viewGeometry(p.geometry), this.mats[p.key]);
+      const rising = new THREE.Mesh(this.viewGeometry(p.geometry), clipped);
+      for (const m of [done, rising]) { m.castShadow = m.receiveShadow = true; m.userData.sharedGeo = true; group.add(m); }
+      pieces.push({ ends: p.stageEnds, done, rising });
+    }
+    return { group, pieces, mats };
+  }
+
+  // Show stages below `k` whole and stage `k` up to the clipping plane.
+  setSiteStage(site, k) {
+    for (const pc of site.pieces) {
+      const a = k > 0 ? pc.ends[k - 1] : 0, b = pc.ends[Math.min(k, pc.ends.length - 1)];
+      pc.done.geometry.setDrawRange(0, a);
+      pc.done.visible = a > 0;
+      pc.rising.geometry.setDrawRange(a, b - a);
+      pc.rising.visible = b > a;
+    }
+  }
+
+  syncBuildings() {
+    const w = this.world;
+    for (const b of w.buildings) {
+      let v = this.bviews.get(b.id);
+      if (!v) {
+        const model = this.model(b.type);
+        const baseY = w.heightAt(b.cx, b.cz);
+        v = { model, baseY, done: true, smokeT: Math.random() };
+        if (b.state === 'site') {
+          v.done = false;
+          v.plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), baseY);
+          v.site = this.siteObject(model.parts, v.plane);
+          v.mesh = v.site.group;
+          if (!model.scaffold) model.scaffold = scaffoldModel(b.w, b.h, model.height * 0.82);
+          v.scPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), baseY);
+          v.scSite = this.siteObject(model.scaffold.parts, v.scPlane);
+          this.setSiteStage(v.scSite, 1);
+          v.scaffold = v.scSite.group;
+          v.scaffold.position.set(b.cx, baseY, b.cz);
+          v.scH = 0;
+          this.dyn.add(v.scaffold);
+        } else { v.mesh = this.buildingObject(model.parts, this.mats); this.addSpins(v); }
+        v.mesh.userData.building = b;
+        v.mesh.position.set(b.cx, baseY, b.cz);
+        this.dyn.add(v.mesh);
+        this.bviews.set(b.id, v);
+      }
+      if (!v.done) {
+        if (b.state === 'site') {
+          // footing, walls, upper floor, roof timbers, roof covering, fittings
+          let k = 0;
+          while (k < SITE_SPLIT.length - 1 && b.progress >= SITE_SPLIT[k]) k++;
+          const p0 = k ? SITE_SPLIT[k - 1] : 0, f = Math.min(1, (b.progress - p0) / (SITE_SPLIT[k] - p0));
+          const [y0, y1] = v.model.stageY[k];
+          const top = y0 + (y1 - y0) * f;
+          this.setSiteStage(v.site, k);
+          v.plane.constant = v.baseY + top + 0.004;
+          v.mesh.visible = b.progress > 0.0005;
+          // scaffolding climbs just ahead of the work and is struck during the fitting-out
+          const H = v.model.scaffold.height * 1.12;
+          const want = k === 0 ? 0 : k < 5 ? Math.min(H, Math.max(v.scWant || 0, top + 0.45)) : H * (1 - f);
+          v.scWant = k < 5 ? want : 0;
+          v.scH += (want - v.scH) * 0.06;
+          v.scPlane.constant = v.baseY + v.scH;
+        } else {
+          v.done = true;
+          const old = v.mesh;
+          this.dyn.remove(old);
+          this.dyn.remove(v.scaffold);
+          for (const site of [v.site, v.scSite]) for (const m of site.mats) m.dispose();
+          v.site = v.scSite = null;
+          v.mesh = this.buildingObject(v.model.parts, this.mats);
+          this.addSpins(v);
+          v.mesh.userData.building = b;
+          v.mesh.position.copy(old.position);
+          this.dyn.add(v.mesh);
+          v.pop = 0;
+        }
+      }
+      // the workshop's bench, block or anvil outside its door
+      if (v.done && v.station === undefined) v.station = this.stationObject(b);
+      if (v.station) v.station.scale.setScalar(this.unitScale / 3.5);
+    }
+  }
+
+  // A building pulled down: its model, scaffolding and bench go, in a cloud of dust.
+  razeBuilding(b) {
+    const v = this.bviews.get(b.id);
+    if (!v) return;
+    this.dyn.remove(v.mesh);
+    if (v.scaffold) this.dyn.remove(v.scaffold);
+    for (const site of [v.site, v.scSite]) if (site) for (const m of site.mats) m.dispose();
+    if (v.station) this.dyn.remove(v.station);
+    this.bviews.delete(b.id);
+    if (this.selFor === b) this.setSelection(null);
+    const y = this.world.heightAt(b.cx, b.cz);
+    for (let i = 0; i < 7; i++) this.dust(b.x + Math.random() * b.w, y + 0.1 + Math.random() * 0.5, b.z + Math.random() * b.h, 0.6 + Math.random() * 0.5, '#d9d2b8', 0.34);
+    this.sound('crash', b.cx, b.cz);
+  }
+
+  stationObject(b) {
+    const st = this.world.stationOf(b);
+    if (!st) return null;
+    this.stationParts ||= {};
+    const key = st.kind + (st.tint || '');
+    const parts = (this.stationParts[key] ||= stationModel(st.kind, st).parts);
+    const o = toObject(parts, this.mats);
+    o.traverse((m) => { m.userData.sharedGeo = true; });
+    o.position.set(st.x, this.world.heightAt(st.x, st.z), st.z);
+    this.dyn.add(o);
+    return o;
+  }
+
+  pickBuilding(raycaster) {
+    const groups = [];
+    for (const v of this.bviews.values()) groups.push(v.mesh);
+    const hit = raycaster.intersectObjects(groups, true)[0];
+    if (!hit) return null;
+    let o = hit.object;
+    while (o && !o.userData.building) o = o.parent;
+    return o ? o.userData.building : null;
+  }
+
+  // -------------------------------------------------------------- units ----
+
+  // A little thought bubble over a villager's head (what they are short of). The thing they are thinking of is the
+  // same picture the stores bar shows for it, so a loaf is the same loaf everywhere.
+  paintBubble(kind) {
+    const B = (this.bubbles ||= {}), S = 160;
+    const b = (B[kind] ||= { c: makeCanvas(S), full: false });
+    const g = b.c.getContext('2d'), k = S / 96;
+    g.clearRect(0, 0, S, S);
+    g.fillStyle = '#f8eccd'; g.strokeStyle = '#2e1a0a'; g.lineWidth = 3.4 * k; g.lineJoin = 'round';
+    for (const [x, y, r] of [[48, 40, 35], [24, 80, 7], [13, 91, 3.6]]) { g.beginPath(); g.arc(x * k, y * k, r * k, 0, 6.3); g.fill(); g.stroke(); }
+    // a soft highlight, so it reads as a puff rather than a flat disc
+    g.fillStyle = 'rgba(255, 255, 255, 0.55)'; g.beginPath(); g.ellipse(40 * k, 24 * k, 20 * k, 9 * k, -0.35, 0, 6.3); g.fill();
+    const want = BUBBLE_PICS[kind], pic = want && iconPicture('r', want);
+    if (pic) { const d = 52 * k; g.imageSmoothingQuality = 'high'; g.drawImage(pic, 48 * k - d / 2, 41 * k - d / 2, d, d); }
+    else if (!want) { g.fillStyle = '#2e1a0a'; g.font = `bold ${46 * k}px Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 48 * k, 43 * k); }
+    b.full = !want || !!pic;
+    if (b.mat) b.mat.map.needsUpdate = true;
+    else {
+      const tex = new THREE.CanvasTexture(b.c);
+      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      b.mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, color: 0xd8d8d8 });
+    }
+    return b;
+  }
+  setBubble(v, kind) {
+    v.bubbleKind = kind || null;
+    if (v.bubble) { v.group.remove(v.bubble); v.bubble = null; }
+    if (!kind) return;
+    const b = this.bubbles?.[kind];
+    const mat = (b && b.full ? b : this.paintBubble(kind)).mat; // (painted again until its picture has been made)
+    const sp = new THREE.Sprite(mat);
+    sp.scale.setScalar(0.23);
+    sp.position.set(0.05, 0.72, 0);
+    sp.userData.sharedGeo = true; sp.userData.keepMat = true;
+    v.group.add(sp);
+    v.bubble = sp;
+  }
+
+  // Villagers who meet on the road wave to each other (a nod, if their hands are full).
+  greetings(dt) {
+    if ((this.greetIn = (this.greetIn ?? 1) - dt) > 0) return;
+    this.greetIn = 0.35;
+    const w = this.world, now = w.time, list = [];
+    for (const u of w.units) {
+      if (u.hidden || u.squad || (u.anim !== 'walk' && u.anim !== 'idle')) continue;
+      const v = this.uviews.get(u.id);
+      if (v && !v.greet && (v.greeted || 0) < now) list.push([u, v]);
+    }
+    for (let i = 0; i < list.length; i++) {
+      const [a, va] = list[i];
+      if (va.greet) continue;
+      for (let j = i + 1; j < list.length; j++) {
+        const [b, vb] = list[j];
+        if (vb.greet || (a.anim === 'idle' && b.anim === 'idle')) continue;
+        const dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz;
+        if (d2 > 2.4 || d2 < 0.09) continue;
+        // only as they come towards one another, not once they have passed
+        const fa = Math.sin(va.dir) * dx + Math.cos(va.dir) * dz, fb = -(Math.sin(vb.dir) * dx + Math.cos(vb.dir) * dz);
+        if (fa < 0.2 || fb < 0.2) continue;
+        va.greeted = vb.greeted = now + 14 + Math.random() * 10;
+        if (Math.random() < 0.3) break;
+        va.greet = { t: 0, side: Math.sign(Math.cos(va.dir) * dx - Math.sin(va.dir) * dz) || 1 };
+        vb.greet = { t: 0.15, side: Math.sign(-Math.cos(vb.dir) * dx + Math.sin(vb.dir) * dz) || 1 };
+        break;
+      }
+    }
+  }
+
+  syncUnits(dt) {
+    const w = this.world;
+    // a bubble painted before its picture had been made is painted again once it has
+    if (this.bubbles && (this.bubbleT = (this.bubbleT || 0) + 1) % 20 === 0) for (const k in this.bubbles) if (!this.bubbles[k].full) this.paintBubble(k);
+    if (w.removed?.length) {
+      for (const id of w.removed) { const v = this.uviews.get(id); if (v) { this.dyn.remove(v.group); disposeVillager(v); this.uviews.delete(id); } }
+      w.removed.length = 0;
+    }
+    for (const u of w.units) {
+      let v = this.uviews.get(u.id);
+      if (!v) {
+        v = makeVillager(u.kind, u.id, this.mats, this.pal, u.team != null ? TEAMS[u.team] : null);
+        v.group.traverse((o) => { o.userData.sharedGeo = true; });
+        v.dir = u.dir;
+        v.ox = u.ox; v.oz = u.oz;
+        this.dyn.add(v.group);
+        this.uviews.set(u.id, v);
+      }
+      v.group.visible = !u.hidden;
+      if (u.hidden) continue;
+      if ((u.bubble || null) !== (v.bubbleKind || null)) this.setBubble(v, u.bubble);
+      if (v.bubble) v.bubble.position.y = 0.72 + Math.sin(w.time * 3 + u.id) * 0.012;
+      const x = u.x + v.ox, z = u.z + v.oz;
+      v.group.position.set(x, w.heightAt(x, z), z);
+      {
+        // full detail near the camera, the lighter model beyond (with a little slack so it does not flicker)
+        const ex = x - this.eye.x, ez = z - this.eye.z, lim = this.unitScale * (v.low ? 7 : 8);
+        setVillagerDetail(v, ex * ex + ez * ez + this.eye.y * this.eye.y > lim * lim);
+      }
+      if (u.squad) {
+        // the battle keeps time for the blows; flinches and parries ease in and out
+        v.sync = u.anim === 'fight' && !u.dead ? u.atk : null;
+        v.flinch = (v.flinch || 0) + ((u.hurt > 0.12 ? 1 : 0) - (v.flinch || 0)) * Math.min(1, dt * 16);
+        v.parry = (v.parry || 0) + ((u.block > 0.1 ? 1 : 0) - (v.parry || 0)) * Math.min(1, dt * 16);
+        if (u.dead && u.deadT > 10) v.group.position.y -= (u.deadT - 10) * 0.07 * this.unitScale; // the fallen sink away
+      }
+      let dd = u.dir - v.dir;
+      dd = Math.atan2(Math.sin(dd), Math.cos(dd));
+      v.dir += dd * Math.min(1, dt * 12);
+      v.group.rotation.y = v.dir;
+      v.group.scale.setScalar(this.unitScale);
+      // drive the legs from how fast the villager is really moving, so feet stay planted
+      const moved = Math.hypot(u.x - (v.lx ?? u.x), u.z - (v.lz ?? u.z));
+      v.lx = u.x; v.lz = u.z;
+      if (dt > 0) v.spd = (v.spd ?? 0) + (Math.min(3, moved / dt) - (v.spd ?? 0)) * Math.min(1, dt * 8);
+      animateVillager(v, u.anim, u.carry || null, dt, Math.max(0.3, v.spd ?? 0), this.mats);
+      if (v.struck) { v.struck = 0; this.onStrike(u, x, z); }
+      if (v.carryObj && !v.carryObj.userData.tagged) {
+        v.carryObj.traverse((o) => { o.userData.sharedGeo = true; });
+        v.carryObj.userData.tagged = true;
+      }
+    }
+  }
+
+  // ------------------------------------------------------------- battle ----
+
+  // Squad banners, selection rings, wound pips, arrows in the air, and the sound and dust of the fighting.
+  syncBattle(dt, cam) {
+    const w = this.world, B = w.battle, k = this.unitScale / 2;
+    if (!this.bt) {
+      const ring = new THREE.RingGeometry(0.2, 0.26, 20).rotateX(-Math.PI / 2);
+      const mk = (geo, mat, n) => { const im = new THREE.InstancedMesh(geo, mat, n); im.frustumCulled = false; im.userData.keep = true; this.dyn.add(im); return im; };
+      this.bt = {
+        rings: mk(ring, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }), 240),
+        pips: mk(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ toneMapped: false, depthTest: false, transparent: true }), 700),
+        arrows: mk(new THREE.BoxGeometry(0.012, 0.012, 0.26), new THREE.MeshStandardMaterial({ color: '#b8a67c', roughness: 0.85 }), 400),
+        flags: new Map(), stuck: [], late: [],
+      };
+      this.bt.pips.renderOrder = 20;
+      this.bt.arrows.castShadow = true;
+      // the flash of a blade through the air: a crescent, bright in the middle and fading to its tips
+      const arc = new THREE.RingGeometry(0.47, 0.56, 14, 1, -0.5, 2.2), ap = arc.attributes.position, ac = new Float32Array(ap.count * 3);
+      for (let i = 0; i < ap.count; i++) {
+        const a = Math.atan2(ap.getY(i), ap.getX(i)), r = Math.hypot(ap.getX(i), ap.getY(i));
+        const t = Math.sin(Math.PI * Math.min(1, Math.max(0, (a + 0.5) / 2.2))) ** 1.5 * (r > 0.5 ? 0.85 : 0);
+        ac[i * 3] = ac[i * 3 + 1] = ac[i * 3 + 2] = t;
+      }
+      arc.setAttribute('color', new THREE.BufferAttribute(ac, 3));
+      this.bt.arcs = mk(arc, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }), 96);
+      this.bt.arcs.count = 0;
+      this.bt.arcList = [];
+    }
+    const bt = this.bt, sel = this.battleSel || new Set(), mark = this.battleMark || null;
+
+    // --- blades flashing
+    {
+      let a = 0;
+      for (let i = bt.arcList.length - 1; i >= 0; i--) {
+        const A = bt.arcList[i];
+        if ((A.life -= dt) <= 0) { bt.arcList.splice(i, 1); continue; }
+        if (a >= 96) continue;
+        const f = A.life / 0.2, grow = (1.25 - f * 0.4) * k * A.size;
+        _q1.setFromAxisAngle(_upY, A.dir - Math.PI / 2);
+        if (A.sweep) _q1.multiply(_q0b.setFromEuler(_e1.set(-Math.PI / 2 + 0.25, 0, -0.6 + (1 - f) * 0.5)));
+        else _q1.multiply(_q0b.setFromEuler(_e1.set(A.tilt, 0, (1 - f) * -0.45)));
+        _m.compose(_v.set(A.x, A.y, A.z), _q1, _v2.set(grow, grow, grow));
+        bt.arcs.setMatrixAt(a, _m); bt.arcs.setColorAt(a, _arcCol.setRGB(0.95 * f, 0.92 * f, 0.8 * f)); a++;
+      }
+      bt.arcs.count = a;
+      bt.arcs.instanceMatrix.needsUpdate = true;
+      if (bt.arcs.instanceColor) bt.arcs.instanceColor.needsUpdate = true;
+    }
+
+    // --- rings under the chosen squads (gold) and the squad they are sent against (red)
+    let n = 0;
+    const ringFor = (s, col) => {
+      for (const u of s.units) {
+        if (n >= 240) return;
+        const r = (STATS[u.kind].mounted ? 1.7 : 1) * k;
+        _m.compose(_v.set(u.x, w.heightAt(u.x, u.z) + 0.03, u.z), _q0, _v2.set(r, 1, r));
+        bt.rings.setMatrixAt(n, _m); bt.rings.setColorAt(n, col); n++;
+      }
+    };
+    for (const s of sel) ringFor(s, GOLD);
+    const marked = new Set();
+    for (const s of sel) if (s.target && s.target.units.length) marked.add(s.target);
+    if (mark && mark.units.length) marked.add(mark);
+    for (const s of marked) ringFor(s, s.team === 0 ? GOLD : RED);
+    // where a squad has just been sent: a ring that closes on the spot
+    for (let i = (this.btMarks ||= []).length - 1; i >= 0; i--) {
+      const mk = this.btMarks[i];
+      if ((mk.life -= dt) <= 0) { this.btMarks.splice(i, 1); continue; }
+      const r = (1 + mk.life * 3.5) * k;
+      _m.compose(_v.set(mk.x, w.heightAt(mk.x, mk.z) + 0.04, mk.z), _q0, _v2.set(r, 1, r));
+      if (n < 240) { bt.rings.setMatrixAt(n, _m); bt.rings.setColorAt(n, GOLD); n++; }
+    }
+    bt.rings.count = n;
+    bt.rings.instanceMatrix.needsUpdate = true;
+    if (bt.rings.instanceColor) bt.rings.instanceColor.needsUpdate = true;
+
+    // --- wound pips over anyone who has been hurt (and over the chosen squads)
+    n = 0;
+    const cq = cam ? _q1.setFromEuler(_e1.set(-cam.pitch, cam.yaw, 0, 'YXZ')) : _q0, ps = 0.05 * k * Math.max(1, (cam?.dist || 30) / 26);
+    for (const u of B.live || []) {
+      if (u.hp >= u.maxHp && !sel.has(u.squad)) continue;
+      const y = w.heightAt(u.x, u.z) + (STATS[u.kind].mounted ? 1.02 : 0.62) * this.unitScale;
+      for (let i = 0; i < u.maxHp && n < 700; i++) {
+        _m.compose(_v.set(u.x, y, u.z).add(_v2.set((i - (u.maxHp - 1) / 2) * ps * 1.25, 0, 0).applyQuaternion(cq)), cq, _v2.set(ps, ps, ps));
+        bt.pips.setMatrixAt(n, _m); bt.pips.setColorAt(n, i < u.hp ? (u.team === 0 ? PIP_BLUE : PIP_RED) : PIP_OUT); n++;
+      }
+    }
+    bt.pips.count = n;
+    bt.pips.instanceMatrix.needsUpdate = true;
+    if (bt.pips.instanceColor) bt.pips.instanceColor.needsUpdate = true;
+
+    // --- a banner for every squad, carried beside its first man
+    const seen = new Set();
+    for (const s of B.squads) {
+      const lead = s.units[0];
+      if (!lead) continue;
+      seen.add(s.id);
+      let f = bt.flags.get(s.id);
+      if (!f) { f = this.flagObject(s); bt.flags.set(s.id, f); this.dyn.add(f); }
+      const bx = lead.x - Math.cos(lead.dir) * 0.2 * k * 2 - Math.sin(lead.dir) * 0.12, bz = lead.z + Math.sin(lead.dir) * 0.2 * k * 2 - Math.cos(lead.dir) * 0.12;
+      f.position.set(bx, w.heightAt(bx, bz), bz);
+      f.scale.setScalar(this.unitScale / 2);
+      f.userData.cloth.rotation.y = Math.sin(w.time * 1.3 + s.id) * 0.22 + 0.3;
+      f.userData.cloth.scale.y = sel.has(s) ? 1.25 : 1;
+    }
+    for (const [id, f] of bt.flags) if (!seen.has(id)) { this.dyn.remove(f); bt.flags.delete(id); }
+
+    // --- arrows and bolts: in flight, then standing in the turf for a while
+    n = 0;
+    const put = (x, y, z, dx, dy, dz, bolt) => {
+      if (n >= 400) return;
+      _v.set(x, y, z);
+      _m.lookAt(_v, _v2.set(x + dx, y + dy, z + dz), UP);
+      _m.setPosition(_v);
+      _m.scale(_v2.set(bolt ? 1.6 : 1, bolt ? 1.6 : 1, (bolt ? 0.7 : 1) * k * 1.6));
+      bt.arrows.setMatrixAt(n++, _m);
+    };
+    for (const a of B.shots) {
+      const t = a.t / a.dur, x = a.x0 + (a.x1 - a.x0) * t, z = a.z0 + (a.z1 - a.z0) * t;
+      const y0 = w.heightAt(a.x0, a.z0) + 0.4 * this.unitScale, y1 = w.heightAt(a.x1, a.z1) + 0.15;
+      const y = y0 + (y1 - y0) * t + Math.sin(t * Math.PI) * a.arc;
+      put(x, y, z, -(a.x1 - a.x0), -((y1 - y0) + Math.cos(t * Math.PI) * Math.PI * a.arc), -(a.z1 - a.z0), a.kind === 'bolt');
+    }
+    for (let i = bt.stuck.length - 1; i >= 0; i--) {
+      const a = bt.stuck[i];
+      a.life -= dt;
+      if (a.life <= 0) { bt.stuck.splice(i, 1); continue; }
+      put(a.x, a.y + 0.06 - Math.max(0, 1 - a.life) * 0.2, a.z, -Math.sin(a.dir) * 0.5, 0.85, -Math.cos(a.dir) * 0.5, a.kind === 'bolt');
+    }
+    bt.arrows.count = n;
+    bt.arrows.instanceMatrix.needsUpdate = true;
+
+    // --- what just happened
+    for (const e of B.fx) {
+      const y = w.heightAt(e.x || 0, e.z || 0);
+      if (e.type === 'block') {
+        this.sound(e.steel ? 'clash' : 'thunk', e.x, e.z, { gain: 0.8 });
+        if (e.steel) this.spray(e.x, y + 0.45 * this.unitScale, e.z, 4, ['#fff2c0', '#ffd870'], { speed: 1.5, up: 0.8, size: 0.018, life: 0.35 });
+      } else if (e.type === 'hit') {
+        this.sound('thunk', e.x, e.z);
+        this.spray(e.x, y + 0.45 * this.unitScale, e.z, 5, ['#fff6d8', '#ffe9a0', '#ffffff'], { speed: 1.3, up: 1.1, size: 0.022, life: 0.4 });
+        if (Math.random() < 0.5) this.sound('voice', e.x, e.z, { mood: 'heave', gain: 0.7 });
+      } else if (e.type === 'death') {
+        this.sound('thunk', e.x, e.z, { gain: 1.1 });
+        this.sound('voice', e.x, e.z, { mood: 'oof', gain: 0.9 });
+        if (STATS[e.kind].mounted) this.sound('neigh', e.x, e.z, { gain: 0.8 });
+        bt.late.push({ t: 0.72, x: e.x, z: e.z, big: !!STATS[e.kind].mounted });
+      } else if (e.type === 'loose') this.sound(e.kind === 'bolt' ? 'crossbow' : 'bow', e.x, e.z, { gain: 0.7 });
+      else if (e.type === 'stuck') { bt.stuck.push({ x: e.x, y, z: e.z, dir: e.dir, kind: e.kind, life: 9 }); if (bt.stuck.length > 160) bt.stuck.shift(); }
+      else if (e.type === 'over') { this.sound('fanfare', 32, 32); }
+      else if (e.type === 'yell') for (let i = 0; i < Math.min(3, e.n); i++) this.sound('voice', e.x + i * 0.4, e.z, { mood: 'charge', delay: i * 0.09, deep: i % 2 === 0, gain: 0.8 });
+    }
+    B.fx.length = 0;
+    // the thump and dust as a body comes to earth
+    for (let i = bt.late.length - 1; i >= 0; i--) {
+      const l = bt.late[i];
+      if ((l.t -= dt) > 0) continue;
+      bt.late.splice(i, 1);
+      this.dust(l.x, w.heightAt(l.x, l.z) + 0.06, l.z, l.big ? 0.5 : 0.3, '#d8cdb4', 0.3);
+      this.sound('drop', l.x, l.z, { gain: 0.9 });
+    }
+  }
+
+  orderMark(x, z) { (this.btMarks ||= []).push({ x, z, life: 0.7 }); }
+
+  // A squad's banner: a pole with a swallow-tailed flag in the army's colours and a device for the kind of troops.
+  flagObject(s) {
+    const T = TEAMS[s.team], g = new Geo(900 + s.team, { uvMul: 1 / 3.5 });
+    g.mat('wood', '#8a6a48').cyl(0, 0, 0, 0.012, 0.012, 1.05, { seg: 6 });
+    g.mat('iron', '#d2ae4a').sphere(0, 1.07, 0, 0.026);
+    const pole = toObject(g.build(), this.mats);
+    const c = new Geo(905 + s.team, { uvMul: 1 / 3.5 });
+    for (let i = 0; i < 6; i++) {
+      const x = 0.0283 + i * 0.0567;
+      c.mat('flag', T.color).box(x, 0.82, 0, 0.058, 0.2, 0.008);
+      c.mat('flag', T.trim).box(x, 0.92, 0, 0.058, 0.03, 0.01);
+      c.box(x, 0.72, 0, 0.058, 0.03, 0.01);
+    }
+    const kindMark = { militia: 1, axeman: 2, swordsman: 3, spearman: 1, pikeman: 2, bowman: 1, crossbowman: 2, scout: 1, knight: 3 }[s.kind] || 1;
+    for (let i = 0; i < kindMark; i++) c.mat('flag', T.trim).box(0.1 + i * 0.07, 0.82, 0, 0.035, 0.09, 0.012, { rz: Math.PI / 4 });
+    c.fly('flag', 0, 0.34, 0.03);
+    const cloth = toObject(c.build(), this.mats);
+    const o = new THREE.Group();
+    o.add(pole, cloth);
+    o.userData.cloth = cloth;
+    o.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+    return o;
+  }
+
+  // ------------------------------------------------------------- fields ----
+
+  syncFields() {
+    const w = this.world;
+    if (this.fviews.size > w.fields.size) // a farm was pulled down: its crops go with it
+      for (const [id, m] of this.fviews) if (!w.fields.has(id)) { this.dyn.remove(m); this.fviews.delete(id); }
+    for (const f of w.fields.values()) {
+      let m = this.fviews.get(f.id);
+      if (!m) {
+        m = new THREE.Mesh(this.cropGeo, this.mats.crops[0]);
+        m.userData.sharedGeo = true;
+        m.position.set(f.x + 0.5, w.heightAt(f.x + 0.5, f.z + 0.5), f.z + 0.5);
+        m.rotation.y = (f.id % 2) * Math.PI;
+        m.receiveShadow = true;
+        this.dyn.add(m);
+        this.fviews.set(f.id, m);
+      }
+      m.visible = f.stage !== 'soil';
+      if (!m.visible) continue;
+      m.scale.set(1, 0.15 + 0.85 * f.growth, 1);
+      m.material = this.mats.crops[Math.round(Math.max(0, (f.growth - 0.35) / 0.65) * 5)];
+    }
+  }
+
+  // ------------------------------------------------------------ effects ----
+
+  puff(x, y, z) {
+    if (this.smoke.length > 90 || this.q?.smoke === false) return;
+    const m = new THREE.Sprite(this.mats.puff.clone());
+    m.material.rotation = Math.random() * 6.3;
+    m.position.set(x, y, z);
+    this.dyn.add(m);
+    this.smoke.push({ m, life: 0, max: 3.4 + Math.random() * 1.6, vx: 0.16 + Math.random() * 0.1, vz: (Math.random() - 0.5) * 0.1, vy: 0.42, s0: 0.16, grow: 0.75, op: 0.42 });
+  }
+
+  // A short-lived puff of dust hugging the ground.
+  dust(x, y, z, size = 0.3, color = '#d8cdb4', op = 0.34) {
+    if (this.smoke.length > 130) return;
+    const m = new THREE.Sprite(this.mats.puff.clone());
+    m.material.rotation = Math.random() * 6.3;
+    m.material.color.set(color);
+    m.position.set(x, y, z);
+    this.dyn.add(m);
+    this.smoke.push({ m, life: 0, max: 0.8 + Math.random() * 0.5, vx: (Math.random() - 0.5) * 0.25, vz: (Math.random() - 0.5) * 0.25, vy: 0.12, s0: size * 0.45, grow: size, op });
+  }
+
+  buildBits() {
+    this.bitsMat?.dispose();
+    this.bitsMat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
+    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.bitsMat, BITS);
+    im.frustumCulled = false;
+    im.castShadow = true;
+    _m.makeScale(0, 0, 0);
+    for (let i = 0; i < BITS; i++) { im.setMatrixAt(i, _m); im.setColorAt(i, WHITE); }
+    this.dyn.add(im);
+    this.bitsMesh = im;
+    this.bits = Array.from({ length: BITS }, () => ({ life: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), ax: new THREE.Vector3(), rot: 0, spin: 0, w: 0, h: 0, grav: 0, gy: 0, leaf: false }));
+    this.bitNext = 0;
+  }
+
+  // Throw `n` loose bits from a point. `dir` aims them (radians, game heading),
+  // `leaf` makes them flutter down instead of dropping.
+  spray(x, y, z, n, colors, o = {}) {
+    const { dir = null, speed = 1.4, up = 1.5, size = 0.035, leaf = false, spread = 1, life = 1.3 } = o;
+    for (let k = 0; k < n; k++) {
+      const b = this.bits[this.bitNext];
+      const i = this.bitNext;
+      this.bitNext = (this.bitNext + 1) % BITS;
+      const a = dir === null ? Math.random() * 6.283 : dir + (Math.random() - 0.5) * 2.2;
+      const sp = speed * (0.35 + Math.random() * 0.75);
+      b.p.set(x + (Math.random() - 0.5) * 0.12 * spread, y + (Math.random() - 0.5) * 0.1 * spread, z + (Math.random() - 0.5) * 0.12 * spread);
+      b.v.set(Math.sin(a) * sp, up * (0.4 + Math.random() * 0.8), Math.cos(a) * sp);
+      b.ax.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+      b.rot = Math.random() * 6.283;
+      b.spin = (Math.random() - 0.5) * 22;
+      b.w = size * (0.6 + Math.random() * 0.9);
+      b.h = leaf ? b.w * 0.12 : b.w * (0.25 + Math.random() * 0.4);
+      b.leaf = leaf;
+      b.grav = leaf ? 2.2 : 7.5;
+      b.gy = this.world.heightAt(b.p.x, b.p.z) + 0.01;
+      b.life = b.max = life * (0.7 + Math.random() * 0.6);
+      b.seed = Math.random() * 6.283;
+      _c.set(colors[(Math.random() * colors.length) | 0]);
+      this.bitsMesh.setColorAt(i, _c);
+    }
+    this.bitsMesh.instanceColor.needsUpdate = true;
+  }
+
+  updateBits(dt) {
+    const im = this.bitsMesh;
+    let any = false;
+    for (let i = 0; i < BITS; i++) {
+      const b = this.bits[i];
+      if (b.life <= 0) continue;
+      any = true;
+      b.life -= dt;
+      if (b.life <= 0) { _m.makeScale(0, 0, 0); im.setMatrixAt(i, _m); continue; }
+      b.v.y -= b.grav * dt;
+      if (b.leaf) {
+        // leaves drift and side-slip on the way down
+        if (b.v.y < -0.55) b.v.y = -0.55;
+        b.v.x += Math.sin(b.seed + b.life * 6) * dt * 1.2 - b.v.x * dt * 1.5;
+        b.v.z += Math.cos(b.seed * 1.7 + b.life * 5) * dt * 1.2 - b.v.z * dt * 1.5;
+      }
+      b.p.addScaledVector(b.v, dt);
+      if (b.p.y < b.gy) {
+        b.p.y = b.gy;
+        b.v.y *= -0.28; b.v.x *= 0.45; b.v.z *= 0.45; b.spin *= 0.3;
+        if (Math.abs(b.v.y) < 0.25) { b.v.set(0, 0, 0); b.spin = 0; b.grav = 0; }
+      }
+      b.rot += b.spin * dt;
+      _q.setFromAxisAngle(b.ax, b.rot);
+      const f = Math.min(1, b.life / 0.35);
+      _m.compose(b.p, _q, _s.set(b.w * f, b.h * f, b.w * f * 0.8));
+      im.setMatrixAt(i, _m);
+    }
+    if (any) im.instanceMatrix.needsUpdate = true;
+  }
+
+  // A villager's tool has just landed a blow.
+  onStrike(u, x, z) {
+    const w = this.world, k = this.unitScale / 2;
+    const fx = Math.sin(u.dir), fz = Math.cos(u.dir), y = w.heightAt(x, z);
+    if (u.squad) {
+      // in battle the blows are sounded where they land; only hooves are heard from here
+      const st = STATS[u.kind];
+      if (u.anim === 'fight' && !u.dead && this.bt && !st.ranged && !st.vsHorse) {
+        // a cut: the blade leaves a flash in the air
+        const v = this.uviews.get(u.id), up = (st.mounted ? 1.2 : 0.74) * this.unitScale * 0.5;
+        const sweep = !st.mounted && ((v?.cut || 0) + Math.floor((v?.seed || 0) * 3)) % 3 === 1;
+        this.bt.arcList.push({ x: x + fx * 0.16 * k, y: y + up * (sweep ? 0.9 : 1), z: z + fz * 0.16 * k, dir: v ? v.dir : u.dir, sweep, tilt: (Math.random() - 0.5) * 0.5, size: st.mounted ? 1.25 : 1, life: 0.2 });
+      }
+      if (u.anim === 'walk' || u.anim === 'charge') {
+        this.sound('hoof', x, z, { gain: 0.8 });
+        if (Math.random() < 0.4) this.dust(x, y + 0.04, z, 0.16, '#d8cdb4', 0.16);
+      }
+      return;
+    }
+    if (u.kind === 'woodcutter') {
+      const t = u.target;
+      if (u.state === 'chop' && t && t._slot !== undefined) {
+        const tx = t.x + 0.5 + t.ox, tz = t.z + 0.5 + t.oz;
+        this.spray(tx - fx * 0.06, y + 0.42 * k, tz - fz * 0.06, 7, CHIPS, { dir: u.dir + Math.PI, speed: 1.3, up: 1.3, size: 0.04 });
+        this.sound('chop', tx, tz);
+        t.fallDir = u.dir;
+        if (!t._shake) this.shaking.push(t);
+        t._shake = 1;
+        // a few leaves shaken loose from the crown
+        const pine = t.type === 'pine', top = TREE_SCALE * t.scale * (pine ? 2.4 : 1.9);
+        this.spray(tx, y + top, tz, pine ? 3 : 5, pine ? NEEDLES : LEAVES, { speed: 0.5, up: 0.2, size: 0.045, leaf: true, spread: 7, life: 3 });
+      } else if (u.state === 'limb' && t) {
+        const pine = t.type === 'pine', r = 0.2 + Math.random() * 0.9;
+        this.sound('limb', t.logX, t.logZ);
+        this.spray(t.logX + fx * r, y + 0.12, t.logZ + fz * r, 7, pine ? NEEDLES : LEAVES, { speed: 0.9, up: 1.5, size: 0.048, leaf: true, spread: 4, life: 2.2 });
+        this.spray(t.logX, y + 0.1, t.logZ, 3, CHIPS, { speed: 1, up: 1.2, size: 0.035 });
+      } else {
+        this.spray(x + fx * 0.3 * k, y + 0.05, z + fz * 0.3 * k, 3, EARTH, { speed: 0.7, up: 1.1, size: 0.035 }); // planting: clods of earth
+        this.sound('dig', x, z);
+      }
+    } else if (u.kind === 'mason') {
+      const r = u.target;
+      if (!r) return;
+      const rx = r.x + 0.5 - fx * 0.42, rz = r.z + 0.5 - fz * 0.42;
+      this.spray(rx, y + 0.3, rz, 7, FLAKES, { dir: u.dir + Math.PI, speed: 1.5, up: 1.6, size: 0.04 });
+      this.dust(rx, y + 0.3, rz, 0.36, '#e4dfd2');
+      this.sound('pick', rx, rz);
+    } else if (u.kind === 'builder') {
+      const px = x + fx * 0.3 * k, pz = z + fz * 0.3 * k;
+      if (u.anim === 'dig') {
+        // earth thrown aside from the footings
+        this.sound('dig', px, pz);
+        this.spray(px, y + 0.08, pz, 6, EARTH, { dir: u.dir - 1.4, speed: 1.1, up: 1.5, size: 0.04 });
+      } else if (u.anim === 'pave') {
+        this.spray(px, y + 0.04, pz, 3, FLAKES, { speed: 0.6, up: 0.9, size: 0.026 });
+        this.dust(px, y + 0.06, pz, 0.2, '#d8d2c4', 0.22);
+        this.sound('pave', px, pz);
+      } else {
+        this.sound('hammer', px, pz);
+        this.spray(px, y + 0.3 * k, pz, 3, CHIPS, { dir: u.dir + Math.PI, speed: 0.8, up: 1, size: 0.03 });
+        if (Math.random() < 0.5) this.dust(px, y + 0.1, pz, 0.22, '#d8cdb4', 0.2);
+      }
+    } else if (u.kind === 'farmer') {
+      const reaping = u.anim === 'work';
+      if (reaping) this.sound('scythe', x, z);
+      else this.spray(x + Math.cos(u.dir) * 0.3 * k + fx * 0.25 * k, y + 0.5 * k, z - Math.sin(u.dir) * 0.3 * k + fz * 0.25 * k, 7, ['#e8d48a', '#d8c070', '#f0e0a0'], { dir: u.dir, speed: 1.0, up: 0.5, size: 0.018, spread: 5, life: 0.9 }); // a handful of seed
+      if (reaping) this.spray(x + fx * 0.4 * k, y + 0.12, z + fz * 0.4 * k, 4, ['#d8b84a', '#c8a43a', '#e4cc6a'], { speed: 0.8, up: 1.0, size: 0.03, leaf: true, spread: 3, life: 1.4 });
+    } else if (u.state === 'chore' && u.home?.station) {
+      // at the bench outside the workshop
+      const st = u.home.station, a = u.anim, top = (h) => y + h * k * (2 / 3.5);
+      if (a === 'forge') {
+        this.sound('anvil', st.x, st.z, { gain: 0.75 });
+        this.spray(st.x, top(0.68), st.z, 6, ['#fff2c0', '#ffd870', '#ff9a40'], { speed: 1.5, up: 1.2, size: 0.018, life: 0.45 });
+      } else if (a === 'saw') {
+        this.sound('saw', st.x, st.z, { gain: 0.7 });
+        this.spray(st.x, top(0.6), st.z + 0.05, 3, CHIPS, { speed: 0.4, up: 0.2, size: 0.02, life: 0.8 });
+      } else if (a === 'cleave') {
+        this.sound('cleaver', st.x, st.z, { gain: 0.8 });
+      } else if (a === 'knead' || a === 'scoop') {
+        this.dust(st.x, top(0.7), st.z + 0.04, 0.2, '#f6f0e2', 0.3); // a puff of flour
+        this.sound('tap', st.x, st.z, { gain: 0.5 });
+      } else if (a === 'scrape') {
+        this.sound('scrape', st.x, st.z, { gain: 0.8 });
+      } else if (a === 'stoke') {
+        this.dust(st.x - 0.3 * k, top(0.45), st.z + 0.03, 0.3, '#f4f6f8', 0.4); // steam off the quench
+        this.sound('furnace', st.x, st.z, { gain: 0.6 });
+      } else if (a === 'work') {
+        this.sound('pick', st.x, st.z, { gain: 0.8 });
+        this.spray(st.x, top(0.35), st.z, 5, st.tint === 'coal' ? ['#2a2622', '#3a3632', '#1e1c1a'] : FLAKES, { dir: u.dir + Math.PI, speed: 1.2, up: 1.4, size: 0.035 });
+      }
+    } else if (u.anim === 'walk') {
+      // hooves (only riders report footfalls)
+      this.sound('hoof', x, z);
+      if (Math.random() < 0.3) this.dust(x, y + 0.04, z, 0.14, '#d8cdb4', 0.14);
+    } else if (u.anim === 'scatter') {
+      // feed flung over the fence
+      this.spray(x + fx * 0.35 * k, y + 0.5 * k, z + fz * 0.35 * k, 7, ['#e8d48a', '#c8a85a', '#f0e0a0'], { dir: u.dir, speed: 1.1, up: 0.6, size: 0.02, spread: 5, life: 0.9 });
+      if (Math.random() < 0.35) this.sound('oink', x + fx, z + fz);
+    } else if (u.anim === 'dig') {
+      // the groom forking hay
+      this.spray(x + fx * 0.4 * k, y + 0.25 * k, z + fz * 0.4 * k, 6, ['#d8c070', '#c8b060', '#e4d08a'], { dir: u.dir - 1.4, speed: 0.9, up: 1.4, size: 0.035, leaf: true, spread: 4, life: 1.6 });
+      this.sound('scythe', x, z, { gain: 0.5 });
+    } else if (u.anim === 'pick') {
+      if (Math.random() < 0.5) this.spray(x + fx * 0.35 * k, y + 0.45 * k, z + fz * 0.35 * k, 2, ['#4a7c2a', '#35661f'], { speed: 0.3, up: 0.2, size: 0.035, leaf: true, life: 1.4 });
+    } else if (u.anim === 'fight') {
+      // soldiers at drill
+      const px = x + fx * 0.5 * k, pz = z + fz * 0.5 * k;
+      if (u.kind === 'bowman') this.sound('bow', x, z, { gain: 0.6 });
+      else if (u.kind === 'crossbowman') this.sound('crossbow', x, z, { gain: 0.6 });
+      else {
+        const steel = u.kind === 'swordsman' || Math.random() < 0.3;
+        this.sound(steel ? 'clash' : 'thunk', px, pz, { gain: 0.6 });
+        if (steel) this.spray(px, y + 0.55 * k, pz, 3, ['#fff2c0', '#ffd870'], { speed: 1.4, up: 0.8, size: 0.016, life: 0.35 }); // a spark off the blades
+      }
+    }
+  }
+
+  stumpObject(t) {
+    this.stumpParts ||= {};
+    const pine = t.type === 'pine';
+    let parts = this.stumpParts[pine ? 'pine' : 'oak'];
+    if (!parts) {
+      const g = new Geo(pine ? 17 : 19);
+      g.mat(pine ? 'pineBark' : 'treeBark').lathe(0, -0.02, 0, [[0.15, 0], [0.11, 0.04], [0.096, 0.1], [0.09, 0.17]], { seg: 10 });
+      for (let i = 0; i < 4; i++) { // root flares
+        const a = i * 1.57 + 0.4 + g.rng() * 0.5;
+        g.rod(V3(Math.cos(a) * 0.07, 0.07, Math.sin(a) * 0.07), V3(Math.cos(a) * 0.21, -0.03, Math.sin(a) * 0.21), 0.035, 0.018, { seg: 6 });
+      }
+      // the fresh cut, a step where the hinge tore, and a few rings
+      g.mat('wood', '#ead7a8').cyl(0, 0.15, 0, 0.088, 0.09, 0.02, { seg: 10 });
+      g.mat('wood', '#f2e2ba').box(0.02, 0.165, -0.06, 0.1, 0.035, 0.03, { ry: 0.2 });
+      g.mat('wood', '#cdb682').torus(0, 0.171, 0, 0.05, 0.003, { rx: Math.PI / 2, seg: 14 });
+      g.torus(0.004, 0.171, 0.003, 0.026, 0.003, { rx: Math.PI / 2, seg: 10 });
+      parts = this.stumpParts[pine ? 'pine' : 'oak'] = g.build();
+    }
+    const o = toObject(parts, this.mats);
+    o.traverse((m) => { m.userData.sharedGeo = true; });
+    return o;
+  }
+
+  startFall(t) {
+    const w = this.world, bx = t.x + 0.5 + t.ox, bz = t.z + 0.5 + t.oz, by = w.heightAt(bx, bz);
+    const f = { tree: t, t: 0, landed: false, log: null };
+    this.falling.push(f);
+    if (t._shake) { t._shake = 0; this.shaking.splice(this.shaking.indexOf(t), 1); }
+    const stump = this.stumpObject(t);
+    stump.position.set(bx, by, bz);
+    stump.rotation.y = t.rot;
+    stump.scale.setScalar(TREE_SCALE * t.scale * 1.05);
+    this.dyn.add(stump);
+    this.stumps.push({ m: stump, y: by, t: 0 });
+    this.sound('creakFall', bx, bz);
+    if (this.stumps.length > 60) this.dyn.remove(this.stumps.shift().m);
+    this.spray(bx, by + 0.2, bz, 8, CHIPS, { speed: 0.9, up: 1.2, size: 0.04 });
+  }
+
+  updateTrees(dt) {
+    const w = this.world;
+    for (let i = this.shaking.length - 1; i >= 0; i--) {
+      const t = this.shaking[i];
+      t._shake *= Math.exp(-dt * 5.5);
+      if (t._shake < 0.02 || t._slot === undefined) { t._shake = 0; this.shaking.splice(i, 1); if (t._slot !== undefined) this.setTreeMatrix(t, 0); continue; }
+      this.setTreeMatrix(t, 0.028 * t._shake * Math.sin(t._shake * 24));
+    }
+    const T = 1.45;
+    for (let i = this.falling.length - 1; i >= 0; i--) {
+      const f = this.falling[i], t = f.tree;
+      f.t += dt;
+      let a = 1;
+      if (f.t < T) a = (f.t / T) ** 2.7; // a slow creak, then all at once
+      else {
+        const q = (f.t - T) / 0.6;
+        if (q < 1) a = 1 - 0.05 * Math.sin(q * Math.PI) * (1 - q); // and a bounce as the crown hits
+        if (!f.landed) {
+          f.landed = true;
+          const d = t.fallDir || 0, pine = t.type === 'pine', len = TREE_SCALE * t.scale * (pine ? 2.6 : 2.0);
+          this.sound('crash', t.x + 0.5 + t.ox + Math.sin(d) * len * 0.6, t.z + 0.5 + t.oz + Math.cos(d) * len * 0.6);
+          for (let k = 0; k < 4; k++) {
+            const r = len * (0.45 + k * 0.18), x = t.x + 0.5 + t.ox + Math.sin(d) * r, z = t.z + 0.5 + t.oz + Math.cos(d) * r, y = w.heightAt(x, z);
+            this.spray(x, y + 0.25, z, 9, pine ? NEEDLES : LEAVES, { speed: 1.5, up: 2.0, size: 0.052, leaf: true, spread: 5, life: 2.6 });
+            this.dust(x, y + 0.12, z, 0.75, '#d9d2b8', 0.3);
+          }
+        }
+      }
+      const limb = sm(t.limb || 0);
+      this.setTreeMatrix(t, a, 1 - limb, 0.95);
+      if (limb > 0 && !f.log && !t.taken) {
+        f.log = new THREE.Group();
+        const o = goodsObject('log', this.mats);
+        o.traverse((m) => { m.userData.sharedGeo = true; });
+        f.log.add(o);
+        f.log.position.set(t.logX, w.heightAt(t.logX, t.logZ) + 0.03 * this.unitScale, t.logZ);
+        f.log.rotation.y = t.fallDir;
+        this.dyn.add(f.log);
+      }
+      if (f.log) f.log.scale.setScalar(this.unitScale * (0.3 + 0.7 * limb));
+      if (t.taken || f.t > 40) {
+        if (f.log) this.dyn.remove(f.log);
+        this.setTreeMatrix(t, 1, 0);
+        if (t._slot !== undefined) { this.treeSet(t).free.push(t._slot); t._slot = undefined; }
+        this.falling.splice(i, 1);
+      }
+    }
+    // stumps weather for a while, then sink back into the ground
+    for (let i = this.stumps.length - 1; i >= 0; i--) {
+      const s = this.stumps[i];
+      s.t += dt;
+      if (s.t > 80) {
+        s.m.position.y = s.y - (s.t - 80) * 0.04;
+        if (s.t > 86) { this.dyn.remove(s.m); this.stumps.splice(i, 1); }
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- night ----
+
+  updateNight(dt, cam) {
+    const night = !!this.style.night;
+    if (this.q?.life !== false) for (const b of this.birds) if (b.kind === 'gull') b.g.visible = !night;
+    if (!night) return;
+    const t = (this.nightT += dt);
+    // candle flicker on every window and lantern
+    const k = 1 + Math.sin(t * 9.1) * 0.035 + Math.sin(t * 23.7) * 0.025 + Math.sin(t * 3.3) * 0.03;
+    applyGlow(this.mats, this.style, k);
+    // doorway lamps follow the camera
+    this.lampT -= dt;
+    if (this.lampT <= 0) {
+      this.lampT = 0.4;
+      const done = this.world.buildings.filter((b) => b.state === 'done');
+      const near = done.map((b) => ({ b, d: Math.hypot(b.ex - cam.tx, b.ez - cam.tz) })).sort((a, b) => a.d - b.d);
+      this.lamps.forEach((l, i) => {
+        const e = near[i];
+        l.userData.on = !!e;
+        if (e) l.position.set(e.b.ex + 0.5, this.world.heightAt(e.b.cx, e.b.cz) + 0.62, e.b.ez + 0.22);
+      });
+      // a house newly finished (or pulled down) changes where the lamplight lies
+      const sig = done.length + ':' + done.reduce((s, b) => s + b.id, 0);
+      if (sig !== this.glow.sig) { this.glow.sig = sig; this.paintGlow(done); }
+    }
+    // each flame has its own beat on top of the one they share
+    this.lamps.forEach((l, i) => {
+      const f = k + Math.sin(t * 7.3 + i * 1.9) * 0.05 + Math.sin(t * 16.7 + i * 4.1) * 0.035;
+      l.intensity += ((l.userData.on ? 5.2 * f : 0) - l.intensity) * Math.min(1, dt * 4);
+    });
+    this.glow.amt.value = (this.style.groundGlow ?? 1.3) * k;
+  }
+
+  // The map of lamplight on the ground: a pool before each door, and a softer skirt
+  // of window light round the walls.
+  paintGlow(done) {
+    const g = this.glow, x = g.ctx, P = GLOW_PX;
+    x.globalCompositeOperation = 'source-over';
+    x.fillStyle = '#000';
+    x.fillRect(0, 0, g.canvas.width, g.canvas.height);
+    x.globalCompositeOperation = 'lighter';
+    const pool = (cx, cz, r, a, col) => {
+      const gr = x.createRadialGradient(cx * P, cz * P, 0, cx * P, cz * P, r * P);
+      gr.addColorStop(0, `rgba(${col},${a})`);
+      gr.addColorStop(0.4, `rgba(${col},${a * 0.42})`);
+      gr.addColorStop(1, `rgba(${col},0)`);
+      x.fillStyle = gr;
+      x.fillRect((cx - r) * P, (cz - r) * P, 2 * r * P, 2 * r * P);
+    };
+    for (const b of done) {
+      pool(b.ex + 0.5, b.ez + 0.25, 2.2, 0.8, '255,176,96');
+      pool(b.cx, b.cz, Math.max(b.w, b.h) * 0.5 + 1.7, 0.5, '255,160,84');
+    }
+    g.tex.needsUpdate = true;
+  }
+
+  // ---------------------------------------------------------------- birds ----
+
+  // A bird with two-jointed wings: `s` is its wingspan in tiles.
+  makeBird(s, body, wing, tip) {
+    const mat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, side: THREE.DoubleSide });
+    const mB = mat(body), mW = mat(wing), mT = mat(tip);
+    const g = new THREE.Group();
+    const add = (geo, m, parent = g) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; parent.add(o); return o; };
+    const b = add(new THREE.SphereGeometry(1, 8, 6), mB);
+    b.scale.set(s * 0.075, s * 0.07, s * 0.2);
+    const head = add(new THREE.SphereGeometry(s * 0.055, 7, 5), mB);
+    head.position.set(0, s * 0.02, s * 0.2);
+    const beak = add(new THREE.ConeGeometry(s * 0.018, s * 0.07, 5), mat('#e8b040'));
+    beak.rotation.x = Math.PI / 2;
+    beak.position.set(0, s * 0.015, s * 0.27);
+    const flat = (pts) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3));
+      geo.computeVertexNormals();
+      return geo;
+    };
+    add(flat([[-s * 0.05, 0, -s * 0.16], [s * 0.05, 0, -s * 0.16], [s * 0.075, 0, -s * 0.34], [-s * 0.05, 0, -s * 0.16], [s * 0.075, 0, -s * 0.34], [-s * 0.075, 0, -s * 0.34]]), mW); // tail
+    const wings = [];
+    for (const sx of [-1, 1]) {
+      const inner = new THREE.Group();
+      inner.position.set(sx * s * 0.05, s * 0.02, s * 0.03);
+      g.add(inner);
+      const a = sx * s * 0.25;
+      add(flat([[0, 0, s * 0.1], [a, 0, s * 0.085], [a, 0, -s * 0.07], [0, 0, s * 0.1], [a, 0, -s * 0.07], [0, 0, -s * 0.1]]), mW, inner);
+      const outer = new THREE.Group();
+      outer.position.x = a;
+      inner.add(outer);
+      const o = sx * s * 0.27;
+      add(flat([[0, 0, s * 0.085], [o * 0.6, 0, s * 0.05], [0, 0, -s * 0.07], [o * 0.6, 0, s * 0.05], [o * 0.6, 0, -s * 0.06], [0, 0, -s * 0.07]]), mW, outer);
+      add(flat([[o * 0.6, 0, s * 0.05], [o, 0, -s * 0.05], [o * 0.6, 0, -s * 0.06]]), mT, outer);
+      wings.push({ inner, outer, sx });
+    }
+    g.traverse((o) => { o.userData.bird = true; });
+    return { g, wings, mats: [mB, mW, mT] };
+  }
+
+  buildBirds() {
+    const w = this.world, rng = mulberry32(91);
+    for (const b of this.birds || []) for (const m of b.mats) m.dispose();
+    this.birds = [];
+    // gulls wheel over the nearest open water
+    let wx = N / 2, wz = N / 2, best = Infinity;
+    for (let z = 4; z < N - 4; z += 2)
+      for (let x = 4; x < N - 4; x += 2) {
+        if (w.heightAt(x, z) > -1.1) continue;
+        const d = Math.hypot(x - N / 2, z - N / 2);
+        if (d < best) { best = d; wx = x; wz = z; }
+      }
+    for (let i = 0; i < 3; i++) {
+      const b = this.makeBird(0.62, '#d2d0ca', '#9aa0a8', '#34363c');
+      Object.assign(b, { kind: 'gull', cx: wx + (rng() - 0.5) * 5, cz: wz + (rng() - 0.5) * 5, r: 4.5 + rng() * 4, a: rng() * 6.283, w: (0.16 + rng() * 0.08) * (i % 2 ? -1 : 1), h: 4.6 + rng() * 2.4, t: rng() * 20 });
+      this.birds.push(b);
+    }
+    // and now and then a little flock crosses the valley
+    const cols = ['#4a3a30', '#3a3230', '#5a4636', '#32302e', '#54402e', '#403630'];
+    this.flock = { t: 4 + rng() * 6, birds: [], on: false };
+    for (let i = 0; i < 6; i++) {
+      const b = this.makeBird(0.34, cols[i], cols[(i + 2) % 6], '#2a2624');
+      Object.assign(b, { kind: 'flock', ox: (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.55 + (rng() - 0.5) * 0.2, oz: -Math.ceil(i / 2) * 0.6 + (rng() - 0.5) * 0.25, oy: (rng() - 0.5) * 0.5, t: rng() * 9 });
+      b.g.visible = false;
+      this.flock.birds.push(b);
+      this.birds.push(b);
+    }
+    for (const b of this.birds) this.dyn.add(b.g);
+  }
+
+  // Butterflies over the meadows by day. Each is a pair of wings; all of them are drawn in one batch.
+  buildButterflies() {
+    const P = [], C = [];
+    const fan = (pts) => { for (let i = 1; i < pts.length - 1; i++) for (const q of [pts[0], pts[i], pts[i + 1]]) { P.push(q[0], 0, q[1]); const k = q[0] > 0.7 ? 0.42 : 1; C.push(k, k, k); } };
+    fan([[0, 0.08], [0.5, 0.95], [1.0, 0.72], [0.95, 0.14], [0, -0.04]]); // fore wing, dark at the tip
+    fan([[0, 0], [0.8, -0.04], [0.74, -0.58], [0.3, -0.74], [0, -0.3]]); // hind wing
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    g.computeVertexNormals();
+    this.flutterMat?.dispose();
+    this.flutterMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#ffffff', emissiveIntensity: 0.12 });
+    const n = 26, im = (this.flutter = new THREE.InstancedMesh(g, this.flutterMat, n * 2));
+    im.frustumCulled = false;
+    const cols = ['#fff6e0', '#ffe14a', '#ff9a2e', '#8ec8ff', '#fff6e0', '#ffd0e4', '#ffb020'];
+    this.flutterList = [];
+    for (let i = 0; i < n; i++) {
+      this.flutterList.push({ ok: false, x: 0, y: 0.3, z: 0, hx: 0, hz: 0, ax: 0, az: 0, ah: 0.3, aimT: 0, rest: 0, dir: Math.random() * 6.283, t: Math.random() * 9, p: Math.random() * 6.283, s: 0.042 + Math.random() * 0.022 });
+      _c.set(cols[i % cols.length]);
+      im.setColorAt(i * 2, _c); im.setColorAt(i * 2 + 1, _c);
+    }
+    im.count = 0;
+    this.dyn.add(im);
+  }
+
+  updateButterflies(dt, cam) {
+    const im = this.flutter, w = this.world;
+    if (!im) return;
+    const on = !this.style.night && cam.dist < 44 && this.q?.life !== false;
+    im.visible = on;
+    if (!on || dt <= 0) return;
+    const L = this.flutterList;
+    for (let i = 0; i < L.length; i++) {
+      const b = L[i];
+      b.t += dt;
+      if (!b.ok || Math.abs(b.x - cam.tx) > 22 || Math.abs(b.z - cam.tz) > 22) {
+        // keep them where the eye is: find a patch of open grass somewhere in view
+        b.ok = false;
+        for (let k = 0; k < 4 && !b.ok; k++) {
+          const x = cam.tx + (Math.random() - 0.5) * 36, z = cam.tz + (Math.random() - 0.5) * 36;
+          if (x < 2 || z < 2 || x > N - 3 || z > N - 3 || w.heightAt(x, z) < 0.12 || w.bld[Math.floor(z) * N + Math.floor(x)]) continue;
+          b.ok = true; b.x = b.hx = x; b.z = b.hz = z; b.aimT = 0; b.rest = 0;
+        }
+      }
+      if (!b.ok) { _m.makeScale(0, 0, 0); im.setMatrixAt(i * 2, _m); im.setMatrixAt(i * 2 + 1, _m); continue; }
+      if ((b.aimT -= dt) <= 0) {
+        b.ax = b.hx + (Math.random() - 0.5) * 2.6; b.az = b.hz + (Math.random() - 0.5) * 2.6;
+        b.ah = 0.1 + Math.random() * 0.42; b.aimT = 0.7 + Math.random() * 1.6;
+        if (Math.random() < 0.1) { b.rest = 2 + Math.random() * 3.5; b.aimT += b.rest; }
+      }
+      let flap;
+      if (b.rest > 0) {
+        // settled on a grass-head, slowly opening and closing its wings
+        b.rest -= dt;
+        b.y += (0.05 - b.y) * Math.min(1, dt * 4);
+        flap = 0.95 + Math.sin(b.t * 2.4) * 0.5;
+      } else {
+        let d = Math.atan2(b.ax - b.x, b.az - b.z) + Math.sin(b.t * 6.3 + b.p) * 1.0 - b.dir;
+        d -= Math.round(d / 6.2832) * 6.2832;
+        b.dir += d * Math.min(1, dt * 4.5);
+        const sp = 0.5 + Math.sin(b.t * 3.1 + b.p) * 0.22;
+        b.x += Math.sin(b.dir) * sp * dt; b.z += Math.cos(b.dir) * sp * dt;
+        b.y += (b.ah + Math.sin(b.t * 8.2 + b.p) * 0.06 - b.y) * Math.min(1, dt * 3);
+        flap = 0.3 + Math.sin(b.t * 27 + b.p) * 0.95;
+      }
+      _p.set(b.x, w.heightAt(b.x, b.z) + b.y, b.z);
+      _q.setFromAxisAngle(_upY, b.dir);
+      _q0b.setFromAxisAngle(_zAxis, flap);
+      _m.compose(_p, _q2.copy(_q).multiply(_q0b), _s.set(b.s, b.s, b.s));
+      im.setMatrixAt(i * 2, _m);
+      _q0b.setFromAxisAngle(_zAxis, -flap);
+      _m.compose(_p, _q2.copy(_q).multiply(_q0b), _s.set(-b.s, b.s, b.s));
+      im.setMatrixAt(i * 2 + 1, _m);
+    }
+    im.count = L.length * 2;
+    im.instanceMatrix.needsUpdate = true;
+  }
+
+  updateBirds(dt) {
+    if (!this.birds || this.q?.life === false) return;
+    const flap = (b, amp, base, f) => {
+      const p = Math.sin(b.t * f), q = Math.sin(b.t * f - 0.9);
+      for (const wg of b.wings) { wg.inner.rotation.z = wg.sx * (base + p * amp); wg.outer.rotation.z = wg.sx * (q * amp * 0.9 - 0.12); }
+    };
+    for (const b of this.birds) {
+      b.t += dt;
+      if (b.kind !== 'gull') continue;
+      b.a += b.w * dt;
+      const r = b.r * (1 + 0.18 * Math.sin(b.t * 0.13));
+      b.g.position.set(b.cx + Math.cos(b.a) * r, b.h + Math.sin(b.t * 0.31) * 0.7, b.cz + Math.sin(b.a) * r);
+      b.g.rotation.set(0, -b.a + (b.w > 0 ? 0 : Math.PI), 0);
+      b.g.rotateZ((b.w > 0 ? 1 : -1) * 0.32); // banked into the turn
+      // long glides, with a few lazy beats now and then
+      const beat = Math.max(0, Math.sin(b.t * 0.45 + b.r)) ** 4;
+      flap(b, 0.1 + beat * 0.45, 0.16, 5.2);
+    }
+    const f = this.flock;
+    f.t -= dt;
+    if (!f.on && f.t <= 0) {
+      // pick a line across the map, edge to edge
+      const a = Math.random() * 6.283, R = N * 0.62;
+      f.x = N / 2 - Math.sin(a) * R + (Math.random() - 0.5) * 14; f.z = N / 2 - Math.cos(a) * R + (Math.random() - 0.5) * 14;
+      f.dir = a + (Math.random() - 0.5) * 0.5; f.left = (2 * R) / 4.6; f.h = 3.6 + Math.random() * 2; f.on = true; f.age = 0;
+      for (const b of f.birds) b.g.visible = true;
+    }
+    if (f.on) {
+      f.age += dt;
+      const weave = Math.sin(f.age * 0.5) * 0.35, d = f.dir + weave;
+      f.x += Math.sin(d) * 4.6 * dt; f.z += Math.cos(d) * 4.6 * dt;
+      const c = Math.cos(d), s = Math.sin(d);
+      for (const b of f.birds) {
+        const bob = Math.sin(b.t * 2.1) * 0.12;
+        b.g.position.set(f.x + b.ox * c + b.oz * s, f.h + b.oy + bob + Math.sin(f.age * 0.7 + b.ox) * 0.3, f.z - b.ox * s + b.oz * c);
+        b.g.rotation.set(-Math.cos(b.t * 2.1) * 0.08, d, 0);
+        b.g.rotateZ(-Math.cos(f.age * 0.5) * 0.25);
+        // flap-bounding: a burst of quick beats, then a short tuck
+        const burst = Math.sin(b.t * 2.1) > -0.35 ? 1 : 0.12;
+        flap(b, 0.75 * burst, 0.1, 17);
+      }
+      if (f.age > f.left) { f.on = false; f.t = 14 + Math.random() * 22; for (const b of f.birds) b.g.visible = false; }
+    }
+  }
+
+  // Roads being laid: the delivered stone waits on the plot, then cobbles go
+  // down one by one as the builder works across it.
+  syncRoadSites() {
+    const w = this.world;
+    if (!this.cobParts) {
+      const g = new Geo(23), tints = ['#f4efe2', '#e6e0d0', '#fbf7ec', '#d8d2c2', '#ece2cc'];
+      const n = 7;
+      for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+          const ii = j % 2 ? n - 1 - i : i; // boustrophedon, the way a paviour works
+          const x = -0.43 + (ii + 0.5) * 0.123 + (g.rng() - 0.5) * 0.025 + (j % 2 ? 0.025 : -0.025), z = -0.43 + (j + 0.5) * 0.123 + (g.rng() - 0.5) * 0.025;
+          g.mat('rock', tints[(g.rng() * tints.length) | 0]).sphere(x, 0.002, z, 0.058 + g.rng() * 0.012, { sy: 0.3, seg: 8, rings: 4 });
+        }
+      this.cobParts = g.build();
+      this.cobStones = n * n;
+    }
+    for (const r of w.roadSites.values()) {
+      let v = this.rsites.get(r.i);
+      if (!v) {
+        if (!r.delivered) continue;
+        v = { r, group: new THREE.Group(), shown: -1 };
+        const y = w.heightAt(r.x + 0.5, r.z + 0.5);
+        v.group.position.set(r.x + 0.5, y + 0.012, r.z + 0.5);
+        v.group.rotation.y = ((r.i * 7) % 4) * (Math.PI / 2);
+        v.cobs = this.cobParts.map((p) => {
+          const m = new THREE.Mesh(this.viewGeometry(p.geometry), this.mats[p.key]);
+          m.receiveShadow = true;
+          m.userData.sharedGeo = true;
+          m.userData.per = p.geometry.attributes.position.count / this.cobStones;
+          v.group.add(m);
+          return m;
+        });
+        v.block = new THREE.Group();
+        const o = goodsObject('stone', this.mats);
+        o.traverse((m) => { m.userData.sharedGeo = true; });
+        v.block.add(o);
+        v.block.scale.setScalar(this.unitScale);
+        v.block.position.set(0.18, 0.045 * this.unitScale, -0.14);
+        v.block.rotation.y = 0.5;
+        v.group.add(v.block);
+        this.dyn.add(v.group);
+        this.rsites.set(r.i, v);
+      }
+      const k = Math.min(this.cobStones, Math.floor(r.progress * (this.cobStones + 1)));
+      if (k !== v.shown) {
+        v.shown = k;
+        for (const m of v.cobs) { m.geometry.setDrawRange(0, Math.round(k * m.userData.per)); m.visible = k > 0; }
+      }
+      v.block.scale.setScalar(this.unitScale * Math.max(0.001, 1 - sm((r.progress - 0.15) / 0.7)));
+    }
+    for (const [i, v] of this.rsites) if (!w.roadSites.has(i)) { this.dyn.remove(v.group); this.rsites.delete(i); }
+  }
+
+  updateEffects(dt) {
+    for (const b of this.world.buildings) {
+      const v = this.bviews.get(b.id);
+      if (!v) continue;
+      if (v.pop !== undefined && v.pop < 1) {
+        v.pop = Math.min(1, v.pop + dt * 2.5);
+        const k = 1 + Math.sin(v.pop * Math.PI) * 0.04;
+        v.mesh.scale.set(k, 1 / k, k);
+      }
+      if (v.spins) for (const sp of v.spins) {
+        // sails idle round in the breeze and pick up when the mill is grinding
+        sp.rate += ((b.active ? 1 : 0.3) - sp.rate) * Math.min(1, dt * 0.8);
+        sp.o.rotation[sp.axis] += sp.speed * sp.rate * dt;
+      }
+      if (!v.model.smoke || b.state !== 'done' || !b.active) continue;
+      v.smokeT -= dt;
+      if (v.smokeT <= 0) {
+        v.smokeT = 0.3;
+        const s = v.model.smoke;
+        this.puff(b.cx + s[0], v.baseY + s[1], b.cz + s[2]);
+      }
+    }
+    for (let i = this.smoke.length - 1; i >= 0; i--) {
+      const s = this.smoke[i];
+      s.life += dt;
+      const k = s.life / s.max;
+      if (k >= 1) { this.dyn.remove(s.m); s.m.material.dispose(); this.smoke.splice(i, 1); continue; }
+      s.m.position.x += s.vx * dt * (0.4 + k);
+      s.m.position.z += s.vz * dt;
+      s.m.position.y += (s.vy - k * s.vy * 0.48) * dt;
+      s.m.scale.setScalar(s.s0 + k * s.grow);
+      s.m.material.opacity = s.op * Math.min(1, k * 8) * (1 - k) ** 1.4;
+    }
+    this.updateTrees(dt);
+    this.updateBits(dt);
+  }
+  // (birds fly in real time, see update)
+
+  // ------------------------------------------------------------ helpers ----
+
+  // `plots`: the tiles a farm set down here would sow, shown in gold
+  setGhost(type, x, z, bw, bh, ok, plots) {
+    let g = this.ghosts.get(type);
+    if (!g) {
+      g = new THREE.Group();
+      for (const p of this.model(type).parts) {
+        const m = new THREE.Mesh(p.geometry, this.ghostMat);
+        m.userData.sharedGeo = true;
+        g.add(m);
+      }
+      this.ghosts.set(type, g);
+      this.dyn.add(g);
+    }
+    if (this.ghost && this.ghost !== g) this.ghost.visible = false;
+    this.ghost = g;
+    const cx = x + bw / 2, cz = z + bh / 2;
+    g.position.set(cx, this.world.heightAt(cx, cz) + 0.03, cz);
+    g.visible = true;
+    this.ghostMat.color.set(ok ? 0x9dffa6 : 0xff6a5c);
+    let k = 0;
+    for (let dz = 0; dz < bh; dz++)
+      for (let dx = 0; dx < bw; dx++) this.placeHi(k++, x + dx, z + dz, ok ? this.hiMat : this.hiMatBad);
+    this.placeHi(k++, x + (bw >> 1), z + bh, ok ? this.hiMatDoor : this.hiMatBad);
+    if (plots) for (const [px, pz] of plots) this.placeHi(k++, px, pz, this.hiMatField);
+    for (; k < this.his.length; k++) this.his[k].visible = false;
+  }
+
+  placeHi(k, x, z, mat) {
+    const h = this.his[k];
+    if (!h) return;
+    h.material = mat;
+    h.position.set(x + 0.5, this.world.heightAt(x + 0.5, z + 0.5) + 0.05, z + 0.5);
+    h.visible = true;
+  }
+
+  setHoverTile(x, z, ok) {
+    if (this.ghost) this.ghost.visible = false;
+    this.placeHi(0, x, z, ok ? this.hiMat : this.hiMatBad);
+    for (let k = 1; k < this.his.length; k++) this.his[k].visible = false;
+  }
+
+  clearGhost() {
+    if (this.ghost) this.ghost.visible = false;
+    for (const h of this.his) h.visible = false;
+  }
+
+  setSelection(b) {
+    this.sel.visible = !!b;
+    if (!b) { this.selFor = null; return; }
+    if (this.selFor !== b) this.selMat.uniforms.uIn.value = 0; // a newly chosen one: the ring closes in round it
+    this.selFor = b;
+    // the ring is draped over the ground, so it follows any slope beside the footings
+    const SG = this.selGrid, R = 1.5, pos = this.sel.geometry.attributes.position, at = this.sel.geometry.attributes.aAt;
+    const hw = b.w / 2 + 0.14, hh = b.h / 2 + 0.14, base = this.world.heightAt(b.cx, b.cz);
+    this.selMat.uniforms.uHalf.value.set(hw, hh);
+    for (let z = 0, k = 0; z <= SG; z++)
+      for (let x = 0; x <= SG; x++, k++) {
+        const dx = (x / SG * 2 - 1) * (hw + R), dz = (z / SG * 2 - 1) * (hh + R);
+        pos.setXYZ(k, b.cx + dx, Math.max(base, this.world.heightAt(b.cx + dx, b.cz + dz), 0.02) + 0.05, b.cz + dz);
+        at.setXY(k, dx, dz);
+      }
+    pos.needsUpdate = at.needsUpdate = true;
+  }
+
+  // --------------------------------------------------------------- tick ----
+
+  update(dt, cam, realDt = dt) {
+    const w = this.world;
+    {
+      const cp = Math.cos(cam.pitch);
+      (this.eye ||= new THREE.Vector3()).set(cam.tx + Math.sin(cam.yaw) * cp * cam.dist, Math.sin(cam.pitch) * cam.dist, cam.tz + Math.cos(cam.yaw) * cp * cam.dist);
+    }
+
+    if (w.terrainDirty) {
+      w.terrainDirty = false;
+      this.updateTerrain();
+      this.paintBase();
+      w.groundDirty = true;
+      for (const t of w.trees.values()) if (t._slot !== undefined) this.setTreeMatrix(t, 0);
+      for (const d of this.decor) this.setDecor(d, d.hidden);
+    }
+    if (w.groundDirty) {
+      w.groundDirty = false;
+      this.paintGround();
+    }
+
+    for (const e of w.events) {
+      if (e.type === 'sfx') this.sound(e.name, e.x, e.z, e.o);
+      else if (e.type === 'built') {
+        this.sound('fanfare', e.b.cx, e.b.cz);
+        for (let i = 0; i < 3; i++) this.sound('voice', e.b.cx + i - 1, e.b.cz + 1.5, { mood: 'cheer', delay: 0.5 + i * 0.13 });
+      } else if (e.type === 'razed') this.razeBuilding(e.b);
+      else if (e.type === 'treeAdd') this.addTree(e.tree);
+      else if (e.type === 'treeFall') this.startFall(e.tree);
+      else if (e.type === 'rock') {
+        const m = this.rviews.get(e.rock.id);
+        if (m) {
+          if (e.rock.amount <= 0) { this.dyn.remove(m); this.rviews.delete(e.rock.id); }
+          else m.scale.setScalar(0.75 + 0.75 * (e.rock.amount / e.rock.max));
+        }
+      }
+    }
+    w.events.length = 0;
+
+    this.treeT -= dt;
+    if (this.treeT <= 0) {
+      this.treeT = 1;
+      for (const t of w.trees.values()) if (t._slot !== undefined && Math.abs(t.growth - t._shown) > 0.015) this.setTreeMatrix(t, 0);
+    }
+
+    this.syncBuildings();
+    this.syncUnits(dt);
+    if (w.battle) this.syncBattle(dt, cam);
+    else this.greetings(dt);
+    this.syncFields();
+    this.syncRoadSites();
+    this.updateEffects(dt);
+
+    // wind, drifting clouds, rippling water
+    this.mats.uniforms.uTime.value += realDt;
+    this.lighting.tick(realDt);
+    this.updateBirds(dt > 0 ? realDt : 0);
+    this.updateButterflies(dt > 0 ? realDt : 0, cam);
+    this.updateNight(realDt, cam);
+    // the water plane itself stays dead level at y = 0 (the shore shaders rely on that);
+    // the waves' rise and fall up the beach is drawn from this clock
+    this.seaTime.value += realDt;
+    if (this.sel.visible) { const u = this.selMat.uniforms.uIn; u.value = Math.min(1, u.value + realDt * 5); }
+    const n = this.waterMat.normalMap;
+    n.offset.x += realDt * 0.006;
+    n.offset.y += realDt * 0.0035;
+
+    // the sun's shadow frustum follows the camera
+    this.lighting.follow(cam.tx, 0, cam.tz, Math.max(16, Math.min(60, cam.dist * 0.85)));
+  }
+}

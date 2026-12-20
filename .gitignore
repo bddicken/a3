@@ -1,0 +1,5 @@
+node_modules
+dist
+# local tool settings and working screenshots
+.claude/
+preview/

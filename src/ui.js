@@ -1,0 +1,362 @@
+// DOM heads-up display: stores, people, speed, build menu, selected building — and the workshop drawer of demo tools.
+
+import { BUILDINGS, BUILD_GROUPS, RES, RES_NAMES, RES_GROUPS, SOLDIERS, SOLDIER_KINDS } from './world.js';
+import { STYLES, STYLE_ORDER } from './styles.js';
+import { bIconHtml, rIconHtml, uIconHtml } from './icons.js';
+
+const $ = (id) => document.getElementById(id);
+// Every picture in the HUD (buildings and the road, goods, villagers and soldiers) is a small
+// rendering of the game's own models: see icons.js. The palette is not used: the pictures are
+// taken in fixed daylight, whatever the look. `team` (0 or 1) dresses a soldier in an army's colours.
+const bIcon = (key) => bIconHtml(key);
+const rIcon = (r) => rIconHtml(r);
+const uIcon = (kind, P, team) => uIconHtml(kind, team);
+const rName = (r) => RES_NAMES[r] || r;
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+export { bIcon, rIcon, uIcon };
+
+const SPEED_ICONS = [
+  [0, 'Pause (Space)', '<svg viewBox="0 0 16 14"><rect x="3.2" y="2" width="3.4" height="10" rx="1" fill="currentColor"/><rect x="9.4" y="2" width="3.4" height="10" rx="1" fill="currentColor"/></svg>'],
+  [1, 'Normal speed', '<svg viewBox="0 0 16 14"><path d="M4.5 1.8l8 5.2-8 5.2z" fill="currentColor"/></svg>'],
+  [2, 'Double speed', '<svg viewBox="0 0 16 14"><path d="M1.5 2l6.5 5-6.5 5zM8.5 2L15 7l-6.5 5z" fill="currentColor"/></svg>'],
+  [4, 'Four times speed', '<svg viewBox="0 0 22 14" style="width:22px"><path d="M1 2l6.5 5L1 12zM8 2l6.5 5L8 12zM15 2l6.5 5-6.5 5z" fill="currentColor"/></svg>'],
+];
+const SPEAKER = '<svg viewBox="0 0 16 14"><path d="M2 5h2.8l4-3.2v10.4l-4-3.2H2z" fill="currentColor"/><path class="wave" d="M11 4.6c1.2 1.3 1.2 3.5 0 4.8M13 2.6c2.2 2.4 2.2 6.4 0 8.8" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>';
+const NOTE = '<svg viewBox="0 0 16 14"><path d="M6 10.8V2.6l7-1.4v8.2" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/><ellipse cx="4.2" cy="10.9" rx="2.1" ry="1.6" fill="currentColor"/><ellipse cx="11.2" cy="9.5" rx="2.1" ry="1.6" fill="currentColor"/></svg>';
+const ARROW = '<svg class="arrow" viewBox="0 0 16 16"><path d="M2 8h11M8.5 3.5L13 8l-4.5 4.5" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const RAZE = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3.2 15.2l7-7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M8.3 3.1l6.6 6.6-2.4 2.4-6.6-6.6z" fill="currentColor"/></svg>';
+const WARN = '<svg viewBox="0 0 18 18"><path d="M9 1.8l7.6 13.7H1.4z" fill="#c8432e" stroke="#8f2618" stroke-width="1" stroke-linejoin="round"/><path d="M9 6.5v4.3" stroke="#fff3d6" stroke-width="1.8" stroke-linecap="round"/><circle cx="9" cy="13.1" r="1" fill="#fff3d6"/></svg>';
+const BANNER = '<svg viewBox="0 0 24 24"><path d="M6 3v19" stroke="#f1dfb4" stroke-width="2" stroke-linecap="round"/><path d="M7 4h12l-3 4 3 4H7z" fill="#f6cf5c"/></svg>';
+
+// build-menu tabs: a painted colour and a little emblem each
+const TAB_STYLE = { Basics: ['#4f9440', 'plank'], Food: ['#d48a1c', 'bread'], Mining: ['#5f6f8c', 'goldore'], Workshops: ['#b9552a', 'sword'], Town: ['#2f62b8', null] };
+const TAB_FALLBACK = ['#4f9440', '#d48a1c', '#5f6f8c', '#b9552a', '#2f62b8', '#7a3a8a'];
+const GROUP_TITLES = { Building: 'Building materials' };
+
+const store = {
+  get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+
+export function initUI({ world, onTool, onStyle, onTime, onUnitScale, onSpeed, onGraphics, audio }) {
+  let tool = null;
+  let selected = null;
+  let P = STYLES.summer.pal;
+  const GROUPS = world.buildGroups || BUILD_GROUPS; // a level may offer only some of the buildings
+
+  // ------------------------------------------------------------ workshop ----
+  // look presets, time, villager size, sound: demo tooling, kept apart from the game HUD
+
+  const stylesEl = $('styles');
+  for (const key of STYLE_ORDER) {
+    const S = STYLES[key];
+    const b = document.createElement('button');
+    b.dataset.key = key;
+    b.title = `${S.label} — ${S.blurb}`;
+    b.innerHTML = `<span class="sw" style="--sun:${S.sunColor};background:linear-gradient(180deg, ${S.sky} 0 56%, ${S.pal.grassB} 56% 100%)"></span>${S.label.replace(/^Clear |^Moonlit | Day$| Hour$/g, '')}`;
+    b.onclick = () => onStyle(key);
+    stylesEl.append(b);
+  }
+  $('time').oninput = (e) => onTime(+e.target.value);
+  $('uscale').oninput = (e) => onUnitScale(+e.target.value);
+
+  const soundEl = $('sound');
+  const toggle = (label, ico, get, set) => {
+    const b = document.createElement('button');
+    b.innerHTML = `${ico}${label}`;
+    const paint = () => { b.classList.toggle('on', get()); b.setAttribute('aria-pressed', get()); };
+    b.onclick = () => { audio.start(); set(!get()); paint(); };
+    paint();
+    soundEl.append(b);
+  };
+  toggle('Effects', SPEAKER, () => audio.on, (v) => audio.setOn(v));
+  toggle('Music', NOTE, () => audio.musicOn, (v) => audio.setMusic(v));
+  $('volume').value = audio.volume;
+  $('volume').oninput = (e) => audio.setVolume(+e.target.value);
+  // graphics: four steps, the top one the game as it is meant to look
+  const GFX = ['', 'Low', 'Medium', 'High', 'Best'];
+  const setGraphics = (g) => { $('gfx').value = g; $('gfxname').textContent = GFX[g] || ''; };
+  $('gfx').oninput = (e) => { setGraphics(+e.target.value); onGraphics?.(+e.target.value); };
+
+  // two keys on the top bar open and close the options and the controls card, and remember it
+  const drawer = (btn, panel, key, def) => {
+    const paint = (open) => { panel.hidden = !open; btn.classList.toggle('on', open); btn.setAttribute('aria-expanded', open); };
+    paint(store.get(key, def) === '1');
+    btn.onclick = () => { const open = panel.hidden; paint(open); store.set(key, open ? '1' : '0'); };
+  };
+  const inLevel = document.body.classList.contains('level');
+  $('workbtn').title = inLevel ? 'Options: sound, graphics, and the way back to the menu' : 'Workshop: look, sound, graphics and demo tools';
+  drawer($('workbtn'), $('stylepanel'), inLevel ? 'hv-options' : 'hv-workshop', '0');
+  drawer($('helpbtn'), $('help'), 'hv-help', '1');
+
+  // a clicked button should not keep the keyboard: Space is pause
+  $('hud').addEventListener('click', (e) => { if (e.detail) e.target.closest('button')?.blur(); });
+
+  // --------------------------------------------------------------- speed ----
+
+  const speeds = $('speeds');
+  for (const [v, title, ico] of SPEED_ICONS) {
+    const b = document.createElement('button');
+    b.innerHTML = ico;
+    b.title = title;
+    b.setAttribute('aria-label', title);
+    b.dataset.v = v;
+    b.onclick = () => onSpeed(v);
+    speeds.append(b);
+  }
+
+  // ---------------------------------------------------------- build menu ----
+  // the road, then one tab of buildings at a time; what a thing is and costs shows on hover
+
+  const bar = $('buildbar');
+  const tip = $('tip');
+  const free = (r) => (world.stock[r] || 0) - (world.stockRes[r] || 0);
+  const costHtml = (cost, live) => `<span class="cost">${Object.entries(cost).map(([r, n]) =>
+    `<i${live ? ` data-need="${r}:${n}"` : ''} title="${rName(r)}">${n}${rIcon(r, P)}</i>`).join('')}</span>`;
+  const showTip = (html) => { tip.innerHTML = html; tip.classList.add('show'); };
+  let group = 0;
+
+  function renderBar() {
+    bar.innerHTML = '';
+    const tabs = document.createElement('div');
+    tabs.className = 'tabs'; // the kinds of building: short boards stacked above the buildings
+    GROUPS.forEach(([name], i) => {
+      const [colour, emblem] = TAB_STYLE[name] || [TAB_FALLBACK[i % TAB_FALLBACK.length], null];
+      const t = document.createElement('button');
+      t.innerHTML = `${emblem ? rIcon(emblem, P) : BANNER}${name}`;
+      t.style.setProperty('--c', colour);
+      t.className = i === group ? 'btn-wood on' : 'btn-wood';
+      t.onclick = () => { group = i; audio.play('click'); renderBar(); };
+      tabs.append(t);
+    });
+    const rowEl = document.createElement('div');
+    rowEl.className = 'items wood';
+    const add = (key, name, cost, hover, extra = '') => {
+      const b = document.createElement('button');
+      b.dataset.tool = key;
+      b.innerHTML = `${bIcon(key, P)}<span class="nm">${name}</span>${cost}${extra}`;
+      b.onclick = () => onTool(tool === key ? null : key);
+      b.onmouseenter = () => showTip(hover);
+      b.onmouseleave = showToolTip;
+      if (tool === key) b.classList.add('on');
+      rowEl.append(b);
+    };
+    for (const key of GROUPS[group][1]) {
+      const d = BUILDINGS[key];
+      add(key, d.short || d.name, costHtml(d.cost, true), `<b>${d.name}</b><span>${d.desc}</span>${costHtml(d.cost)}`);
+    }
+    // the road is always the last tile, at the far right; the buildings of the open group fill in to its left
+    const sep = document.createElement('div');
+    sep.className = 'sep';
+    rowEl.append(sep);
+    add('road', 'Road', costHtml({ stone: 1 }, true),
+      `<b>Road</b><span>Villagers walk faster on roads.</span>${costHtml({ stone: 1 })}<span>a tile</span>`, '<kbd class="key">R</kbd>');
+    bar.append(tabs, rowEl);
+    document.documentElement.style.setProperty('--build-h', `${bar.offsetHeight}px`); // the building panel sits above the menu, however tall it is
+    paintCosts();
+  }
+
+  // what you are holding, and how to put it down
+  function showToolTip() {
+    if (!tool) return tip.classList.remove('show');
+    showTip(tool === 'road'
+      ? '<b>Road</b><span>Drag across the ground to plan it</span><span><kbd>Shift</kbd> drag to remove · <kbd>Esc</kbd> done</span>'
+      : `<b>${BUILDINGS[tool].name}</b><span>Click to place — the pale tile is its doorstep${tool === 'farm' ? ', the gold ones its fields' : ''}</span><span><kbd>Shift</kbd> place more · <kbd>Esc</kbd> cancel</span>`);
+  }
+
+  // costs you cannot cover yet show red (you may still plan the building)
+  function paintCosts() {
+    for (const el of bar.querySelectorAll('[data-need]')) {
+      const [r, n] = el.dataset.need.split(':');
+      el.classList.toggle('lack', free(r) < +n);
+    }
+  }
+
+  // --------------------------------------------------------------- stores ----
+  // the building goods always show; everything else appears once you have some
+
+  function renderStock() {
+    $('stock').innerHTML = (world.resGroups || RES_GROUPS).map(([name, list], gi) =>
+      `<div class="resgroup" data-group="${name}" title="${GROUP_TITLES[name] || name}">` + list.map((r) =>
+        `<div class="res${gi ? ' opt' : ''}" title="${rName(r)}">${rIcon(r, P)}<b data-res="${r}">0</b></div>`).join('') + '</div>').join('');
+    paintStock(true);
+  }
+  function paintStock(force) {
+    for (const el of $('stock').querySelectorAll('[data-res]')) {
+      const n = world.stock[el.dataset.res] || 0;
+      if (el.textContent !== String(n)) el.textContent = n;
+      el.parentNode.classList.toggle('zero', !n);
+    }
+    fitStock(force);
+  }
+
+  // A wrapped row keeps the full width it was offered; pull the panel back in around the goods.
+  let stockSig = '';
+  // The stores are always one line. If there are more kinds of goods than the window has room for, the whole
+  // row is drawn a little smaller (down to half size) rather than wrapping on to a second line.
+  function fitStock(force) {
+    const el = $('stock');
+    const top = $('top'), bar = $('topbar'), status = $('status');
+    // (the people counter beside it is part of the sum: when it grows, the stores have less room)
+    const sig = [...el.querySelectorAll('[data-res]')].map((b) => (b.offsetParent ? b.textContent.length : 'x')).join('') + innerWidth + document.readyState + status.offsetWidth;
+    if (sig === stockSig && !force) return;
+    stockSig = sig;
+    el.style.setProperty('--fit', 1);
+    const beside = getComputedStyle(top).flexWrap === 'nowrap' ? status.offsetWidth + 12 : 0;
+    const room = top.clientWidth - beside - (bar.offsetWidth - el.offsetWidth) - 1;
+    let fit = 1;
+    for (let k = 0; k < 4 && el.scrollWidth > room && fit > 0.5; k++) {
+      fit = Math.max(0.5, fit * (room / el.scrollWidth) * 0.99);
+      el.style.setProperty('--fit', fit.toFixed(3));
+    }
+  }
+  window.addEventListener('resize', () => fitStock(true));
+
+  // ---------------------------------------------------- selected building ----
+
+  const icon = (r, cls = '') => `<span class="ico${cls}" title="${rName(r)}">${rIcon(r, P)}</span>`;
+  const good = (r, n, of) => `<span class="good${n > 0 ? '' : ' zero'}" title="${rName(r)}">${rIcon(r, P)}<b>${n}</b>${of == null ? '' : `<small>/ ${of}</small>`}</span>`;
+  const goods = (list, n, of) => `<div class="goods">${list.map((r) => good(r, n(r), of && of(r))).join('')}</div>`;
+  const have = (r) => (r === 'horse' && world.horses ? world.horses() : free(r)); // horses wait at the stables, not in the store
+  const kv = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
+  let trade = { give: 'stone', get: 'plank' };
+  let lastInfo = '';
+
+  let razeArm = null, razeT = 0; // the building whose Demolish button has been pressed once
+  function renderInfo() {
+    const el = $('info');
+    const b = selected;
+    el.hidden = !b;
+    if (!b) { lastInfo = ''; return; }
+    const d = b.def;
+    let frac = null; // how far along the bar is; painted outside the markup so it can move without a rebuild
+    let html = `<div class="wood"><div class="head"><span class="pic">${bIcon(b.type, P)}</span><h2>${d.name}</h2><button class="x" data-act="close" title="Close (Esc)" aria-label="Close">×</button></div><div class="body"><p>${d.desc}</p>`;
+    if (b.cutOff > world.time) html += `<p class="warn">${WARN}<span>Carriers cannot find a way here. Clear the trees or build nearer the village.</span></p>`;
+    if (b.state === 'site') {
+      frac = b.progress;
+      html += `<h3>Under construction</h3><div class="bar"><i></i></div>` + goods(Object.keys(d.cost), (r) => b.delivered[r], (r) => d.cost[r]);
+    } else if (b.type === 'storehouse') {
+      for (const [name, list] of RES_GROUPS) {
+        const have = list.filter((r) => world.stock[r] > 0);
+        if (have.length) html += `<h3>${GROUP_TITLES[name] || name}</h3><div class="grid">${have.map((r) => good(r, world.stock[r])).join('')}</div>`;
+      }
+    } else {
+      const ins = d.in || [], outs = Object.keys(b.out);
+      if (d.accept) html += `<h3>${b.type === 'inn' ? 'Larder' : 'In stock'}</h3>` + goods(d.accept, (r) => b.inp[r]);
+      if (ins.length || outs.length) {
+        html += '<div class="flow">' +
+          (ins.length ? `<div class="slot"><h3>Needs</h3>${goods(ins, (r) => b.inp[r])}</div>${ARROW}` : '') +
+          (outs.length ? `<div class="slot"><h3>${ins.length ? 'Makes' : 'Ready'}</h3>${goods(outs, (r) => b.out[r])}</div>` : '') + '</div>';
+      }
+      if (d.in) { frac = b.work / (d.work || 7); html += '<div class="bar"><i></i></div>'; }
+      if (d.worker) {
+        let cls = '', text = 'Worker on the way';
+        if (b.staffed && (!d.in || b.active)) { cls = ' ok'; text = b.type === 'inn' ? 'Serving' : d.in ? 'Working' : 'At work'; }
+        else if (b.staffed) {
+          const miss = d.in.filter((r) => !(b.inp[r] > 0));
+          cls = ' wait';
+          text = miss.length ? `Waiting for ${miss.map((r) => icon(r)).join('')}` : 'Waiting for pick-up';
+        }
+        html += `<div class="state${cls}">${text}</div>`;
+      }
+      if (b.type === 'farm') html += kv('Ripe fields', `${b.fields.filter((f) => f.stage === 'ripe').length} / ${b.fields.length}`);
+      if (b.type === 'inn') html += kv('Meals served', world.meals);
+      if (d.train) {
+        html += kv(`${icon('gold')}Gold in store`, free('gold')) + '<div class="acts two">' + d.train.map((k) =>
+          `<button class="act unit" data-act="train" data-arg="${k}" title="Train a ${k} for 1 gold" ${free('gold') < 1 ? 'disabled' : ''}>${uIcon(k, P)}<span class="nm">${cap(k)}</span><span class="cost">1${icon('gold')}</span></button>`).join('') + '</div>';
+      }
+      if (d.recruit) {
+        html += '<h3>Recruit</h3><div class="acts">' + Object.entries(SOLDIERS).map(([k, s]) => {
+          const kit = Object.keys(s.kit).map((r) => `<span class="ico${have(r) < s.kit[r] ? ' lack' : ''}" title="${rName(r)}: ${have(r)} ${r === 'horse' ? 'at the stables' : 'in store'}">${rIcon(r, P)}</span>`).join('');
+          return `<button class="act" data-act="recruit" data-arg="${k}" ${world.canRecruit(k) ? '' : 'disabled'}>${uIcon(k, P)}<span class="nm">${s.name}</span><span class="kit">${kit}</span><span class="seal">+</span></button>`;
+        }).join('') + '</div>';
+      }
+      if (d.trade) {
+        const opts = (sel) => RES.filter((r) => r !== 'horse').map((r) => `<option value="${r}"${r === sel ? ' selected' : ''}>${rName(r)}</option>`).join('');
+        const ok = free(trade.give) >= 10 && trade.give !== trade.get;
+        html += `<div class="trade"><span>Give <b>10</b></span>${icon(trade.give)}<select data-sel="give" aria-label="Give">${opts(trade.give)}</select></div>` +
+          `<div class="trade"><span>Get <b>5</b></span>${icon(trade.get)}<select data-sel="get" aria-label="Get">${opts(trade.get)}</select></div>` +
+          `<button class="act primary btn-wood paint" data-act="trade" ${ok ? '' : 'disabled'}>Trade <small>${free(trade.give)} ${rName(trade.give).toLowerCase()} in store</small></button>`;
+      }
+    }
+    // pulling it down: asked for twice, so a slip of the hand costs nothing
+    if (world.canDemolish(b)) {
+      const sure = razeArm === b;
+      html += `<button class="raze${sure ? ' sure' : ''}" data-act="raze" title="${b.state === 'site' ? 'Give up this building site' : 'Pull this building down'}: half its timber and stone come back">${RAZE}${sure ? 'Pull it down?' : 'Demolish'}</button>`;
+    }
+    html += '</div></div>';
+    if (html !== lastInfo) { // leave the buttons alone unless something changed
+      lastInfo = html;
+      el.innerHTML = html;
+    }
+    const fill = el.querySelector('.bar i');
+    if (fill && frac != null) fill.style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`;
+  }
+
+  $('info').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn || btn.disabled || !selected) return;
+    const { act, arg } = btn.dataset;
+    if (act === 'close') return void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); // the game's own way out
+    if (act === 'raze') {
+      clearTimeout(razeT);
+      if (razeArm !== selected) {
+        razeArm = selected;
+        razeT = setTimeout(() => { razeArm = null; renderInfo(); }, 3500);
+        return void renderInfo();
+      }
+      razeArm = null;
+      world.demolish(selected);
+      return void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); // nothing is chosen any more
+    }
+    if (act === 'train') world.train(selected, arg);
+    else if (act === 'recruit') world.recruit(selected, arg);
+    else if (act === 'trade') world.trade(selected, trade.give, trade.get);
+    renderInfo();
+  });
+  $('info').addEventListener('change', (e) => {
+    const sel = e.target.dataset.sel;
+    if (sel) { trade = { ...trade, [sel]: e.target.value }; renderInfo(); }
+  });
+
+  renderBar();
+  renderStock();
+  let popHtml = '';
+
+  return {
+    setGraphics,
+    setTool(t) {
+      tool = t;
+      // a building picked some other way (a hotkey, say) brings its own tab forward
+      const g = GROUPS.findIndex(([, list]) => list.includes(t));
+      if (g >= 0 && g !== group) { group = g; renderBar(); }
+      for (const b of bar.querySelectorAll('.items button')) b.classList.toggle('on', b.dataset.tool === t);
+      showToolTip();
+    },
+    setStyle(key) {
+      P = STYLES[key].pal;
+      for (const b of stylesEl.children) b.classList.toggle('on', b.dataset.key === key);
+      $('styleblurb').textContent = STYLES[key].blurb;
+      $('time').value = STYLES[key].time;
+      renderBar();
+      renderStock();
+      lastInfo = popHtml = '';
+    },
+    setSpeed(v) {
+      for (const b of speeds.children) b.classList.toggle('on', +b.dataset.v === v);
+      document.body.classList.toggle('paused', !v);
+    },
+    select(b) { if (b !== selected) razeArm = null; selected = b; renderInfo(); },
+    update() {
+      paintStock();
+      paintCosts();
+      const count = (f) => world.units.filter(f).length;
+      const carriers = count((u) => u.kind === 'carrier'), builders = count((u) => u.kind === 'builder'), soldiers = count((u) => SOLDIER_KINDS.includes(u.kind));
+      const chip = (k, name, n) => `<span class="chip" title="${name}">${uIcon(k, P)}<b>${n}</b></span>`;
+      const pop = chip('carrier', 'Carriers', carriers) + chip('builder', 'Builders', builders) +
+        chip('worker', 'Workers', world.units.length - carriers - builders - soldiers) + chip('soldier', 'Soldiers', soldiers);
+      if (pop !== popHtml) $('pop').innerHTML = popHtml = pop;
+      if (selected) renderInfo();
+    },
+  };
+}

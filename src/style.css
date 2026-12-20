@@ -1,0 +1,326 @@
+/* Axe & Acre HUD: dark timber boards and blocks of castle stone; the materials are in ui-theme.css.
+   Each area is one board; stones are the counters, keys and buttons set on it. */
+@import './ui-theme.css';
+
+:root {
+  --accent: var(--red);
+  --gap: 12px;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #bfe3f2; }
+body { font: 13px/1.35 var(--sans); color: var(--on-wood); -webkit-font-smoothing: antialiased; user-select: none; }
+
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: default; }
+#game.tool { cursor: crosshair; }
+#game.grab { cursor: grabbing; }
+
+/* boards cannot cast their own shadow (their sawn ends are a mask), so the groups they sit in cast it */
+#hud { position: fixed; inset: 0; pointer-events: none; }
+/* the build bar scrolls sideways when the window is narrow, so its board is drawn on the element itself and the
+   shadow comes from the bar around it */
+#buildbar { filter: var(--drop); }
+#buildbar .items { filter: none; background: var(--board); -webkit-mask: var(--board-mask); mask: var(--board-mask); box-shadow: var(--board-edge); }
+#buildbar .items::before { display: none; }
+#hud :is(.panel, .wood, .stone, .workshop, button, input, select, a) { pointer-events: auto; }
+#hud [hidden] { display: none !important; }
+#hud button { font-family: var(--sans); }
+#hud button:focus-visible, #hud input:focus-visible, #hud select:focus-visible, #hud a:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+#hud svg { display: block; }
+img.bpic, img.rpic, img.upic { display: block; object-fit: contain; }
+
+/* ------------------------------------------------------------------ top ---- */
+
+#top { position: absolute; top: var(--gap); left: var(--gap); right: var(--gap); display: flex; align-items: flex-start; justify-content: space-between; gap: var(--gap); }
+/* one board, as tall as the stores need */
+#topbar { position: relative; display: flex; align-items: flex-start; gap: 0 8px; height: 40px; padding: 0 22px; min-width: 0; }
+.crest { width: 26px; height: 30px; filter: drop-shadow(0 1px 1px rgba(10, 4, 0, 0.6)); }
+
+/* always one line: when there are many kinds of goods the bar tightens (see fitStock in ui.js), it never wraps */
+#stock { display: flex; flex-wrap: nowrap; gap: 0 calc(14px * var(--fit, 1)); min-width: 0; padding: 0; white-space: nowrap; }
+/* the stores are counted straight on the board, a little space between one kind of goods and the next */
+.resgroup { display: flex; flex-wrap: nowrap; flex: none; gap: 0 calc(4px * var(--fit, 1)); align-items: center; height: 40px; }
+.resgroup:empty, .resgroup:not(:has(.res:not(.opt.zero))) { display: none; }
+.res { display: flex; flex: none; align-items: center; gap: calc(4px * var(--fit, 1)); height: 40px; padding: 0 calc(2px * var(--fit, 1)); font-variant-numeric: tabular-nums; }
+.res :is(svg, img) { width: calc(26px * var(--fit, 1)); height: calc(26px * var(--fit, 1)); }
+.res b { font: 700 calc(11px + 3.5px * var(--fit, 1)) / 1 var(--sans); min-width: 9px; letter-spacing: -0.01em; color: var(--on-wood-strong); }
+.res.zero { opacity: 0.5; }
+.res.opt.zero { display: none; }
+.res:hover b, .chip:hover b { color: #fff; }
+
+#status { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 22px; flex: none; }
+#pop { display: flex; gap: 6px; height: 40px; }
+.chip { display: flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.chip :is(svg, img) { width: 32px; height: 32px; }
+.chip b { font: 700 14.5px/1 var(--sans); min-width: 15px; color: var(--on-wood-strong); }
+
+/* a row of stone keys in a slot cut into the board; the chosen one is painted red */
+.seg { display: flex; gap: 3px; padding: 3px; background: rgba(6, 2, 0, 0.55); box-shadow: var(--bevel-recess); }
+.seg button {
+  display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 30px; height: 24px; padding: 0 7px; border: 0; border-radius: 2px;
+  background: var(--tex-block) var(--gx, 0) var(--gy, 0) / 240px 240px; color: #33302a; font: 700 12px var(--sans); text-shadow: var(--engrave); cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 -2px 0 rgba(30, 26, 18, 0.3);
+  transition: transform 0.08s, filter 0.1s;
+}
+.seg button:nth-child(2) { --gx: -70px; --gy: -110px; }
+.seg button:nth-child(3) { --gx: -150px; --gy: -30px; }
+.seg button:nth-child(4) { --gx: -20px; --gy: -190px; }
+.seg button svg { width: 16px; height: 14px; }
+.seg button:hover { filter: brightness(1.08); }
+.seg button:active { transform: translateY(1px); }
+.seg button.on {
+  background: linear-gradient(180deg, rgba(226, 96, 70, 0.9), rgba(176, 52, 32, 0.94)), var(--tex-block) var(--gx, 0) var(--gy, 0) / 240px 240px;
+  color: var(--on-paint); text-shadow: 0 -1px 0 rgba(84, 10, 0, 0.7);
+  box-shadow: inset 0 0 0 1.5px var(--gilt), inset 0 3px 4px rgba(70, 8, 0, 0.5);
+}
+
+/* a board hung over the village */
+#paused {
+  position: absolute; top: 128px; left: 50%; transform: translateX(-50%); height: 40px; padding: 0 40px; display: none; align-items: center;
+  font: 700 16px var(--serif); letter-spacing: 0.14em; text-transform: uppercase; color: var(--on-wood-gilt);
+}
+body.paused #paused { display: flex; }
+
+/* ----------------------------------------------------------- build menu ---- */
+
+/* the build menu sits in the bottom right corner and grows to the left; what you are holding is named beside it */
+#bottom { position: absolute; left: var(--gap); right: var(--gap); bottom: var(--gap); display: flex; flex-direction: row-reverse; align-items: flex-end; gap: 10px; }
+#buildbar { position: relative; flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: calc(100vw - 340px); }
+@media (max-width: 1300px) { #bottom { flex-direction: column-reverse; } #buildbar { max-width: calc(100vw - 24px); } }
+
+/* the kinds of building: short boards stacked one above another over the row of buildings, at its right-hand end;
+   the open one is painted in its own colour */
+#buildbar .tabs { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+#buildbar .tabs button {
+  justify-content: flex-start; gap: 6px; height: 26px; padding: 0 18px 0 16px; filter: none; white-space: nowrap;
+  font: 700 10.5px var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-wood);
+}
+#buildbar .tabs button :is(svg, img) { width: 18px; height: 18px; flex: none; }
+#buildbar .tabs button:hover { color: var(--on-wood-strong); filter: brightness(1.12); }
+#buildbar .tabs button.on {
+  color: #fffbea; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.7);
+  --paint: linear-gradient(180deg, color-mix(in srgb, var(--c) 82%, transparent), color-mix(in srgb, var(--c) 92%, #000));
+}
+#buildbar .tabs button.on::before { box-shadow: inset 0 -2px 0 rgba(6, 2, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+
+/* the bar is one broad board; each building stands on it with its price cut in a stone below */
+#buildbar .items { flex: none; max-width: 100%; display: flex; gap: 2px; justify-content: flex-end; height: 80px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 0 22px; }
+#buildbar .items button {
+  position: relative; flex: none; min-width: 80px; height: 80px; padding: 3px 7px 5px; border: 0; background: none; white-space: nowrap;
+  color: var(--on-wood); text-shadow: var(--carve); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px;
+}
+#buildbar .items button > :is(svg, img) { width: 44px; height: 40px; filter: drop-shadow(0 2px 2px rgba(6, 2, 0, 0.6)); transition: transform 0.12s; }
+#buildbar .items .nm { font: 700 11.5px/1.2 var(--sans); white-space: nowrap; }
+#buildbar .items button:hover { background: rgba(255, 226, 170, 0.09); color: var(--on-wood-strong); }
+#buildbar .items button:hover > :is(svg, img) { transform: translateY(-2px) scale(1.08); }
+#buildbar .items button:active > :is(svg, img) { transform: none; }
+#buildbar .items button.on { background: rgba(240, 194, 82, 0.16); box-shadow: var(--inlay-gilt); color: var(--on-wood-gilt); }
+#buildbar .items button:disabled { opacity: 0.45; filter: grayscale(0.8); cursor: default; }
+/* a price is a count, so it is cut in stone like the stores */
+/* what a thing costs: counted straight on the board, like the stores */
+.cost { color: var(--on-wood-strong); text-shadow: var(--carve); }
+#buildbar .cost { display: flex; align-items: center; gap: 6px; height: 16px; margin-top: 1px; padding: 0; font: 700 11.5px/1 var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cost i { display: inline-flex; align-items: center; gap: 1px; font-style: normal; }
+.cost i :is(svg, img) { width: 19px; height: 19px; }
+.cost i.lack { color: #ff8d73; }
+#buildbar .key { position: absolute; top: 4px; right: 4px; }
+#buildbar .sep { flex: none; width: 2px; margin: 10px 4px; background: linear-gradient(90deg, rgba(6, 2, 0, 0.6) 50%, rgba(255, 226, 170, 0.14) 50%); }
+
+/* hover card for the build menu: a board */
+#tip {
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 2px 10px; max-width: min(540px, calc(100vw - 24px)); min-height: 40px; padding: 4px 24px;
+  font-size: 12.5px; font-weight: 600; text-align: center; opacity: 0; transform: translateY(4px); transition: opacity 0.12s, transform 0.12s;
+}
+#tip.show { opacity: 1; transform: none; }
+#tip b { font: 700 15px var(--serif); color: var(--on-wood-gilt); }
+#tip .cost { display: inline-flex; gap: 7px; padding: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+#tip .cost i :is(svg, img) { width: 20px; height: 20px; }
+#tip kbd { margin: 0 1px; }
+
+/* ------------------------------------------------------ selected building ---- */
+
+/* one board: the name along the top, what the building is doing below */
+/* the chosen building's panel: on the right, above the build menu */
+/* what you clicked on: bottom left, clear of the build menu on the right */
+#info { --lift: var(--gap); position: absolute; left: var(--gap); bottom: var(--lift); width: 280px; max-height: calc(100vh - var(--lift) - 70px); display: flex; flex-direction: column; }
+body.level #info { max-height: calc(100vh - var(--lift) - 330px); } /* the goals board hangs above it */
+#info > .wood { min-height: 0; display: flex; flex-direction: column; }
+#info .head { flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 2px 18px 0 22px; box-shadow: 0 1px 0 rgba(6, 2, 0, 0.55), 0 2px 0 rgba(255, 226, 170, 0.1); }
+#info .head .pic { flex: none; width: 36px; height: 34px; display: grid; place-items: center; }
+#info .head .pic :is(svg, img) { width: 36px; height: 34px; filter: drop-shadow(0 1px 2px rgba(6, 2, 0, 0.6)); }
+#info h2 { flex: 1; margin: 0; font: 700 16.5px/1.1 var(--serif); color: var(--on-wood-strong); }
+#info .x {
+  flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 2px; background: var(--mat-stone); color: #33302a; font: 700 15px/1 var(--sans); cursor: pointer;
+  box-shadow: var(--bevel-stone);
+}
+#info .x:hover { background: linear-gradient(180deg, rgba(226, 96, 70, 0.9), rgba(176, 52, 32, 0.94)), var(--mat-stone); color: #fff; text-shadow: none; }
+#info .body { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 226, 170, 0.3) transparent; padding: 9px 20px 13px 22px; }
+#info p { margin: 0 0 8px; color: var(--on-wood); font-size: 12.5px; line-height: 1.4; }
+#info p.warn {
+  display: flex; gap: 7px; align-items: flex-start; padding: 6px 8px; border-radius: 2px; color: #7c1d10; font-weight: 700; text-shadow: none;
+  background: linear-gradient(180deg, rgba(253, 226, 204, 0.9), rgba(246, 205, 180, 0.9)), var(--mat-stone); box-shadow: inset 0 0 0 1px rgba(200, 67, 46, 0.7), 0 0 0 1px var(--stone-edge);
+}
+#info p.warn svg { flex: none; width: 17px; height: 17px; margin-top: 1px; }
+#info h3 { margin: 10px 0 4px; font: 700 10px var(--sans); letter-spacing: 0.1em; text-transform: uppercase; color: var(--on-wood-soft); }
+#info h3:first-child { margin-top: 0; }
+#info .kv { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid var(--line); font-size: 12.5px; }
+#info .kv span { display: flex; align-items: center; gap: 5px; color: var(--on-wood-soft); }
+#info .kv b { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.ico { display: inline-flex; }
+.ico :is(svg, img) { width: 22px; height: 22px; }
+.ico.lack { opacity: 0.5; filter: grayscale(1) brightness(1.2); }
+
+/* a good with its count: a small stone */
+.good { display: inline-flex; align-items: center; gap: 5px; padding: 2px 0; color: var(--on-wood-strong); text-shadow: var(--carve); font-variant-numeric: tabular-nums; }
+.good :is(svg, img) { width: 26px; height: 26px; }
+.good b { font: 700 13.5px/1 var(--sans); min-width: 9px; }
+.good.zero { color: var(--on-wood-soft); }
+.good.zero :is(svg, img) { opacity: 0.45; filter: grayscale(0.7); }
+.good small { font-size: 11px; color: var(--on-wood-soft); }
+#info .goods { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+#info .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 8px; }
+
+/* needs → makes */
+#info .flow { display: flex; align-items: stretch; gap: 6px; margin-bottom: 7px; }
+#info .slot { flex: 1; min-width: 0; padding: 5px 6px 6px; background: rgba(6, 2, 0, 0.32); box-shadow: var(--bevel-recess); }
+#info .slot h3 { margin: 0 0 4px; }
+#info .flow .arrow { align-self: center; flex: none; width: 16px; height: 16px; color: var(--on-wood-gilt); filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.6)); }
+#info .bar { height: 8px; background: rgba(6, 2, 0, 0.6); box-shadow: var(--bevel-recess); overflow: hidden; margin: 0 0 7px; }
+#info .bar i { display: block; height: 100%; width: 0; background: linear-gradient(180deg, #ffe07a, #e3a52c); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5); transition: width 0.25s linear; }
+#info .state { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; margin-bottom: 2px; }
+#info .state::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #9a9080; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 0 0 1px rgba(0, 0, 0, 0.7); }
+#info .state.ok::before { background: #6cc840; }
+#info .state.wait::before { background: #f0b020; }
+#info .state .ico :is(svg, img) { width: 20px; height: 20px; }
+#info .state + .kv { margin-top: 7px; }
+
+/* actions: stones to press */
+#info .acts { display: grid; gap: 5px; }
+#info .acts.two { grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+/* something to press in the panel (train, recruit): a trough cut in the board, lit with a gilt line under the pointer */
+#info .act {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; padding: 3px 4px 4px 9px; border: 0; border-radius: 0;
+  background: rgba(6, 2, 0, 0.34); color: var(--on-wood-strong); font: 700 12px var(--sans); text-shadow: var(--carve); cursor: pointer; text-align: left;
+  box-shadow: var(--bevel-recess); transition: transform 0.08s, background 0.1s;
+}
+#info .act .nm { flex: 1; white-space: nowrap; }
+#info .act .kit { display: flex; gap: 1px; }
+#info .act:hover:not(:disabled) { background: rgba(240, 194, 82, 0.2); box-shadow: inset 0 0 0 1.5px rgba(246, 207, 92, 0.9); color: #fff6d8; }
+#info .act:active:not(:disabled) { transform: translateY(1px); }
+#info .act:disabled { cursor: default; background: rgba(6, 2, 0, 0.2); color: var(--on-wood-soft); }
+#info .act:disabled .seal { visibility: hidden; }
+#info .act.unit { flex-direction: column; gap: 1px; padding: 6px 4px 5px; text-align: center; }
+#info .act.unit > :is(svg, img) { width: 44px; height: 44px; }
+#info .act > img.upic { width: 34px; height: 34px; flex: none; margin: -2px 2px -2px -4px; }
+#info .act.unit .cost { display: flex; align-items: center; gap: 2px; font-size: 11px; font-weight: 700; }
+#info .act.unit:disabled > :is(svg, img) { filter: grayscale(1); opacity: 0.45; }
+#info .act.unit:disabled .cost { color: var(--on-wood-soft); }
+
+/* pull the building down: kept small and out of the way; the second press is painted red */
+#info .raze {
+  display: flex; align-items: center; gap: 5px; margin: 12px 0 0 auto; height: 24px; padding: 0 9px 0 6px; border: 0; cursor: pointer;
+  background: rgba(6, 2, 0, 0.34); box-shadow: var(--bevel-recess); color: var(--on-wood-soft); font: 700 11.5px var(--sans); text-shadow: var(--carve);
+}
+#info .raze svg { width: 14px; height: 14px; }
+#info .raze:hover { color: #ffd9cc; box-shadow: inset 0 0 0 1.5px rgba(226, 96, 70, 0.9); }
+#info .raze.sure { color: var(--on-paint); text-shadow: 0 -1px 0 rgba(84, 10, 0, 0.75); background: linear-gradient(180deg, #e26046, #b03420); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 0 0 1px var(--edge); }
+
+/* wax seal: the mark of a primary action */
+.seal {
+  flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #ffe9c4; font: 700 15px/1 var(--sans); text-shadow: none;
+  background: radial-gradient(circle at 34% 28%, #ee7860, var(--red) 55%, var(--red-d));
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.14), inset 0 -2px 2px rgba(80, 10, 0, 0.4), 0 1px 2px rgba(60, 10, 0, 0.5);
+}
+/* the one main action is a red-painted board */
+#info .act.primary {
+  justify-content: center; gap: 8px; min-height: 36px; margin-top: 8px; padding: 4px 18px 5px; border-radius: 0; color: var(--on-paint);
+  font: 700 14px var(--serif); letter-spacing: 0.04em; text-shadow: 0 -1px 0 rgba(84, 10, 0, 0.7); text-align: center;
+  box-shadow: inset 0 -2px 0 rgba(60, 6, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+#info .act.primary small { font: 600 11px var(--sans); opacity: 0.92; letter-spacing: 0; }
+#info .act.primary:disabled { --paint: linear-gradient(rgba(6, 2, 0, 0.35), rgba(6, 2, 0, 0.35)); color: var(--on-wood-soft); text-shadow: var(--carve); box-shadow: none; }
+
+#info .trade { display: grid; grid-template-columns: 54px 22px 1fr; align-items: center; gap: 6px; padding: 3px 0; font-size: 12.5px; color: var(--on-wood-soft); }
+#info .trade b { color: var(--on-wood); font-variant-numeric: tabular-nums; }
+#info .trade .ico :is(svg, img) { width: 26px; height: 26px; }
+#hud select {
+  font: 700 12px var(--sans); color: var(--on-stone); width: 100%; padding: 4px 22px 4px 7px; border-radius: 2px; border: 0; cursor: pointer;
+  appearance: none; -webkit-appearance: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%232b2925' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 7px center / 9px 6px, var(--mat-stone);
+  box-shadow: var(--bevel-stone);
+}
+
+/* ----------------------------------------------------------------- dock ---- */
+
+#dock { position: absolute; left: var(--gap); bottom: var(--gap); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-height: calc(100vh - 110px); }
+/* options and the controls card drop down from their buttons at the right-hand end of the top bar */
+#drops { position: absolute; right: var(--gap); top: 64px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-height: calc(100vh - 64px - var(--build-h, 124px) - var(--gap) * 2); pointer-events: none; }
+#drops > * { pointer-events: auto; }
+#menubtns { margin-left: 2px; }
+#menubtns button { min-width: 28px; }
+#helpbtn { font: 700 15px var(--serif); }
+#dockbtns { display: flex; gap: 6px; }
+/* short boards to press */
+.dockbtn {
+  display: flex; align-items: center; justify-content: center; gap: 5px; height: 28px; min-width: 30px; padding: 0 14px; cursor: pointer;
+  font: 700 11.5px var(--sans); letter-spacing: 0.03em; text-decoration: none; transition: transform 0.08s, filter 0.1s;
+}
+.dockbtn svg { width: 14px; height: 14px; }
+.dockbtn:hover { color: var(--on-wood-strong); filter: brightness(1.2) var(--drop); }
+.dockbtn:active { transform: translateY(1px); }
+.dockbtn.on { color: var(--on-wood-gilt); }
+.dockbtn.on::before { box-shadow: var(--inlay-gilt), inset 0 4px 6px rgba(0, 0, 0, 0.5); }
+
+#help { display: grid; grid-template-columns: auto auto; gap: 0 16px; padding: 0 24px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+#help > div { display: flex; align-items: center; gap: 4px; height: 20px; }
+
+/* The workshop: demo tooling, on the same boards. */
+.workshop { width: 260px; min-height: 0; display: flex; flex-direction: column; font-size: 12px; font-weight: 600; }
+.workshop > .scroll { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 226, 170, 0.35) transparent; padding: 11px 20px 13px 22px; }
+.workshop h2 { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 8px; font: 700 16px var(--serif); color: var(--on-wood-gilt); }
+.workshop h2 small { font: 700 9.5px var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--on-wood-soft); }
+.workshop h3 { margin: 10px 0 5px; font: 700 10px var(--sans); letter-spacing: 0.1em; text-transform: uppercase; color: var(--on-wood-soft); }
+.workshop h2 + h3 { margin-top: 0; }
+#styles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+#styles button {
+  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 3px 3px 4px; border: 0; border-radius: 2px;
+  background: var(--tex-block-dark) var(--gx, 0) var(--gy, 0) / 240px 240px; box-shadow: var(--bevel-stone-dark);
+  color: #f1ede3; font: 700 10px/1.15 var(--sans); text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.6); cursor: pointer; transition: transform 0.08s, filter 0.1s;
+}
+#styles button:nth-child(4n + 2) { --gx: -173px; --gy: -67px; }
+#styles button:nth-child(4n + 3) { --gx: -111px; --gy: -151px; }
+#styles button:nth-child(4n) { --gx: -89px; --gy: -199px; }
+#styles .sw { position: relative; width: 100%; height: 30px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7); }
+#styles .sw::after { content: ''; position: absolute; top: 5px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 6px 1px var(--sun); }
+#styles button:hover { filter: brightness(1.2); }
+#styles button:active { transform: translateY(1px); }
+#styles button.on { filter: none; color: var(--on-wood-gilt); box-shadow: var(--inlay-gilt); }
+#styleblurb { margin: 6px 0 2px; min-height: 1.4em; color: var(--on-wood-soft); font-size: 11.5px; font-style: italic; }
+.workshop label { display: grid; grid-template-columns: 82px 1fr; align-items: center; gap: 8px; margin-top: 7px; color: var(--on-wood); }
+.workshop .seg button { flex: 1; }
+.workshop .seg button:not(.on) svg .wave { display: none; }
+.links { display: flex; gap: 6px; margin-top: 12px; }
+/* the demo tools (look, time of day, villager size) are no part of a level of the game */
+body.level .demo-only, body:not(.level) .level-only { display: none !important; }
+body.level .workshop h2 + h3, body.level .workshop h3 { margin-top: 0; }
+.workshop h3.next, body.level .workshop h3.next { margin-top: 12px; }
+.workshop h3 small { margin-left: 6px; font: inherit; letter-spacing: 0.06em; color: var(--on-wood-gilt); }
+body.battle .liblink.battle { display: none; }
+/* ways out of here: stones */
+.liblink {
+  flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 9px; white-space: nowrap; border-radius: 2px 3px 2px 3px;
+  background: var(--tex-block) var(--gx, 0) var(--gy, 0) / 240px 240px; box-shadow: var(--bevel-stone); color: var(--on-stone); font-weight: 700; text-shadow: var(--engrave); text-decoration: none;
+  transition: transform 0.08s, filter 0.1s;
+}
+.liblink:nth-child(2n) { --gx: -173px; --gy: -67px; }
+.liblink:nth-child(3n) { --gx: -111px; --gy: -151px; }
+.liblink:hover { filter: brightness(1.08); }
+.liblink:active { transform: translateY(1px); box-shadow: var(--bevel-stone-down); }
+
+/* narrow windows: the build menu can reach right across, so what sits bottom left goes above it */
+@media (max-width: 1000px) {
+  #info { --lift: calc(var(--gap) + var(--build-h, 124px) + 56px); }
+  #dock { bottom: 142px; max-height: calc(100vh - 142px - 100px); }
+}
+@media (max-width: 900px) { #top { flex-wrap: wrap; } #paused { top: 180px; } }
