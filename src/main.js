@@ -9,7 +9,7 @@ import { GameAudio } from './audio.js';
 import { initBattleUI } from './battle-ui.js';
 import { LEVELS, initCampaign } from './campaign.js';
 import { initIcons, iconsReady, rushIcons } from './icons.js';
-import { TIERS, BEST } from './quality.js';
+import { PRESETS, BEST, fromPreset, tidy, resolve } from './quality.js';
 import { openGame, saveGame, clearGame, hasGame } from './save.js';
 import { waitFor, allAsked, loadingNow } from './loading.js';
 import { artReady } from './ui-relief.js';
@@ -41,6 +41,7 @@ const MENU = !!LEVEL && !LEVELS[QUERY.get('level')];
 document.body.classList.toggle('battle', BATTLE);
 document.body.classList.toggle('level', !!LEVEL);
 document.body.classList.toggle('menu', MENU);
+document.body.classList.toggle('march', !!LEVEL?.march); // a level with soldiers and no village: nothing to build, nothing in store
 
 // The loading screen is up from the start (index.html) and stays until all of this has arrived: the interface's
 // wood and stone, the world's textures, the first few pictures of the world, the pictures on the buttons, the menu's sign.
@@ -60,6 +61,7 @@ const opened = SAVE_KEY ? openGame(SAVE_KEY, makeWorld) : { world: makeWorld(), 
 const world = opened.world;
 const savedCam = opened.resumed && opened.extra.cam ? opened.extra.cam : null;
 const view = new View(world, scene, renderer);
+view.camera = camera; // (it draws only what this camera can see)
 // How flat the camera may lie. Under fog of war the sky must stay out of the frame (it is the one thing the dark
 // cannot cover), so the top of the picture may not rise to the horizon: half the lens's 30 degrees, and a little over.
 const MIN_PITCH = world.seen ? 0.32 : 0.2;
@@ -105,17 +107,19 @@ function fitCanvas() {
 }
 fitCanvas();
 
-// Keeping it smooth. The graphics setting says what is drawn at all (quality.js); within it the picture
-// is drawn at full sharpness, and only if frames start to run long is it drawn a little smaller and
-// scaled up. When there is room again it goes back, more warily each time it has to come down again.
-// Until the player picks a setting for themselves the game also steps the setting itself down, if the
-// smaller picture was still not enough.
+// Keeping it smooth. The graphics settings say what is drawn at all and how sharply at most (quality.js: four
+// sliders in the options); within them the picture is drawn at that sharpness, and only if frames start to
+// run long is it drawn a little smaller and scaled up. When there is room again it goes back, more warily
+// each time it has to come down again. Until the player moves a slider for themselves the game also steps
+// the settings themselves down, a preset at a time, if the smaller picture was still not enough.
 const screenRatio = Math.min(window.devicePixelRatio, 2);
-let gfx = BEST, gfxAuto = true;
+let tier = BEST, gfxAuto = true; // the preset the game is on, while it is the one choosing
+let gfx = fromPreset(tier, screenRatio); // where the four sliders stand
 try {
-  const g = +localStorage.getItem('hv-gfx'), found = +localStorage.getItem('hv-gfx-found');
-  if (TIERS[g]) { gfx = g; gfxAuto = false; } // the player's own choice
-  else if (TIERS[found]) gfx = found; // what this machine turned out to manage last time
+  const own = localStorage.getItem('hv-gfx-set'), old = localStorage.getItem('hv-gfx'), found = localStorage.getItem('hv-gfx-found');
+  if (own) { gfx = tidy(JSON.parse(own), gfx); gfxAuto = false; } // the player's own choice
+  else if (old && PRESETS[+old]) { gfx = fromPreset(+old, screenRatio); gfxAuto = false; } // (made when there was one slider for it all)
+  else if (found !== null && PRESETS[+found]) { tier = +found; gfx = fromPreset(tier, screenRatio); } // what this machine turned out to manage last time
 } catch {}
 let fullRatio = screenRatio;
 const scaler = { scale: 1, floor: 0.6, avg: 1 / 60, wait: 3, calm: 0, hold: 8, raised: 0 };
@@ -128,31 +132,49 @@ function setScale(k) {
   resize();
   scaler.wait = 1.5; // let the new size settle before judging it
 }
-function setGraphics(level, byPlayer = false) {
-  gfx = TIERS[level] ? level : BEST;
-  const T = TIERS[gfx];
-  if (byPlayer) { gfxAuto = false; try { localStorage.setItem('hv-gfx', gfx); } catch {} }
-  fullRatio = Math.min(screenRatio, T.ratio);
-  scaler.floor = Math.max(0.6, Math.min(1, 1 / fullRatio));
-  post.setQuality(T);
-  view.setQuality(T);
+function applyGraphics() {
+  const Q = resolve(gfx, screenRatio);
+  fullRatio = Q.ratio;
+  // (the picture is not drawn smaller than one pixel to the CSS pixel by the game's own choice, until there is
+  // nothing else left to give up; a player who has set the sliders has said what they will give up)
+  scaler.floor = Math.max(0.6, Math.min(1, (gfxAuto && tier > 0 ? 1 : 0.75) / fullRatio));
+  post.setQuality(Q);
+  view.setQuality(Q);
   scaler.calm = 0; scaler.raised = 0; scaler.avg = 1 / 60;
   setScale(1);
-  ui.setGraphics?.(gfx);
+  ui.setGraphics?.(gfx, gfxAuto ? PRESETS[tier].name : null, !gfxAuto || tier < BEST);
+}
+// The player moves a slider: from then on the settings are theirs.
+function setGraphics(key, value) {
+  gfx = tidy({ ...gfx, [key]: value }, gfx);
+  gfxAuto = false;
+  try { localStorage.setItem('hv-gfx-set', JSON.stringify(gfx)); localStorage.removeItem('hv-gfx'); } catch {}
+  applyGraphics();
+}
+// ...or hands the choice back to the game, which starts again from the best.
+function autoGraphics() {
+  gfxAuto = true; tier = BEST;
+  gfx = fromPreset(tier, screenRatio);
+  try { for (const k of ['hv-gfx-set', 'hv-gfx', 'hv-gfx-found']) localStorage.removeItem(k); } catch {}
+  scaler.hold = 8;
+  applyGraphics();
 }
 function adaptResolution(raw) {
   const s = scaler;
   if (raw > 0.25 || document.hidden) { s.avg = 1 / 60; s.calm = 0; return; } // the page was not being drawn: nothing to learn
-  s.avg += (raw - s.avg) * 0.06;
+  // (one long frame is a hitch, not a slow machine: a shader being made, a crowd arriving. It counts for no more than a
+  // frame half as long again as the run of them, so only frames that stay long bring the picture down.)
+  s.avg += (Math.min(raw, s.avg * 1.5 + 0.004) - s.avg) * 0.06;
   s.raised += raw;
   if ((s.wait -= raw) > 0) return;
   if (s.avg > 1 / 45 && s.scale > s.floor + 0.01) {
     if (s.raised < 6) s.hold = Math.min(120, s.hold * 2); // it was the step up that did it: wait longer next time
     s.calm = 0;
     setScale(Math.max(s.floor, s.scale - 0.12));
-  } else if (s.avg > 1 / 40 && gfxAuto && gfx > 1) {
-    setGraphics(gfx - 1); // as small as the picture goes and still slow: leave something out
-    try { localStorage.setItem('hv-gfx-found', gfx); } catch {}
+  } else if (s.avg > 1 / 40 && gfxAuto && tier > 0) {
+    gfx = fromPreset(--tier, screenRatio); // as small as the picture goes and still slow: leave something out
+    applyGraphics();
+    try { localStorage.setItem('hv-gfx-found', tier); } catch {}
     s.wait = 4;
   } else if (s.avg < 1 / 55 && s.scale < 1) {
     if ((s.calm += raw) > s.hold) { s.calm = 0; s.raised = 0; setScale(Math.min(1, s.scale + 0.12)); }
@@ -171,10 +193,11 @@ const ui = initUI({
   onTime: (t) => view.setTime(t),
   onUnitScale: (s) => (view.unitScale = s),
   onSpeed: setSpeed,
-  onGraphics: (g) => setGraphics(g, true),
+  onGraphics: setGraphics,
+  onGraphicsAuto: autoGraphics,
   audio,
 });
-setGraphics(gfx);
+applyGraphics();
 
 function setTool(t) {
   if (t !== tool) audio.play('click');
@@ -222,7 +245,7 @@ function setRay(ev) {
 
 function pickTile(ev) {
   setRay(ev);
-  const hit = raycaster.intersectObject(view.terrain, false)[0];
+  const hit = raycaster.intersectObject(view.pickGround, false)[0];
   if (!hit) return null;
   const x = Math.floor(hit.point.x), z = Math.floor(hit.point.z);
   return world.inb(x, z) ? { x, z } : null;
@@ -231,7 +254,7 @@ function pickTile(ev) {
 // The point on the ground under the pointer (not snapped to a tile).
 function pickPoint(ev) {
   setRay(ev);
-  const hit = raycaster.intersectObject(view.terrain, false)[0];
+  const hit = raycaster.intersectObject(view.pickGround, false)[0];
   return hit ? hit.point : null;
 }
 
@@ -244,7 +267,7 @@ function planePoint(ev) {
 function roadOk(x, z) {
   const i = world.idx(x, z);
   return world.inb(x, z) && world.seenAt(x, z) && !world.road[i] && !world.bld[i] && !world.rockAt[i] && !world.treeAt[i] && !world.propAt[i] &&
-    !world.fieldAt[i] && world.ground[i] !== 2;
+    !world.fieldAt[i] && world.ground[i] < 2;
 }
 
 function paintRoad(t) {
@@ -270,7 +293,8 @@ function updateHover(ev) {
   if (tool === 'road') return view.setHoverTile(t.x, t.z, (drag.mode === 'road' ? drag.erase : ev.shiftKey) ? world.canRemoveRoad(t.x, t.z) : roadOk(t.x, t.z));
   const d = BUILDINGS[tool];
   const x = t.x - (d.w >> 1), z = t.z - (d.h >> 1);
-  view.setGhost(tool, x, z, d.w, d.h, world.canPlace(tool, x, z), tool === 'farm' ? world.fieldSpots(x, z, d) : null);
+  // (a farm shows where its fields would go, a mine the seam it has to stand on)
+  view.setGhost(tool, x, z, d.w, d.h, world.canPlace(tool, x, z), tool === 'farm' ? world.fieldSpots(x, z, d) : d.seam ? world.seamSpots(d, x, z).filter(([sx, sz]) => sx < x || sz < z || sx >= x + d.w || sz >= z + d.h) : null);
 }
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -433,7 +457,11 @@ const campaign = LEVEL ? initCampaign({
   resumed: opened.resumed, saved: opened.extra.campaign,
   link: levelLink,
   status: levelStatus,
-  onWon() { try { localStorage.setItem(wonKey(LEVEL), '1'); } catch {} },
+  onWon() { world.won = true; try { localStorage.setItem(wonKey(LEVEL), '1'); } catch {} },
+  // a place in the news: the camera goes there
+  onGoto(x, z) { camGoal.tx = x; camGoal.tz = z; glide = 0.9; },
+  // after a defeat: the level from its beginning
+  onRetry() { saving = false; clearGame(SAVE_KEY); location.assign(levelLink(LEVEL)); },
   onBegin() {
     document.body.classList.remove('menu');
     Object.assign(camGoal, savedCam || LEVEL.cam);
@@ -456,7 +484,13 @@ if (LEVEL && !MENU) try { localStorage.setItem(LAST_KEY, LEVEL.id); } catch {}
 let saving = !!SAVE_KEY, saveT = 10;
 function saveNow() {
   if (!saving || !campaign || campaign.menu) return; // nothing to keep until the player has begun
-  saveGame(SAVE_KEY, world, { cam: { ...camGoal }, campaign: campaign.save });
+  if (world.lost) { saving = false; clearGame(SAVE_KEY); return; } // a lost level is begun again, not picked up
+  const extra = { cam: { ...camGoal }, campaign: campaign.save };
+  if (saveGame(SAVE_KEY, world, extra)) return;
+  // The browser gives a page only so much room, and ten villages do not all fit in it. When this one will not go
+  // in, the games kept of other levels make way for it: those already won first (the win itself is kept apart).
+  const others = Object.values(LEVELS).filter((L) => L !== LEVEL && hasGame(saveKey(L))).sort((a, b) => levelStatus(b).won - levelStatus(a).won);
+  for (const L of others) { clearGame(saveKey(L)); if (saveGame(SAVE_KEY, world, extra)) return; }
 }
 // every few seconds, and whenever the page is put away or closed
 window.addEventListener('pagehide', saveNow);
@@ -496,6 +530,9 @@ let uiT = 0;
 let drawn = 0, firstFrames;
 waitFor(new Promise((r) => { firstFrames = r; }).then(() => performance.mark('loaded:frames')).then(iconsReady).then(() => rushIcons(false)), 'icons');
 if (campaign) waitFor(campaign.ready, 'sign');
+// ...and everybody in it has been modelled (on other threads: figures.js) and drawn, close-up shaders and all
+let peopleIn;
+waitFor(new Promise((r) => { peopleIn = r; }), 'people');
 allAsked();
 // Sixty pictures a second is plenty: a faster screen (120 Hz and up) would otherwise have the graphics
 // card draw everything twice as often for no gain that can be seen in a game of this pace.
@@ -507,7 +544,9 @@ function frame(now) {
   last = now;
 
   fitCanvas();
-  const pace = loadingNow() ? 0 : speed; // the world holds still behind the loading screen
+  // the world holds still behind the loading screen, and so does a fight that was saved, behind the title menu
+  const pace = loadingNow() || (campaign?.menu && opened.resumed && world.battle) ? 0 : speed;
+  world.live = !campaign?.menu; // (a level's clock, and what it has in store, wait for the player to begin)
   if (drawn < 1e6 && ++drawn === 4) firstFrames();
   let simDt = dt * pace;
   while (simDt > 1e-6) {
@@ -519,6 +558,7 @@ function frame(now) {
   updateCamera(dt);
   view.update(dt * pace, cam, dt);
   post.render(view.lighting);
+  if (peopleIn && drawn >= 2 && !view.unmade) { post.warm(); post.warm(view.warmObjects()); peopleIn(); peopleIn = null; } // (behind the loading screen still)
   updateSound(dt);
 
   uiT -= dt;
@@ -530,7 +570,7 @@ requestAnimationFrame(frame);
 
 // handy for poking at things from the console
 window.game = {
-  world, view, cam, camGoal, camera, setStyle, setTool, setSpeed, renderer, post, audio, battleUI, armyUI, campaign, saveNow,
+  THREE, world, view, cam, camGoal, camera, setStyle, setTool, setSpeed, renderer, post, audio, battleUI, armyUI, campaign, saveNow,
   // advance and draw by hand: tick(seconds of game time, frames)
   tick(sec = 1 / 60, frames = 1) {
     fitCanvas();

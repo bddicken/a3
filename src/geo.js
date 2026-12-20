@@ -247,6 +247,89 @@ export class Geo {
   }
 }
 
+// A model comes from the kit with every triangle keeping three corners of its own, so where triangles meet the
+// graphics card works the same corner out several times over (six times, on a rounded surface). Welding gives
+// the triangles that meet at a corner one corner between them: the same picture, for half the work or less.
+// (Only corners alike in every way are joined: a hard edge, or a seam in the texture, stays two.) The triangles
+// keep their order, so a model can still be drawn up to a point, as a building site is.
+export function weld(geo, tol = 1e-4) {
+  if (geo.index) return geo;
+  const names = Object.keys(geo.attributes), attrs = names.map((k) => geo.attributes[k]);
+  const n = attrs[0].count, width = attrs.reduce((sum, a) => sum + a.itemSize, 0);
+  // each corner as a row of whole numbers (to the tolerance), to be compared exactly
+  const q = new Int32Array(n * width);
+  let col = 0;
+  for (const a of attrs) {
+    const arr = a.array, sz = a.itemSize, k = arr instanceof Float32Array ? 1 / tol : 1;
+    for (let i = 0; i < n; i++) for (let j = 0; j < sz; j++) q[i * width + col + j] = Math.round(arr[i * sz + j] * k);
+    col += sz;
+  }
+  let cap = 16;
+  while (cap < n * 2) cap <<= 1;
+  const table = new Int32Array(cap).fill(-1), first = new Uint32Array(n), index = new Uint32Array(n);
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    const o = i * width;
+    let h = 0x811c9dc5;
+    for (let j = 0; j < width; j++) { h = Math.imul(h ^ q[o + j], 0x01000193); h ^= h >>> 13; }
+    for (let s = h & (cap - 1); ; s = (s + 1) & (cap - 1)) {
+      const t = table[s];
+      if (t < 0) { table[s] = count; first[count] = i; index[i] = count++; break; }
+      const p = first[t] * width;
+      let same = true;
+      for (let j = 0; j < width && same; j++) same = q[p + j] === q[o + j];
+      if (same) { index[i] = t; break; }
+    }
+  }
+  const out = new THREE.BufferGeometry();
+  names.forEach((name, ai) => {
+    const a = attrs[ai], sz = a.itemSize, from = a.array, arr = new from.constructor(count * sz);
+    for (let u = 0; u < count; u++) { const i = first[u] * sz; for (let j = 0; j < sz; j++) arr[u * sz + j] = from[i + j]; }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, sz, a.normalized));
+  });
+  out.setIndex(new THREE.BufferAttribute(count > 65535 ? index : new Uint16Array(index), 1));
+  out.boundingBox = geo.boundingBox; out.boundingSphere = geo.boundingSphere;
+  out.userData = geo.userData;
+  return out;
+}
+// The same for a model's every part (in place; the unwelded geometry is let go).
+export function weldParts(parts) {
+  for (const p of parts) {
+    if (!p.geometry || p.geometry.index) continue;
+    const g = weld(p.geometry);
+    p.geometry.dispose();
+    p.geometry = g;
+  }
+  return parts;
+}
+
+// A whole model as the sun sees it: every part in one piece, and nothing kept but where its corners are. Drawing a
+// shadow needs no more, and a building of a dozen materials is then one thing to draw into the shadow map
+// instead of a dozen. Parts that show one face only (`front(key)` says which) are kept apart from those that show
+// both, since their shadows are drawn from the other side: geometry groups 0 and 1.
+export function casterGeometry(parts, front) {
+  const lists = [[], []];
+  let n = 0;
+  for (const p of parts) { lists[front(p.key) ? 0 : 1].push(p.geometry); n += p.geometry.index ? p.geometry.index.count : p.geometry.attributes.position.count; }
+  const pos = new Float32Array(n * 3), starts = [];
+  let at = 0;
+  for (const list of lists) {
+    starts.push(at);
+    for (const g of list) {
+      const P = g.attributes.position, I = g.index;
+      for (let i = 0, c = I ? I.count : P.count; i < c; i++, at++) { const v = I ? I.getX(i) : i; pos[at * 3] = P.getX(v); pos[at * 3 + 1] = P.getY(v); pos[at * 3 + 2] = P.getZ(v); }
+    }
+  }
+  const raw = new THREE.BufferGeometry();
+  raw.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const g = weld(raw);
+  if (starts[1] > 0) g.addGroup(0, starts[1], 0);
+  if (n > starts[1]) g.addGroup(starts[1], n - starts[1], 1);
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  return g;
+}
+
 // Turn built parts into a renderable object.
 export function toObject(parts, mats, { shadow = true } = {}) {
   const group = new THREE.Group();
@@ -254,6 +337,8 @@ export function toObject(parts, mats, { shadow = true } = {}) {
     const m = new THREE.Mesh(p.geometry, mats[p.key]);
     m.castShadow = shadow;
     m.receiveShadow = true;
+    // (a part sits where its group does: there is no place of its own to work out every frame)
+    m.matrixAutoUpdate = false; m.matrixWorldNeedsUpdate = true;
     group.add(m);
   }
   return group;

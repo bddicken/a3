@@ -33,6 +33,22 @@ test('but not the gap between two boulders, nor between a boulder and a trunk', 
   assert.ok(v.findPath(32, 44, 33, 45).length > 1);
 });
 
+test('somebody standing in under a tree with a boulder beside it can still step out the way he came', () => {
+  // (the woodcutter of level VII once stood like this for good: a trunk to the west of him, a boulder to the south,
+  // and the only open tile the one between them)
+  const w = meadow();
+  w.addTree(34, 44, 'oakA', 1); // the tree he has stepped in under
+  w.addTree(33, 44, 'oakA', 1); w.addRock(34, 45); // trunk and boulder either side of the way out
+  for (const [x, z] of [[35, 44], [35, 43], [34, 43], [33, 43], [35, 45]]) w.addRock(x, z); // and no other way
+  assert.equal(w.walkable(34, 44), false);
+  const path = w.findPath(34, 44, 30, 47);
+  assert.ok(path, 'no way out');
+  assert.equal(steps(path).split(' ')[0], '33,45');
+  // from open ground the same corner is still shut
+  w.trees.delete(w.treeAt[w.idx(34, 44)] - 1); w.treeAt[w.idx(34, 44)] = 0;
+  assert.equal(w.findPath(34, 44, 30, 47), null);
+});
+
 test('nobody cuts the corner of a building', () => {
   const w = meadow();
   const b = w.addBuilding('woodcutter', 33, 43, true); // stands on 33..34, 43..44

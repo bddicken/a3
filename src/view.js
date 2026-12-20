@@ -6,15 +6,17 @@ import { N, GROUND } from './world.js';
 import { STYLES } from './styles.js';
 import { Lighting, SHROUD } from './lighting.js';
 import { makeMaterials, disposeMaterials, makeTerrainMaterial, makeWaterMaterial, applyGlow } from './materials.js';
-import { Geo, toObject } from './geo.js';
+import { Geo, toObject, weldParts, casterGeometry } from './geo.js';
 import { treeModel, rockModel, shrubModel, stoneModel, grassGeometry, cropGeometry, TREE_VARIANTS, TREE_TINT, ROCK_VARIANTS, SHRUB_VARIANTS } from './nature.js';
 import { buildingModel, scaffoldModel } from './buildings.js';
 import { makeVillager, animateVillager, clearPeopleCache, goodsObject, setVillagerDetail, disposeVillager } from './people.js';
+import { wantFigure } from './figures.js';
 import { mulberry32, makeNoise, fbm, smoothstep } from './noise.js';
 import { stationModel } from './stations.js';
 import { campModel } from './camp.js';
 import { TEAMS, STATS } from './battle.js';
 import { iconPicture } from './icons.js';
+import { Scatter, Sight } from './cull.js';
 
 const PX = 24; // ground texture pixels per tile
 const SHORE = N * 4 + 1; // shore texture: four samples to the tile
@@ -30,6 +32,9 @@ const sm = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x);
 const TUFTS = 42000, FLOWERS = 6000;
 const GLOW_PX = 8; // pixels per tile in the map of lamplight on the ground
 const UP = new THREE.Vector3(0, 1, 0);
+// seams of ore as they show in the ground (by their place in SEAMS): the earth over them, the flecks in it, and the lumps lying about
+const ORE_EARTH = ['', '#2c2a2c', '#6a4e40', '#9a7c3a'], ORE_FLECK = ['', '#121113', '#7c4c38', '#d8b450'];
+const ORE_LUMP = [null, [0.17, 0.17, 0.2], [0.5, 0.27, 0.19], [1.25, 0.92, 0.26]];
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -45,6 +50,34 @@ const PIP_BLUE = new THREE.Color('#5aa0ff'), PIP_RED = new THREE.Color('#ff6a5a'
 const _v2 = new THREE.Vector3(), _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _e1 = new THREE.Euler();
 const _q0b = new THREE.Quaternion(), _upY = new THREE.Vector3(0, 1, 0), _zAxis = new THREE.Vector3(0, 0, 1), _arcCol = new THREE.Color();
 const _c2 = new THREE.Color(), ONE = [1, 1, 1];
+// A figure nobody can see (indoors, or out of the picture) need not work out where its every joint is. One whose
+// pose is being held for this frame (see syncUnits) need not either: it is carried to its new place as it stood,
+// joints and all, with whatever it has on its shoulder.
+const _settle = THREE.Object3D.prototype.updateMatrixWorld, _bones = THREE.Skeleton.prototype.update, _carry = new THREE.Matrix4();
+function figureWorld(force) {
+  if (!this.visible) return;
+  const v = this.figure;
+  if (!v.held) { _settle.call(this, force); v.boned = false; v.at.copy(this.matrixWorld); return; }
+  this.updateMatrix();
+  this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+  this.matrixWorldNeedsUpdate = false;
+  for (const m of v.far) m.matrixWorld.copy(this.matrixWorld); // (the body: the card keeps the joints it was last sent, and is told only where the whole of it is now)
+  if (v.bubble) v.bubble.updateMatrixWorld(true);
+  const alt = v.toolAlt && v.toolAlt.visible;
+  if (v.carryObj || alt) {
+    _carry.copy(v.at).invert().premultiply(this.matrixWorld); // from where it was a frame ago to where it is
+    if (v.carryObj) for (const m of v.carryObj.children) m.matrixWorld.premultiply(_carry);
+    if (alt) for (const m of v.toolAlt.children) m.matrixWorld.premultiply(_carry);
+  }
+  v.at.copy(this.matrixWorld);
+}
+// (and its joints are sent to the card once each time they are worked out, not each time it is drawn)
+function figureBones() { const v = this.figure; if (!v.boned) { v.boned = true; _bones.call(this); } }
+// Something that stays where it is put: its place is worked out now, and again only when asked (o.updateMatrix()).
+const still = (o) => { o.updateMatrix(); o.matrixAutoUpdate = false; return o; };
+// A building's stand-in for casting its shadow is drawn in these: never seen (it is on a layer of its own),
+// only whether a face is taken from one side or both matters.
+const CASTER = [new THREE.MeshBasicMaterial({ side: THREE.FrontSide }), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })];
 
 function hexRgb(hex) {
   const n = parseInt(hex.slice(1), 16);
@@ -105,6 +138,7 @@ export class View {
     scene.add(this.water, this.seabed);
 
     this.dyn = new THREE.Group(); // everything that is rebuilt on style change
+    this.dyn.matrixAutoUpdate = false; // (it stands at the origin for good)
     scene.add(this.dyn);
 
     // warm light spilling from doorways at night: a fixed pool of lamps, moved to
@@ -170,6 +204,11 @@ export class View {
     this.stumps = [];
     this.rsites = new Map();
     this.smoke = [];
+    // materials of smoke and of building sites that are done with, kept to be used again. (One thrown away takes its shader
+    // with it when it is the last of its kind, and the next puff or the next plot stops the picture while that is made afresh.)
+    this.puffMats = [];
+    this.siteMats = new Map();
+    this.sight = new Sight(); // what is in the picture, for leaving out what is not (cull.js)
     this.sound = () => {}; // set by the game: (name, x, z, options)
     this.treeT = 0;
 
@@ -273,7 +312,12 @@ export class View {
     this.shaking.length = 0;
     this.stumps.length = 0;
     this.rsites.clear();
+    for (const s of this.smoke) s.m.material.dispose();
     this.smoke.length = 0;
+    for (const m of this.puffMats) m.dispose();
+    this.puffMats.length = 0;
+    for (const list of this.siteMats.values()) for (const m of list) m.dispose();
+    this.siteMats.clear();
     this.cropGeo = cropGeometry();
     this.buildBits();
     this.buildBirds();
@@ -281,12 +325,15 @@ export class View {
     this.buildButterflies();
 
     this.paintBase();
+    this.buildApron();
     this.buildTrees();
     this.buildRocks();
     this.buildProps();
     this.buildDecor();
     this.paintGround();
     this.applyQuality();
+    // everybody who is about to be drawn is put on order now (figures.js), to be modelled while the rest of this goes on
+    for (const u of this.world.units) wantFigure(u.kind, u.id, this.mats, this.pal, u.team != null ? TEAMS[u.team] : null);
   }
 
   // The fog of war lifting: the edge of the known land is soft (each tile takes after its neighbours), and newly
@@ -323,18 +370,20 @@ export class View {
   // ------------------------------------------------------------ terrain ----
 
   buildTerrainMesh() {
-    const V = N + 1;
+    // (a level with crags in it has a finer mesh, three points to the tile, so that the rock can stand up in
+    // broken faces instead of lying in smooth mounds: see cragAt)
+    const w = this.world, sub = (this.sub = w._def?.rocky ? 3 : 1), M = N * sub, V = M + 1;
     const pos = new Float32Array(V * V * 3), uv = new Float32Array(V * V * 2);
-    const index = new Uint32Array(N * N * 6);
+    const index = new Uint32Array(M * M * 6);
     for (let z = 0; z < V; z++)
       for (let x = 0; x < V; x++) {
         const i = z * V + x;
-        pos[i * 3] = x; pos[i * 3 + 2] = z;
-        uv[i * 2] = x / N; uv[i * 2 + 1] = z / N;
+        pos[i * 3] = x / sub; pos[i * 3 + 2] = z / sub;
+        uv[i * 2] = x / M; uv[i * 2 + 1] = z / M;
       }
     let k = 0;
-    for (let z = 0; z < N; z++)
-      for (let x = 0; x < N; x++) {
+    for (let z = 0; z < M; z++)
+      for (let x = 0; x < M; x++) {
         const a = z * V + x, b = a + 1, c = a + V, d = c + 1;
         index[k++] = a; index[k++] = c; index[k++] = b;
         index[k++] = b; index[k++] = c; index[k++] = d;
@@ -345,17 +394,81 @@ export class View {
     g.setIndex(new THREE.BufferAttribute(index, 1));
     this.terrain = new THREE.Mesh(g, null);
     this.terrain.receiveShadow = true;
+    if (sub > 1) this.terrain.castShadow = true; // (crags throw shadows of their own)
     this.scene.add(this.terrain);
+    if (sub > 1) {
+      // (finding the ground under the pointer goes by a plain mesh, one point to the tile, however fine the drawn one is)
+      const V1 = N + 1, p1 = new Float32Array(V1 * V1 * 3), i1 = new Uint32Array(N * N * 6);
+      for (let z = 0, n = 0; z < V1; z++) for (let x = 0; x < V1; x++, n++) { p1[n * 3] = x; p1[n * 3 + 2] = z; }
+      for (let z = 0, n = 0; z < N; z++) for (let x = 0; x < N; x++) { const a = z * V1 + x; i1[n++] = a; i1[n++] = a + V1; i1[n++] = a + 1; i1[n++] = a + 1; i1[n++] = a + V1; i1[n++] = a + V1 + 1; }
+      const g1 = new THREE.BufferGeometry();
+      g1.setAttribute('position', new THREE.BufferAttribute(p1, 3));
+      g1.setIndex(new THREE.BufferAttribute(i1, 1));
+      this.pickGround = new THREE.Mesh(g1, new THREE.MeshBasicMaterial());
+    } else this.pickGround = this.terrain;
     this.updateTerrain();
   }
 
+  // How far in from the edge of the crags a spot is, in tiles (nothing on any ground that can be walked on, so
+  // that whatever stands or walks there is on the same ground the game knows about).
+  cragDepth(x, z) {
+    const w = this.world, tx = Math.floor(x), tz = Math.floor(z);
+    if (tx < 0 || tz < 0 || tx >= N || tz >= N || w.ground[tz * N + tx] !== GROUND.ROCK) return 0;
+    let d = Math.min(x, z, N - x, N - z, 1.6); // (and nothing at the edge of the map, where the country beyond takes over)
+    for (let j = tz - 2; j <= tz + 2; j++)
+      for (let i = tx - 2; i <= tx + 2; i++) {
+        if (i < 0 || j < 0 || i >= N || j >= N || w.ground[j * N + i] === GROUND.ROCK) continue;
+        const dx = Math.max(i - x, 0, x - i - 1), dz = Math.max(j - z, 0, z - j - 1);
+        d = Math.min(d, Math.hypot(dx, dz));
+      }
+    return d;
+  }
+  // What the crags add to the height of the ground there: broken crests and gullies, and the beds of the rock
+  // standing out in ledges.
+  cragAt(x, z, base = this.world.heightAt(x, z)) {
+    const d = this.cragDepth(x, z);
+    if (d <= 0) return 0;
+    const n = this.nA, k = smoothstep(0, 1.3, d), amp = this.world._def.relief ?? 1;
+    const crest = 1 - Math.abs(2 * fbm(n, x * 0.41 + 7, z * 0.41 + 19, 2) - 1), fine = 1 - Math.abs(2 * n(x * 1.25 + 31, z * 1.25 + 3) - 1);
+    let y = base + k * amp * (0.25 + crest * crest * 1.15 + fine * 0.42 - 0.3);
+    // (ledges: the height gathered towards steps a little under a man's height apart, more so further in)
+    const step = 0.62, f = y / step, r = Math.floor(f) + smoothstep(0.55, 0.95, f - Math.floor(f));
+    y += (r * step - y) * 0.7 * k;
+    return y - base;
+  }
+  // The ground as it is drawn: the height the game goes by, and the crags standing up out of it.
+  groundY(x, z) {
+    const h = this.world.heightAt(x, z), C = this.cragY;
+    if (this.sub === 1 || !C) return h;
+    // (read off the mesh's own points, which were worked out once: see updateTerrain)
+    const s = this.sub, M = N * s, V = M + 1, fx = Math.max(0, Math.min(M - 0.001, x * s)), fz = Math.max(0, Math.min(M - 0.001, z * s));
+    const i = fx | 0, j = fz | 0, tx = fx - i, tz = fz - j, o = j * V + i;
+    return h + (C[o] * (1 - tx) + C[o + 1] * tx) * (1 - tz) + (C[o + V] * (1 - tx) + C[o + V + 1] * tx) * tz;
+  }
+
   updateTerrain() {
-    const g = this.terrain.geometry, pos = g.attributes.position, hv = this.world.hv;
-    for (let i = 0; i < hv.length; i++) pos.array[i * 3 + 1] = hv[i];
+    const g = this.terrain.geometry, pos = g.attributes.position, w = this.world, hv = w.hv, sub = this.sub;
+    if (sub === 1) for (let i = 0; i < hv.length; i++) pos.array[i * 3 + 1] = hv[i];
+    else {
+      const V = N * sub + 1;
+      this.cragY ||= new Float32Array(V * V).fill(NaN); // (the crags never change: worked out once)
+      for (let j = 0; j < V; j++)
+        for (let i = 0; i < V; i++) {
+          const o = j * V + i, x = i / sub, z = j / sub, h = w.heightAt(x, z);
+          if (this.cragY[o] !== this.cragY[o]) this.cragY[o] = this.cragAt(x, z, h);
+          pos.array[o * 3 + 1] = h + this.cragY[o];
+        }
+    }
     pos.needsUpdate = true;
     g.computeVertexNormals();
     g.computeBoundingSphere();
     g.computeBoundingBox();
+    if (this.pickGround !== this.terrain) {
+      const g1 = this.pickGround.geometry, p1 = g1.attributes.position;
+      for (let i = 0; i < hv.length; i++) p1.array[i * 3 + 1] = hv[i];
+      p1.needsUpdate = true;
+      g1.computeBoundingSphere(); g1.computeBoundingBox();
+    }
     this.updateShore();
   }
 
@@ -459,6 +572,7 @@ export class View {
         }
       O = P;
     }
+    this.shoreOpen = O;
     const hf = THREE.DataUtils.toHalfFloat;
     for (let j = 0; j < S; j++)
       for (let i = 0; i < S; i++) {
@@ -479,6 +593,74 @@ export class View {
     return (H[o] * (1 - tx) + H[o + 1] * tx) * (1 - tz) + (H[o + SHORE] * (1 - tx) + H[o + SHORE + 1] * tx) * tz;
   }
 
+  // how open the water nearest a spot is (1 the sea, 0 a pond): see updateShore
+  openAt(x, z) {
+    const V = N + 1, O = this.shoreOpen, x0 = Math.max(0, Math.min(N - 1, x | 0)), z0 = Math.max(0, Math.min(N - 1, z | 0)), fx = Math.min(1, x - x0), fz = Math.min(1, z - z0), o = z0 * V + x0;
+    return (Math.abs(O[o]) * (1 - fx) + Math.abs(O[o + 1]) * fx) * (1 - fz) + (Math.abs(O[o + V]) * (1 - fx) + Math.abs(O[o + V + 1]) * fx) * fz;
+  }
+
+  // Inland country does not stop at the edge of the map: where nothing hides it (no fog of war), the land is
+  // carried on outwards as a broad apron of hills, coarser than the map itself and with a scatter of trees along
+  // its near edge, so that the eye runs on to the horizon instead of falling off into the sea.
+  buildApron() {
+    const w = this.world, P = this.pal;
+    if (this.apron || !w._def?.apron || w.seen) return;
+    const A = 46, step = 2, n = (N + 2 * A) / step + 1, V = N + 1;
+    const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), idx = [];
+    const cA = hexRgb(P.grassA), cB = hexRgb(P.grassB), cF = hexRgb(P.forestA), cR = hexRgb(P.stoneDark), cCrag = hexRgb('#857e72'), cDirt = hexRgb('#8a7048');
+    const height = (x, z) => {
+      if (x >= 0 && z >= 0 && x <= N && z <= N) return w.hv[z * V + x]; // (the map's own edge, so that the two meet)
+      const out = Math.max(-x, -z, x - N, z - N), h = w.genHeight(x, z);
+      return h < 0.3 ? h : h + smoothstep(5, 42, out) * 2.6 + (fbm(this.nA, x * 0.06 + 9, z * 0.06 + 4, 3) - 0.5) * smoothstep(3, 20, out) * 2.2; // the hills grow with distance
+    };
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const x = -A + i * step, z = -A + j * step, h = height(x, z), o = (j * n + i) * 3;
+        pos[o] = x; pos[o + 1] = h; pos[o + 2] = z;
+        const n1 = fbm(this.nA, x * 0.11, z * 0.11, 3), n3 = fbm(this.nA, x * 0.31 + 40, z * 0.31 + 9, 2);
+        let c = mix(cA, cB, smoothstep(0.3, 0.7, n1));
+        c = mix(c, cF, smoothstep(0.46, 0.66, w.forestAt(x, z)) * 0.8);
+        c = mix(c, cDirt, smoothstep(0.12, 0.6, w.dryAt(x, z, h)) * 0.9);
+        c = mix(c, mix(cR, cCrag, n1), smoothstep(0.1, 0.58, w.rockyAt(x, z, h)) * 0.95);
+        c = mix(c, [236, 241, 248], smoothstep(0.18, 0.62, w.snowAt(x, z, h)) * 0.97);
+        if (h < 0.3) c = mix(w.inland ? hexRgb(P.sandWet).map((v) => v * 0.7) : hexRgb(P.sand), c, smoothstep(0.1, 0.3, h));
+        const k = 0.86 + n3 * 0.2;
+        _c.setRGB((c[0] * k) / 255, (c[1] * k) / 255, (c[2] * k) / 255, THREE.SRGBColorSpace);
+        col[o] = _c.r; col[o + 1] = _c.g; col[o + 2] = _c.b;
+      }
+    for (let j = 0; j < n - 1; j++)
+      for (let i = 0; i < n - 1; i++) {
+        const x = -A + i * step, z = -A + j * step;
+        if (x >= 0 && z >= 0 && x + step <= N && z + step <= N) continue; // the map itself lies here
+        const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+        if (Math.max(pos[a * 3 + 1], pos[b * 3 + 1], pos[c * 3 + 1], pos[d * 3 + 1]) < -0.4) continue; // open sea: its own bed lies under it already
+        idx.push(a, c, b, b, c, d);
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    this.apron = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }));
+    this.apron.receiveShadow = true;
+    this.scene.add(this.apron);
+    // trees along the near edge of it, thinning with distance (they are drawn with the map's own)
+    const rng = mulberry32(91), H = (x, z) => {
+      const x0 = Math.floor((x + A) / step), z0 = Math.floor((z + A) / step), fx = (x + A) / step - x0, fz = (z + A) / step - z0;
+      const at = (i, j) => pos[(Math.min(n - 1, j) * n + Math.min(n - 1, i)) * 3 + 1];
+      return (at(x0, z0) * (1 - fx) + at(x0 + 1, z0) * fx) * (1 - fz) + (at(x0, z0 + 1) * (1 - fx) + at(x0 + 1, z0 + 1) * fx) * fz;
+    };
+    this.apronTrees = [];
+    for (let k = 0; k < 2600 && this.apronTrees.length < 900; k++) {
+      const x = -22 + rng() * (N + 44), z = -22 + rng() * (N + 44), out = Math.max(-x, -z, x - N, z - N);
+      if (out < 0.3 || rng() < out / 24) continue;
+      const y = H(x, z);
+      if (y < 0.35 || w.forestAt(x, z) < 0.5 + rng() * 0.12 || w.rockyAt(x, z, y) > 0.3 || w.dryAt(x, z, y) > 0.5) continue;
+      const pine = y > 2.2 || w.snowAt(x, z, y) > 0.2 || fbm(w.nR, x * 0.07 + 30, z * 0.07, 2) > 0.56;
+      this.apronTrees.push({ id: 900000 + k, x: Math.floor(x), z: Math.floor(z), ox: x - Math.floor(x) - 0.5, oz: z - Math.floor(z) - 0.5, y, type: pine ? 'pine' : w.species(x, z, rng()), growth: 1, rot: rng() * 6.3, scale: 0.8 + rng() * 0.7, tint: rng() });
+    }
+  }
+
   // Natural ground: meadow, forest floor, shoreline, lake bed.
   paintBase() {
     const w = this.world, P = this.pal;
@@ -490,6 +672,8 @@ export class View {
     const cA = hexRgb(P.grassA), cB = hexRgb(P.grassB), cD = hexRgb(P.grassDark), cDry = hexRgb(P.grassDry);
     const cF1 = hexRgb(P.forestA), cF2 = hexRgb(P.forestB);
     const cS = hexRgb(P.sand), cW = hexRgb(P.sandWet), cL = hexRgb(P.lakebed), cR = hexRgb(P.stoneDark);
+    const [cDirt, cDust] = (w._def?.earth || ['#6a5236', '#7c7244']).map(hexRgb), [cRk, cCrag] = (w._def?.rock || [P.stoneDark, '#857e72']).map(hexRgb); // (and its own rock: grey in the mountains, sandstone on the dry downs) // bare brown earth, and the dry grass that comes and goes on it (a level can have its own: frozen ground)
+    const land = !!w.biome || !!w._def; // (levels III on: see world.rockyAt, dryAt, snowAt)
     for (let py = 0; py < S; py++)
       for (let px = 0; px < S; px++) {
         const x = (px + 0.5) / 4, z = (py + 0.5) / 4;
@@ -502,27 +686,61 @@ export class View {
         const forest = smoothstep(0.46, 0.66, w.forestAt(x, z) + (n2 - 0.5) * 0.12);
         c = mix(c, mix(cF1, cF2, n3), forest * 0.8);
         let earth = forest * (0.35 + n2 * 0.4);
+        let crag = 0; // (bare rock: the ground shader draws its beds and joints, see makeTerrainMaterial)
         const k = 0.9 + n2 * 0.2;
         c = [c[0] * k, c[1] * k, c[2] * k];
-        const rocky = smoothstep(2.4, 3.5, h) * 0.5;
-        c = mix(c, cR, rocky);
-        earth = Math.max(earth, rocky);
+        const nE0 = land ? fbm(this.nA, x * 0.53 + 21, z * 0.53 + 15, 2) : 0;
+        if (!land) {
+          const rocky = smoothstep(2.4, 3.5, h) * 0.5;
+          c = mix(c, cR, rocky);
+          earth = Math.max(earth, rocky);
+        } else {
+          // a later level's own country: ground too dry for grass, scree giving way to bare crag, and snow
+          const dry = w.dryAt(x, z, h);
+          if (dry > 0.01) {
+            const k = smoothstep(0.12, 0.62, dry + (n2 - 0.5) * 0.2), kD = 0.9 + n3 * 0.2;
+            // (never quite bare: something of the turf shows through, more where the finer noise says so)
+            c = mix(c, mix(cDirt, cDust, smoothstep(0.34, 0.76, n1 + (nE0 - 0.5) * 0.5)).map((v) => v * kD), k * (0.78 + nE0 * 0.2));
+            earth = Math.max(earth, k * (0.45 + nE0 * 0.5));
+          }
+          const rocky = w.rockyAt(x, z, h), snow = w.snowAt(x, z, h);
+          // how steeply the ground stands here: a steep face is darker rock, and holds no snow
+          const steep = rocky > 0.01 || snow > 0.01 ? Math.hypot(this.groundY(x + 0.3, z) - this.groundY(x - 0.3, z), this.groundY(x, z + 0.3) - this.groundY(x, z - 0.3)) / 0.6 : 0;
+          if (rocky > 0.01) {
+            const k = smoothstep(0.1, 0.58, rocky + (n2 - 0.5) * 0.14);
+            // (the beds of the rock show as bands along the face of a crag)
+            // and its joints as dark veins across it
+            const vein = 1 - Math.abs(2 * fbm(this.nA, x * 0.83 + 3, z * 0.83 + 8, 2) - 1);
+            const bed = (0.9 + 0.12 * Math.sin(h * 7.5 + n1 * 9) + (n3 - 0.5) * 0.3) * (1.16 - smoothstep(0.4, 1.8, steep) * 0.5) * (1 - smoothstep(0.8, 0.97, vein) * 0.32);
+            c = mix(c, mix(cRk, cCrag, smoothstep(0.3, 0.7, n1)).map((v) => v * bed), k * 0.96);
+            earth = Math.max(earth, k);
+            crag = smoothstep(0.42, 0.6, rocky);
+          }
+          if (snow > 0.01) {
+            const k = smoothstep(0.18, 0.62, snow + (n2 - 0.5) * 0.22 - smoothstep(1.0, 2.2, steep) * 0.72), kS = 0.95 + n3 * 0.07;
+            c = mix(c, [236 * kS, 241 * kS, 248 * kS], k * 0.97);
+            earth = Math.max(earth * (1 - k * 0.5), k * 0.35);
+            crag *= 1 - k * 0.85; // (snow lies over the beds and joints of the rock)
+          }
+        }
         // shoreline: the turf gives out along a ragged edge with a fringe of dry grass;
         // the sand is pale and dry at the top of the beach and darker and damp by the water
         // (the waves themselves and the sand they wet are drawn live, see SHORE_GLSL)
         const hs = this.shoreHeightAt(x, z);
         const nE = fbm(this.nA, x * 0.47 + 11, z * 0.47 + 5, 3);
         const top = hs + (nE - 0.5) * 0.3 + (n2 - 0.5) * 0.07;
-        const shore = 1 - smoothstep(0.2, 0.36, top);
-        c = mix(c, cDry, smoothstep(0.2, 0.34, top) * (1 - smoothstep(0.36, 0.56, top)) * 0.45);
+        // (in the later levels a pond or a river has a narrower margin than the sea, and darker: more mud than sand)
+        const open = land ? this.openAt(x, z) : 1, sh = 0.5 + open * 0.5;
+        const shore = 1 - smoothstep(0.2 * sh, 0.36 * sh, top);
+        c = mix(c, cDry, smoothstep(0.2 * sh, 0.34 * sh, top) * (1 - smoothstep(0.36 * sh, 0.56, top)) * 0.45);
         const damp = 1 - smoothstep(0.0, 0.2, hs + (nE - 0.5) * 0.1);
         const kS = 0.94 + n3 * 0.12;
-        c = mix(c, mix(cS, cW, damp * 0.4).map((v) => v * kS), shore);
+        c = mix(c, mix(cS, cW, Math.min(1, damp * 0.4 + (1 - open) * 0.55)).map((v) => v * kS * (0.86 + open * 0.14)), shore);
         earth = Math.max(earth, shore);
         if (hs < 0) c = mix(cL, c, smoothstep(-1.15, -0.22, hs));
         const o = (py * S + px) * 4;
         d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
-        dm[o] = 0; dm[o + 1] = earth * 255; dm[o + 2] = 0; dm[o + 3] = 255;
+        dm[o] = 0; dm[o + 1] = earth * 255; dm[o + 2] = crag * 255; dm[o + 3] = 255;
       }
     sctx.putImageData(img, 0, 0);
     mctx.putImageData(imgM, 0, 0);
@@ -570,9 +788,26 @@ export class View {
       soft(G, b.cx, b.cz + 0.3, b.w / 2 + 0.75, b.h / 2 + 0.8, P.dirt, 0.92);
       soft(K, b.cx, b.cz + 0.3, b.w / 2 + 0.75, b.h / 2 + 0.8, EARTH, 1);
     }
+    // seams of coal, iron and gold show at the surface: dark, rust-red and yellow earth
+    if (w.seams) {
+      for (let i = 0; i < N * N; i++) {
+        const k = w.oreAt[i];
+        if (!k) continue;
+        const rng = mulberry32(i * 71 + 5), x = (i % N) + 0.5, z = ((i / N) | 0) + 0.5;
+        soft(G, x + (rng() - 0.5) * 0.3, z + (rng() - 0.5) * 0.3, 0.8, 0.8, ORE_EARTH[k], 0.62);
+        soft(K, x, z, 0.8, 0.8, EARTH, 0.9);
+        for (let j = 0; j < 4; j++) soft(G, x + (rng() - 0.5) * 0.9, z + (rng() - 0.5) * 0.9, 0.14 + rng() * 0.12, 0.12 + rng() * 0.1, ORE_FLECK[k], 0.85);
+      }
+    }
+    // where the enemy burnt a house down the ground stays black
+    for (const sc of w.scorch || []) {
+      soft(G, sc.x, sc.z, sc.r, sc.r * 0.85, '#241c16', 0.82);
+      soft(K, sc.x, sc.z, sc.r, sc.r * 0.85, EARTH, 1);
+    }
     // a camp wears the grass away: bare earth under every tent, and a trodden ring round the fire
     for (const p of w.props || []) {
-      const r = p.kind === 'fire' ? 2.6 : p.kind === 'tent' ? 1.5 : 0.95;
+      if (p.afloat) continue;
+      const r = p.kind === 'fire' ? 2.6 : p.kind === 'tent' ? 1.5 : p.kind === 'stones' || p.kind === 'ruin' ? 2.1 : 0.95;
       soft(G, p.x + 0.5, p.z + 0.5, r, r, P.dirt, p.kind === 'fire' ? 0.8 : 0.7);
       soft(K, p.x + 0.5, p.z + 0.5, r, r, EARTH, 0.9);
     }
@@ -700,31 +935,45 @@ export class View {
     const q = this.q || {}, grass = q.grass ?? 1;
     // (the grass was scattered at random, so drawing the first so-many thins it evenly)
     for (const [im, n] of [[this.tufts, TUFTS], [this.flowers, FLOWERS]]) if (im) { im.count = Math.round(n * grass); im.visible = im.count > 0; }
+    // the bushes and loose stones likewise; and the trees are all there, but with lighter wood
+    for (const s of this.scrub || []) s.sc.setShare(s.thin ? q.scrub ?? 1 : 1);
+    this.setLightTrees(!!q.lightTrees);
     if (this.mats?.uniforms?.uWind) this.mats.uniforms.uWind.value = q.wind === false ? 0 : 1;
     if (q.life === false) for (const b of this.birds || []) b.g.visible = false;
-    this.lighting.setShadowSize(q.shadow || 4096);
+    this.lighting.setShadowSize(q.shadow ?? 4096);
+  }
+
+  // Trees and bushes in full, or with their wood in fewer pieces (see nature.js): the same ones in the same places.
+  setLightTrees(light) {
+    if (!this.treeSets || light === this.lightTrees) return;
+    this.lightTrees = light;
+    const swap = (sc, model) => { const old = sc.meshes.map((m) => m.geometry); sc.setGeometries(model.parts.map((p) => p.geometry)); for (const g of old) g.dispose(); };
+    for (const sets of Object.values(this.treeSets)) for (const set of sets) swap(set.sc, treeModel(set.type, set.vi, light));
+    for (const s of this.scrub || []) if (s.shrub != null) swap(s.sc, shrubModel(s.shrub, light));
+  }
+
+  // Hand the graphics card only the scenery that is in sight (see cull.js).
+  cullScenery() {
+    for (const sets of Object.values(this.treeSets || {})) for (const set of sets) set.sc.cull(this.sight);
+    for (const s of this.scrub || []) s.sc.cull(this.sight);
   }
 
   // ------------------------------------------------------------- nature ----
 
   buildTrees() {
     this.treeSets = {};
+    this.lightTrees = !!this.q?.lightTrees;
     for (const type of Object.keys(TREE_VARIANTS)) {
       this.treeSets[type] = TREE_VARIANTS[type].map((_, vi) => {
-        const model = treeModel(type, vi);
-        const meshes = model.parts.map((p) => {
-          const im = new THREE.InstancedMesh(p.geometry, this.mats[p.key], TREE_CAP);
-          im.castShadow = true;
-          im.receiveShadow = true;
-          im.frustumCulled = false;
-          im.count = 0;
-          this.dyn.add(im);
-          return im;
-        });
-        return { meshes, next: 0, free: [] };
+        const model = treeModel(type, vi, this.lightTrees);
+        // (each kind of tree is one model drawn many times; only those in sight are drawn at all: cull.js)
+        const sc = new Scatter(model.parts.map((p) => ({ geometry: p.geometry, material: this.mats[p.key] })), TREE_CAP);
+        this.dyn.add(...sc.meshes);
+        return { sc, type, vi, next: 0, free: [] };
       });
     }
     for (const t of this.world.trees.values()) this.addTree(t);
+    for (const t of this.apronTrees || []) this.addTree(t);
   }
 
   treeSet(t) { const sets = this.treeSets[t.type]; return sets[t.id % sets.length]; }
@@ -736,11 +985,12 @@ export class View {
     const T = TREE_TINT[t.type], lf = (T && T.leaf) || ONE;
     _c.setRGB((0.82 + t.tint * 0.3) * lf[0], (0.86 + t.tint * 0.2) * lf[1], (0.78 + t.tint * 0.26) * lf[2]);
     if (T && T.bark) _c2.setRGB(...T.bark); else _c2.copy(WHITE);
-    for (const im of set.meshes) {
-      im.count = set.next;
-      im.setColorAt(t._slot, im === set.meshes[0] ? _c2 : _c);
-      im.instanceColor.needsUpdate = true;
+    if (this.world._def?.snow) {
+      // standing in the snow, a tree carries some of it: its green is paled and cooled
+      const sn = Math.min(1, this.world.snowAt(t.x + 0.5, t.z + 0.5, t.y) * 1.3);
+      if (sn > 0.02) { _c.r *= 1 + sn * 1.5; _c.g *= 1 + sn * 1.05; _c.b *= 1 + sn * 2.1; }
     }
+    set.sc.meshes.forEach((_, part) => set.sc.setColorAt(part, t._slot, part === 0 ? _c2 : _c)); // (bark first, then the leaves)
     this.setTreeMatrix(t, 0);
   }
 
@@ -753,28 +1003,25 @@ export class View {
     const d = t.fallDir || 0;
     const bx = t.x + 0.5 + t.ox, bz = t.z + 0.5 + t.oz, k = pull * (1 - shrink);
     const x = bx + Math.sin(d) * k, z = bz + Math.cos(d) * k;
-    _p.set(x, this.world.heightAt(bx, bz) - 0.02 + (fall > 0.5 ? 0.05 * (1 - shrink) : 0), z);
+    _p.set(x, (t.y ?? this.world.heightAt(bx, bz)) - 0.02 + (fall > 0.5 ? 0.05 * (1 - shrink) : 0), z); // (t.y: a tree beyond the map, see buildApron)
     _q.setFromAxisAngle(UP, t.rot);
     if (fall) {
       _q2.setFromAxisAngle(_v.set(Math.cos(d), 0, -Math.sin(d)), fall * Math.PI * 0.5);
       _q.premultiply(_q2);
     }
-    _m.compose(_p, _q, _s.setScalar(sc));
-    for (const im of set.meshes) {
-      im.setMatrixAt(t._slot, _m);
-      im.instanceMatrix.needsUpdate = true;
-    }
+    set.sc.setMatrixAt(t._slot, _m.compose(_p, _q, _s.setScalar(sc)));
     t._shown = t.growth;
   }
 
   buildRocks() {
-    this.rockModels = Array.from({ length: ROCK_VARIANTS }, (_, v) => rockModel(v));
+    this.rockModels = Array.from({ length: ROCK_VARIANTS }, (_, v) => { const m = rockModel(v); weldParts(m.parts); return m; });
     for (const r of this.world.rocks.values()) {
       const m = toObject(this.rockModels[r.variant % ROCK_VARIANTS].parts, this.mats);
       m.traverse((o) => { o.userData.sharedGeo = true; });
       m.position.set(r.x + 0.5, this.world.heightAt(r.x + 0.5, r.z + 0.5) - 0.03, r.z + 0.5);
       m.rotation.y = r.rot;
       m.scale.setScalar(0.75 + 0.75 * (r.amount / r.max));
+      still(m);
       this.dyn.add(m);
       this.rviews.set(r.id, m);
     }
@@ -785,25 +1032,16 @@ export class View {
     this.pviews = [];
     this.propParts ||= {};
     for (const p of this.world.props || []) {
-      const parts = (this.propParts[p.kind] ||= campModel(p.kind).parts);
+      const parts = (this.propParts[p.kind] ||= weldParts(campModel(p.kind).parts));
       const o = toObject(parts, this.mats);
       o.traverse((m) => { m.userData.sharedGeo = true; });
-      o.position.set(p.x + 0.5, this.world.heightAt(p.x + 0.5, p.z + 0.5) - 0.01, p.z + 0.5);
+      o.position.set(p.x + 0.5, p.afloat ? 0 : this.world.heightAt(p.x + 0.5, p.z + 0.5) - 0.01, p.z + 0.5);
       o.rotation.y = p.rot;
       o.scale.setScalar(this.unitScale / 3.5);
       const v = { p, o, flames: null, smokeT: Math.random() };
       if (p.kind === 'fire') {
         // the flames themselves: three tongues of light that lick and waver (see updateEffects)
-        this.flameGeo ||= new THREE.ConeGeometry(0.2, 1, 7, 3).translate(0, 0.5, 0);
-        this.flameMats ||= ['#ff6a1c', '#ffa62e', '#ffe27a'].map((c, i) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9 - i * 0.06, depthWrite: false, toneMapped: false }));
-        v.flames = this.flameMats.map((m, i) => {
-          const f = new THREE.Mesh(this.flameGeo, m);
-          f.userData.sharedGeo = true;
-          f.position.set(i === 1 ? 0.07 : i === 2 ? -0.04 : 0, 0.1, i === 1 ? -0.05 : i === 2 ? 0.06 : 0);
-          f.renderOrder = 4 + i;
-          o.add(f);
-          return f;
-        });
+        v.flames = this.flames(o);
       }
       this.dyn.add(o);
       this.pviews.push(v);
@@ -816,6 +1054,7 @@ export class View {
       const im = new THREE.InstancedMesh(geo, this.mats.grass, count);
       im.receiveShadow = true;
       im.frustumCulled = false;
+      im.matrixAutoUpdate = false;
       this.dyn.add(im);
       return im;
     };
@@ -826,16 +1065,19 @@ export class View {
       for (let tries = 0; tries < 30; tries++) {
         const x = rng() * N, z = rng() * N;
         const ti = w.idx(x | 0, z | 0);
-        if (w.ground[ti] !== GROUND.GRASS) continue;
+        // (grass grows on the turf; on a level's dry ground too, thinly and yellowed; not in the snow or on scree)
+        const dry = w._def?.dry ? w.dryAt(x, z) : 0;
+        if (w.ground[ti] !== GROUND.GRASS && !(w.ground[ti] === GROUND.SAND && dry > 0.4 && w.heightAt(x, z) > 0.4)) continue;
+        if (w._def && (w.snowAt(x, z) > 0.3 || w.rockyAt(x, z) > 0.22 || rng() < dry * (isFlower ? 0.95 : 0.72))) continue;
         const forest = w.forestAt(x, z);
         if (forest > 0.5 && rng() < 0.75) continue;
         // meadows come in drifts rather than an even carpet
         const patch = fbm(this.nA, x * 0.23 + 11, z * 0.23 + 5, 2);
         if (rng() > 0.25 + smoothstep(0.35, 0.65, patch) * (isFlower ? 1.2 : 0.75)) continue;
-        const sc = 0.65 + rng() * 0.75;
+        const sc = (0.65 + rng() * 0.75) * (1 - dry * 0.25);
         const d = { im, i, x, z, ti, sc, rot: rng() * 6.3, hidden: false };
         const k = 0.8 + rng() * 0.35;
-        im.setColorAt(i, _c.setRGB(k * (0.95 + rng() * 0.15), k, k * (0.9 + rng() * 0.1)));
+        im.setColorAt(i, _c.setRGB(k * (0.95 + rng() * 0.15) * (1 + dry * 0.55), k * (1 + dry * 0.22), k * (0.9 + rng() * 0.1) * (1 - dry * 0.3)));
         this.decor.push(d);
         this.setDecor(d, false);
         return;
@@ -844,38 +1086,41 @@ export class View {
     };
     for (let i = 0; i < TUFTS; i++) place(tufts, i, false);
     for (let i = 0; i < FLOWERS; i++) place(flowers, i, true);
-    tufts.instanceColor.needsUpdate = flowers.instanceColor.needsUpdate = true;
+    for (const im of [tufts, flowers]) if (im.instanceColor) im.instanceColor.needsUpdate = true; // (in deep snow there may be none at all)
 
     // --- shrubs along the forest edge, loose field stones, reeds at the water
-    const scatter = (parts, count, cast, pick) => {
-      const ims = parts.map((p) => {
-        const im = new THREE.InstancedMesh(p.geometry, p.mat || this.mats[p.key], count);
-        im.castShadow = cast; im.receiveShadow = true; im.frustumCulled = false;
-        this.dyn.add(im);
-        return im;
-      });
+    // (each a model drawn many times over, and only where it is in sight: cull.js. `tag` says what it is, for the
+    // graphics setting: { thin } may be drawn more sparsely, { shrub } has a lighter model)
+    this.scrub = [];
+    const scatterOf = (parts, count, cast, tag) => {
+      const set = new Scatter(parts.map((p) => ({ geometry: p.geometry, material: p.mat || this.mats[p.key] })), count, { cast });
+      this.dyn.add(...set.meshes);
+      this.scrub.push({ sc: set, ...tag });
+      return set;
+    };
+    const scatter = (parts, count, cast, tag, pick) => {
+      const set = scatterOf(parts, count, cast, tag);
       for (let i = 0; i < count; i++) {
         let d = null;
         for (let tries = 0; tries < 40 && !d; tries++) {
           const x = 1 + rng() * (N - 2), z = 1 + rng() * (N - 2), ti = w.idx(x | 0, z | 0);
           if (w.bld[ti] || w.road[ti] || w.fieldAt[ti] || w.rockAt[ti] || w.propAt[ti]) continue;
           const o = pick(x, z, ti);
-          if (o) d = { im: ims[0], ims, i, x, z, ti, sc: o.sc, sy: o.sy, sink: o.sink, rot: rng() * 6.3, hidden: false };
-          if (o) for (const [k, im] of ims.entries()) im.setColorAt(i, _c.setRGB(...(k === ims.length - 1 ? o.tint : [1, 1, 1])));
+          if (o) d = { set, i, x, z, ti, sc: o.sc, sy: o.sy, sink: o.sink, rot: rng() * 6.3, hidden: false };
+          if (o) for (let k = 0; k < parts.length; k++) set.setColorAt(k, i, _c.setRGB(...(k === parts.length - 1 ? o.tint : [1, 1, 1])));
         }
         if (d) { this.decor.push(d); this.setDecor(d, false); }
-        else for (const im of ims) im.setMatrixAt(i, _m.makeScale(0, 0, 0));
       }
-      for (const im of ims) if (im.instanceColor) im.instanceColor.needsUpdate = true;
     };
     const grassAt = (ti) => w.ground[ti] === GROUND.GRASS;
-    const camp = w.battle?.camp;
+    const camps = w.battle?.camps || [];
     const fb = w.scenario === 'battle' ? w.battle.bounds : null, onField = (x, z) => !!fb && x > fb.x0 - 1 && x < fb.x1 + 1 && z > fb.z0 - 1 && z < fb.z1 + 1;
     for (let v = 0; v < SHRUB_VARIANTS; v++) {
-      scatter(shrubModel(v).parts, 110, true, (x, z, ti) => {
+      scatter(shrubModel(v, this.lightTrees).parts, 110, true, { thin: true, shrub: v }, (x, z, ti) => {
         if (!grassAt(ti) || w.treeAt[ti]) return null;
         if (onField(x, z) && rng() > 0.012) return null; // the battlefield is open ground
-        if (camp && Math.hypot(x - camp.x, z - camp.z) < 8.5) return null; // and a camp is kept clear of scrub
+        if (camps.some((c) => Math.hypot(x - c.x, z - c.z) < 8.5)) return null; // and a camp is kept clear of scrub
+        if (w._def && (w.snowAt(x, z) > 0.4 || w.rockyAt(x, z) > 0.3)) return null;
         const f = w.forestAt(x, z);
         // thickest in a band round the woods, with the odd one out in the meadow
         if (rng() > (f > 0.44 && f < 0.6 ? 0.8 : f >= 0.6 ? 0.25 : 0.05)) return null;
@@ -885,16 +1130,33 @@ export class View {
     }
     for (let v = 0; v < 3; v++) {
       const parts = stoneModel(900 + v * 13, 0.1).parts;
-      scatter(parts, 90, true, (x, z, ti) => {
+      scatter(parts, 90, true, { thin: true }, (x, z, ti) => {
         if (w.ground[ti] === GROUND.WATER || w.treeAt[ti]) return null;
-        const hilly = w.blob(x, z, 12, 13, 16), sand = w.ground[ti] === GROUND.SAND;
+        const crag = w.ground[ti] === GROUND.ROCK;
+        const hilly = w._def ? Math.min(1, w.rockyAt(x, z) * 2.2) : w.blob(x, z, 12, 13, 16), sand = w.ground[ti] === GROUND.SAND;
         if (rng() > 0.06 + hilly * 0.7 + (sand ? 0.25 : 0)) return null;
-        const k = 0.85 + rng() * 0.3, big = rng() < 0.12 && !onField(x, z);
+        const k = 0.85 + rng() * 0.3, big = (rng() < 0.12 || (crag && rng() < 0.5)) && !onField(x, z);
         return { sc: (big ? 2.2 : 0.5) + rng() * 1.1, sy: 0.6 + rng() * 0.5, sink: 0.02, tint: [k * 1.02, k, k * 0.96] };
       });
     }
-    scatter([{ geometry: grassGeometry(false), mat: this.mats.grass }], 520, false, (x, z, ti) => {
-      if (w.ground[ti] === GROUND.WATER) return null;
+    // lumps of coal and ore lying on the seams
+    if (w.seams) {
+      const tiles = [];
+      for (let i = 0; i < N * N; i++) if (w.oreAt[i]) tiles.push(i);
+      const lumps = stoneModel(977, 0.1).parts, set = scatterOf(lumps, Math.max(1, tiles.length * 2), true, {}); // (the lumps say where to dig: all of them, always)
+      tiles.forEach((ti, n) => {
+        const T = ORE_LUMP[w.oreAt[ti]];
+        for (let j = 0; j < 2; j++) {
+          const i = n * 2 + j, k = 0.75 + rng() * 0.5;
+          const d = { set, i, x: (ti % N) + 0.12 + rng() * 0.76, z: ((ti / N) | 0) + 0.12 + rng() * 0.76, ti, sc: 0.7 + rng() * 1.1, sy: 0.6 + rng() * 0.5, sink: 0.02, rot: rng() * 6.3, hidden: false };
+          for (let part = 0; part < lumps.length; part++) set.setColorAt(part, i, _c.setRGB(T[0] * k, T[1] * k, T[2] * k));
+          this.decor.push(d);
+          this.setDecor(d, false);
+        }
+      });
+    }
+    scatter([{ geometry: grassGeometry(false), mat: this.mats.grass }], 520, false, {}, (x, z, ti) => {
+      if (w.ground[ti] >= GROUND.WATER) return null;
       const h = w.heightAt(x, z);
       if (h > 0.2 || h < 0.03) return null; // only the wet margin
       const k = 0.62 + rng() * 0.25;
@@ -904,13 +1166,14 @@ export class View {
 
   setDecor(d, hidden) {
     d.hidden = hidden;
-    _p.set(d.x, this.world.heightAt(d.x, d.z) - 0.005, d.z);
+    _p.set(d.x, this.groundY(d.x, d.z) - 0.005, d.z);
     _q.setFromAxisAngle(UP, d.rot);
     if (d.sink) _p.y -= d.sink * d.sc;
     _s.setScalar(hidden ? 0 : d.sc);
     if (d.sy && !hidden) _s.y *= d.sy;
     _m.compose(_p, _q, _s);
-    for (const im of d.ims || [d.im]) { im.setMatrixAt(d.i, _m); im.instanceMatrix.needsUpdate = true; }
+    if (d.set) d.set.setMatrixAt(d.i, _m);
+    else { d.im.setMatrixAt(d.i, _m); d.im.instanceMatrix.needsUpdate = true; }
   }
 
   refreshDecor() {
@@ -928,6 +1191,8 @@ export class View {
     let m = this.models.get(type);
     if (!m) {
       m = buildingModel(type);
+      weldParts(m.parts);
+      for (const sp of m.spin || []) weldParts(sp.parts);
       this.models.set(type, m);
     }
     return m;
@@ -935,6 +1200,20 @@ export class View {
 
   buildingObject(parts, mats) {
     const g = toObject(parts, mats);
+    g.traverse((o) => { o.userData.sharedGeo = true; });
+    return g;
+  }
+
+  // A finished building: its parts, which no longer cast shadows one by one, and a single plain copy of the
+  // whole of it that does (drawn into the shadow map and nowhere else).
+  finishedObject(model) {
+    const g = toObject(model.parts, this.mats, { shadow: false });
+    model.caster ||= casterGeometry(model.parts, (key) => this.mats[key].side === THREE.FrontSide);
+    const c = new THREE.Mesh(model.caster, CASTER);
+    c.castShadow = true;
+    c.layers.set(1);
+    c.matrixAutoUpdate = false; c.matrixWorldNeedsUpdate = true;
+    g.add(c);
     g.traverse((o) => { o.userData.sharedGeo = true; });
     return g;
   }
@@ -955,6 +1234,7 @@ export class View {
   viewGeometry(src) {
     const g = new THREE.BufferGeometry();
     for (const k in src.attributes) g.setAttribute(k, src.attributes[k]);
+    g.setIndex(src.index);
     g.boundingBox = src.boundingBox;
     g.boundingSphere = src.boundingSphere;
     return g;
@@ -967,10 +1247,25 @@ export class View {
   // lies flat on what was built before it, or on the ground: two surfaces at one depth, which fight for each
   // pixel as the camera turns. So those inner faces are drawn apart from the outer ones and set back a hair
   // in depth, and whatever they rest on is what shows.
+  // A plot's materials, when it is finished or pulled down: put by for the next plot.
+  dropSite(site) {
+    if (!site) return;
+    for (const m of site.mats) {
+      let list = this.siteMats.get(m.userData.siteKind);
+      if (!list) this.siteMats.set(m.userData.siteKind, (list = []));
+      m.clippingPlanes = null;
+      list.push(m);
+    }
+    site.mats.length = 0;
+  }
+
   siteObject(parts, plane) {
     const group = new THREE.Group(), pieces = [], mats = [];
     const cut = (src, o) => {
-      const m = Object.assign(src.clone(), { clipShadows: true, ...o });
+      // (one from a plot that is finished, if there is one: see siteMats)
+      const kind = `${src.uuid}:${o.side ?? ''}`;
+      const m = this.siteMats.get(kind)?.pop() || Object.assign(src.clone(), { clipShadows: true, ...o });
+      m.userData.siteKind = kind;
       m.clippingPlanes = [plane]; // (set after the copy, which would make a plane of its own that nothing moves)
       mats.push(m);
       return m;
@@ -984,7 +1279,7 @@ export class View {
         inner.userData.noShadow = true; // (the outer mesh casts for both)
         rising.push(inner);
       }
-      for (const m of [done, ...rising]) { m.castShadow = !m.userData.noShadow; m.receiveShadow = true; m.userData.sharedGeo = true; group.add(m); }
+      for (const m of [done, ...rising]) { m.castShadow = !m.userData.noShadow; m.receiveShadow = true; m.userData.sharedGeo = true; m.matrixAutoUpdate = false; m.matrixWorldNeedsUpdate = true; group.add(m); }
       pieces.push({ ends: p.stageEnds, done, rising });
     }
     return { group, pieces, mats };
@@ -1014,17 +1309,19 @@ export class View {
           v.plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), baseY);
           v.site = this.siteObject(model.parts, v.plane);
           v.mesh = v.site.group;
-          if (!model.scaffold) model.scaffold = scaffoldModel(b.w, b.h, model.height * 0.82);
+          if (!model.scaffold) { model.scaffold = scaffoldModel(b.w, b.h, model.height * 0.82); weldParts(model.scaffold.parts); }
           v.scPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), baseY);
           v.scSite = this.siteObject(model.scaffold.parts, v.scPlane);
           this.setSiteStage(v.scSite, 1);
           v.scaffold = v.scSite.group;
           v.scaffold.position.set(b.cx, baseY, b.cz);
+          still(v.scaffold);
           v.scH = 0;
           this.dyn.add(v.scaffold);
-        } else { v.mesh = this.buildingObject(model.parts, this.mats); this.addSpins(v); }
+        } else { v.mesh = this.finishedObject(model); this.addSpins(v); }
         v.mesh.userData.building = b;
         v.mesh.position.set(b.cx, baseY, b.cz);
+        still(v.mesh);
         this.dyn.add(v.mesh);
         this.bviews.set(b.id, v);
       }
@@ -1050,12 +1347,13 @@ export class View {
           const old = v.mesh;
           this.dyn.remove(old);
           this.dyn.remove(v.scaffold);
-          for (const site of [v.site, v.scSite]) for (const m of site.mats) m.dispose();
+          for (const site of [v.site, v.scSite]) this.dropSite(site);
           v.site = v.scSite = null;
-          v.mesh = this.buildingObject(v.model.parts, this.mats);
+          v.mesh = this.finishedObject(v.model);
           this.addSpins(v);
           v.mesh.userData.building = b;
           v.mesh.position.copy(old.position);
+          still(v.mesh);
           this.dyn.add(v.mesh);
           v.pop = 0;
         }
@@ -1067,17 +1365,18 @@ export class View {
   }
 
   // A building pulled down: its model, scaffolding and bench go, in a cloud of dust.
-  razeBuilding(b) {
+  razeBuilding(b, sacked = false) {
     const v = this.bviews.get(b.id);
     if (!v) return;
     this.dyn.remove(v.mesh);
     if (v.scaffold) this.dyn.remove(v.scaffold);
-    for (const site of [v.site, v.scSite]) if (site) for (const m of site.mats) m.dispose();
+    for (const site of [v.site, v.scSite]) this.dropSite(site);
     if (v.station) this.dyn.remove(v.station);
     this.bviews.delete(b.id);
     if (this.selFor === b) this.setSelection(null);
     const y = this.world.heightAt(b.cx, b.cz);
     for (let i = 0; i < 7; i++) this.dust(b.x + Math.random() * b.w, y + 0.1 + Math.random() * 0.5, b.z + Math.random() * b.h, 0.6 + Math.random() * 0.5, '#d9d2b8', 0.34);
+    if (sacked) for (let i = 0; i < 8; i++) this.dust(b.x + Math.random() * b.w, y + 0.3 + Math.random() * 1.2, b.z + Math.random() * b.h, 0.7 + Math.random() * 0.7, '#2e2722', 0.5); // burnt, not pulled down: black smoke
     this.sound('crash', b.cx, b.cz);
   }
 
@@ -1086,7 +1385,7 @@ export class View {
     if (!st) return null;
     this.stationParts ||= {};
     const key = st.kind + (st.tint || '');
-    const parts = (this.stationParts[key] ||= stationModel(st.kind, st).parts);
+    const parts = (this.stationParts[key] ||= weldParts(stationModel(st.kind, st).parts));
     const o = toObject(parts, this.mats);
     o.traverse((m) => { m.userData.sharedGeo = true; });
     o.position.set(st.x, this.world.heightAt(st.x, st.z), st.z);
@@ -1181,11 +1480,20 @@ export class View {
       for (const id of w.removed) { const v = this.uviews.get(id); if (v) { this.dyn.remove(v.group); disposeVillager(v); this.uviews.delete(id); } }
       w.removed.length = 0;
     }
+    this.unmade = 0;
+    const frameNo = (this.unitFrame = (this.unitFrame || 0) + 1);
     for (const u of w.units) {
       let v = this.uviews.get(u.id);
       if (!v) {
-        v = makeVillager(u.kind, u.id, this.mats, this.pal, u.team != null ? TEAMS[u.team] : null);
+        // somebody not seen before is modelled on another thread, and steps into the picture when that is done (figures.js)
+        const team = u.team != null ? TEAMS[u.team] : null;
+        if (!wantFigure(u.kind, u.id, this.mats, this.pal, team)) { this.unmade++; continue; }
+        v = makeVillager(u.kind, u.id, this.mats, this.pal, team);
         v.group.traverse((o) => { o.userData.sharedGeo = true; });
+        v.group.figure = v.skeleton.figure = v;
+        v.at = new THREE.Matrix4();
+        v.group.updateMatrixWorld = figureWorld;
+        v.skeleton.update = figureBones;
         v.dir = u.dir;
         v.ox = u.ox; v.oz = u.oz;
         this.dyn.add(v.group);
@@ -1195,13 +1503,23 @@ export class View {
       if (u.hidden) continue;
       if ((u.bubble || null) !== (v.bubbleKind || null)) this.setBubble(v, u.bubble);
       if (v.bubble) v.bubble.position.y = 0.72 + Math.sin(w.time * 3 + u.id) * 0.012;
-      const x = u.x + v.ox, z = u.z + v.oz;
-      v.group.position.set(x, w.heightAt(x, z), z);
+      const x = u.x + v.ox, z = u.z + v.oz, y = w.heightAt(x, z);
+      v.group.position.set(x, y, z);
+      // out of the picture, shadow and all, it is not drawn (it goes on with its work all the same: that can be heard)
+      const seen = (v.group.visible = this.sight.sees(x, y + 0.35 * this.unitScale, z, this.unitScale, this.unitScale));
       {
         // full detail near the camera, the lighter model beyond (with a little slack so it does not flicker)
         const ex = x - this.eye.x, ez = z - this.eye.z, lim = this.unitScale * (v.low ? 7 : 8);
         setVillagerDetail(v, ex * ex + ez * ez + this.eye.y * this.eye.y > lim * lim);
       }
+      // Its pose is worked out afresh every frame close to. Far off, where a figure is a few dozen pixels tall, the
+      // graphics settings may say every second or third frame; and out of the picture it is every fourth (it has to
+      // go on, for the blows that are heard). The time in between is kept and made up, and the figure still moves
+      // over the ground every frame: only its limbs wait.
+      const every = !seen ? 4 : v.low ? this.q?.figures || 1 : 1;
+      const turn = every <= 1 || (frameNo + u.id) % every === 0 || v.wasSeen !== seen || v.wasLow !== v.low;
+      v.wasSeen = seen; v.wasLow = v.low; v.held = !turn;
+      v.owed = (v.owed || 0) + dt;
       if (u.squad) {
         // the battle keeps time for the blows; flinches and parries ease in and out
         v.sync = u.anim === 'fight' && !u.dead ? u.atk : null;
@@ -1218,7 +1536,7 @@ export class View {
       const moved = Math.hypot(u.x - (v.lx ?? u.x), u.z - (v.lz ?? u.z));
       v.lx = u.x; v.lz = u.z;
       if (dt > 0) v.spd = (v.spd ?? 0) + (Math.min(3, moved / dt) - (v.spd ?? 0)) * Math.min(1, dt * 8);
-      animateVillager(v, u.anim, u.carry || null, dt, Math.max(0.3, v.spd ?? 0), this.mats);
+      if (turn) { animateVillager(v, u.anim, u.carry || null, v.owed, Math.max(0.3, v.spd ?? 0), this.mats); v.owed = 0; }
       if (v.struck) { v.struck = 0; this.onStrike(u, x, z); }
       if (v.carryObj && !v.carryObj.userData.tagged) {
         v.carryObj.traverse((o) => { o.userData.sharedGeo = true; });
@@ -1346,7 +1664,7 @@ export class View {
     };
     for (const a of B.shots) {
       const t = a.t / a.dur, x = a.x0 + (a.x1 - a.x0) * t, z = a.z0 + (a.z1 - a.z0) * t;
-      const y0 = w.heightAt(a.x0, a.z0) + 0.4 * this.unitScale, y1 = w.heightAt(a.x1, a.z1) + 0.15;
+      const y0 = w.heightAt(a.x0, a.z0) + (a.h0 ?? 0.4 * this.unitScale), y1 = w.heightAt(a.x1, a.z1) + 0.15; // (h0: loosed from a tower's top)
       const y = y0 + (y1 - y0) * t + Math.sin(t * Math.PI) * a.arc;
       put(x, y, z, -(a.x1 - a.x0), -((y1 - y0) + Math.cos(t * Math.PI) * Math.PI * a.arc), -(a.z1 - a.z0), a.kind === 'bolt');
     }
@@ -1375,7 +1693,12 @@ export class View {
         if (STATS[e.kind].mounted) this.sound('neigh', e.x, e.z, { gain: 0.8 });
         bt.late.push({ t: 0.72, x: e.x, z: e.z, big: !!STATS[e.kind].mounted });
       } else if (e.type === 'loose') this.sound(e.kind === 'bolt' ? 'crossbow' : 'bow', e.x, e.z, { gain: 0.7 });
-      else if (e.type === 'stuck') { bt.stuck.push({ x: e.x, y, z: e.z, dir: e.dir, kind: e.kind, life: 9 }); if (bt.stuck.length > 160) bt.stuck.shift(); }
+      else if (e.type === 'stuck') { if (!e.quiet) { bt.stuck.push({ x: e.x, y, z: e.z, dir: e.dir, kind: e.kind, life: 9 }); if (bt.stuck.length > 160) bt.stuck.shift(); } }
+      else if (e.type === 'batter') {
+        // an axe into a doorpost: chips fly
+        this.sound('chop', e.x, e.z, { gain: 0.8 });
+        this.spray(e.x, y + 0.5, e.z, 4, CHIPS, { speed: 1.2, up: 1.0, size: 0.03, life: 0.5 });
+      }
       else if (e.type === 'over') { this.sound('fanfare', 32, 32); }
       else if (e.type === 'yell') for (let i = 0; i < Math.min(3, e.n); i++) this.sound('voice', e.x + i * 0.4, e.z, { mood: 'charge', delay: i * 0.09, deep: i % 2 === 0, gain: 0.8 });
     }
@@ -1442,10 +1765,29 @@ export class View {
 
   // ------------------------------------------------------------ effects ----
 
+  // One of each thing that is not in the scene yet but will be, for its shader to be made ahead of time (see main.js).
+  warmObjects() {
+    const g = new THREE.Group(), tri = new THREE.BufferGeometry();
+    for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]]) tri.setAttribute(name, new THREE.BufferAttribute(new Float32Array(3 * size), size));
+    for (const k of ['treeBark', 'pineBark', 'leaves', 'pine']) g.add(new THREE.Mesh(tri, this.mats[k])); // a tree as it falls: one by itself, not one of a stand
+    const smoke = this.puffSprite();
+    this.puffMats.push(smoke.material); // (kept, or its shader would go with it)
+    g.add(smoke);
+    return g;
+  }
+
+  // A sprite of smoke or dust: each fades by itself, so each has a material of its own (kept and used again, see puffMats).
+  puffSprite() {
+    const mat = this.puffMats.pop() || this.mats.puff.clone();
+    mat.color.copy(this.mats.puff.color);
+    mat.rotation = Math.random() * 6.3;
+    mat.opacity = 0;
+    return new THREE.Sprite(mat);
+  }
+
   puff(x, y, z) {
     if (this.smoke.length > 90 || this.q?.smoke === false) return;
-    const m = new THREE.Sprite(this.mats.puff.clone());
-    m.material.rotation = Math.random() * 6.3;
+    const m = this.puffSprite();
     m.position.set(x, y, z);
     this.dyn.add(m);
     this.smoke.push({ m, life: 0, max: 3.4 + Math.random() * 1.6, vx: 0.16 + Math.random() * 0.1, vz: (Math.random() - 0.5) * 0.1, vy: 0.42, s0: 0.16, grow: 0.75, op: 0.42 });
@@ -1454,8 +1796,7 @@ export class View {
   // A short-lived puff of dust hugging the ground.
   dust(x, y, z, size = 0.3, color = '#d8cdb4', op = 0.34) {
     if (this.smoke.length > 130) return;
-    const m = new THREE.Sprite(this.mats.puff.clone());
-    m.material.rotation = Math.random() * 6.3;
+    const m = this.puffSprite();
     m.material.color.set(color);
     m.position.set(x, y, z);
     this.dyn.add(m);
@@ -2060,12 +2401,14 @@ export class View {
         v.pop = Math.min(1, v.pop + dt * 2.5);
         const k = 1 + Math.sin(v.pop * Math.PI) * 0.04;
         v.mesh.scale.set(k, 1 / k, k);
+        v.mesh.updateMatrix();
       }
       if (v.spins) for (const sp of v.spins) {
         // sails idle round in the breeze and pick up when the mill is grinding
         sp.rate += ((b.active ? 1 : 0.3) - sp.rate) * Math.min(1, dt * 0.8);
         sp.o.rotation[sp.axis] += sp.speed * sp.rate * dt;
       }
+      this.burn(b, v, dt);
       if (!v.model.smoke || b.state !== 'done' || !b.active) continue;
       v.smokeT -= dt;
       if (v.smokeT <= 0) {
@@ -2078,13 +2421,7 @@ export class View {
     for (const v of this.pviews || []) {
       v.o.scale.setScalar(this.unitScale / 3.5);
       if (!v.flames) continue;
-      const t = this.world.time * 9 + v.p.id;
-      v.flames.forEach((f, i) => {
-        const h = [1.05, 0.8, 0.52][i] * (1 + 0.16 * Math.sin(t * (1 + i * 0.37) + i * 2) + 0.08 * Math.sin(t * 2.3 + i));
-        const r = [1.5, 1.1, 0.7][i] * (1 + 0.1 * Math.sin(t * 1.7 + i * 1.3));
-        f.scale.set(r, h, r);
-        f.rotation.set(Math.sin(t * 0.8 + i) * 0.1, t * 0.3 * (i % 2 ? -1 : 1), Math.cos(t * 0.6 + i * 2) * 0.1);
-      });
+      this.flicker(v.flames, this.world.time * 9 + v.p.id);
       if ((v.smokeT -= dt) <= 0) {
         v.smokeT = 0.45;
         this.puff(v.o.position.x, v.o.position.y + 0.55 * this.unitScale / 1.8, v.o.position.z);
@@ -2094,7 +2431,7 @@ export class View {
       const s = this.smoke[i];
       s.life += dt;
       const k = s.life / s.max;
-      if (k >= 1) { this.dyn.remove(s.m); s.m.material.dispose(); this.smoke.splice(i, 1); continue; }
+      if (k >= 1) { this.dyn.remove(s.m); this.puffMats.push(s.m.material); this.smoke.splice(i, 1); continue; }
       s.m.position.x += s.vx * dt * (0.4 + k);
       s.m.position.z += s.vz * dt;
       s.m.position.y += (s.vy - k * s.vy * 0.48) * dt;
@@ -2105,6 +2442,56 @@ export class View {
     this.updateBits(dt);
   }
   // (birds fly in real time, see update)
+
+  // Three tongues of flame on something that is alight (a camp fire, a house the enemy has set light to).
+  flames(parent) {
+    this.flameGeo ||= new THREE.ConeGeometry(0.2, 1, 7, 3).translate(0, 0.5, 0);
+    this.flameMats ||= ['#ff6a1c', '#ffa62e', '#ffe27a'].map((c, i) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9 - i * 0.06, depthWrite: false, toneMapped: false }));
+    return this.flameMats.map((m, i) => {
+      const f = new THREE.Mesh(this.flameGeo, m);
+      f.userData.sharedGeo = true;
+      f.position.set(i === 1 ? 0.07 : i === 2 ? -0.04 : 0, 0.1, i === 1 ? -0.05 : i === 2 ? 0.06 : 0);
+      f.renderOrder = 4 + i;
+      parent.add(f);
+      return f;
+    });
+  }
+  flicker(flames, t, size = 1) {
+    flames.forEach((f, i) => {
+      const h = [1.05, 0.8, 0.52][i] * (1 + 0.16 * Math.sin(t * (1 + i * 0.37) + i * 2) + 0.08 * Math.sin(t * 2.3 + i));
+      const r = [1.5, 1.1, 0.7][i] * (1 + 0.1 * Math.sin(t * 1.7 + i * 1.3));
+      f.scale.set(r * size, h * size, r * size);
+      f.rotation.set(Math.sin(t * 0.8 + i) * 0.1, t * 0.3 * (i % 2 ? -1 : 1), Math.cos(t * 0.6 + i * 2) * 0.1);
+    });
+  }
+
+  // A building the enemy is at: fire takes hold as it is broken, and dies down again once they are driven off.
+  burn(b, v, dt) {
+    const w = this.world, max = w.maxHp(b), hurt = b.hp === undefined ? 0 : 1 - b.hp / max;
+    const lit = hurt > 0.04 && w.time - (b.hitT || 0) < 14 ? Math.min(1, 0.35 + hurt) : 0;
+    v.fire = (v.fire || 0) + (lit - (v.fire || 0)) * Math.min(1, dt * 1.5);
+    if (v.fire < 0.02) { if (v.fires) for (const g of v.fires) g.visible = false; return; }
+    if (!v.fires) {
+      // two or three seats of fire about the roof
+      const H = v.model.height || 2;
+      v.fires = [[-0.3, 0.2], [0.32, -0.15], [0.02, -0.3], [-0.12, -0.05], [0.3, 0.28]].slice(0, b.w * b.h > 4 ? 5 : 3).map(([fx, fz], i) => {
+        const g = new THREE.Group();
+        g.position.set(fx * b.w, H * (0.48 + (i % 3) * 0.13), fz * b.h);
+        g.userData.flames = this.flames(g);
+        v.mesh.add(g);
+        return g;
+      });
+    }
+    v.fires.forEach((g, i) => {
+      g.visible = true;
+      this.flicker(g.userData.flames, w.time * 9 + b.id + i * 3, (0.75 + i * 0.2) * v.fire);
+    });
+    if ((v.fireT = (v.fireT || 0) - dt) <= 0) {
+      v.fireT = 0.22;
+      this.dust(b.cx + (Math.random() - 0.5) * b.w * 0.7, v.baseY + (v.model.height || 2) * 0.9, b.cz + (Math.random() - 0.5) * b.h * 0.7, 0.5 + Math.random() * 0.5, '#3a322c', 0.42 * v.fire);
+      if (Math.random() < 0.3) this.sound('furnace', b.cx, b.cz, { gain: 0.5 * v.fire });
+    }
+  }
 
   // ------------------------------------------------------------ helpers ----
 
@@ -2180,6 +2567,8 @@ export class View {
       const cp = Math.cos(cam.pitch);
       (this.eye ||= new THREE.Vector3()).set(cam.tx + Math.sin(cam.yaw) * cp * cam.dist, Math.sin(cam.pitch) * cam.dist, cam.tz + Math.cos(cam.yaw) * cp * cam.dist);
     }
+    // what the camera sees this frame, and how far shadows reach into it (`camera` is set by the game; without one, everything is drawn)
+    if (this.camera) this.sight.look(this.camera, this.lighting.sun.castShadow ? this.lighting.dir : null);
 
     this.updateShroud(realDt);
 
@@ -2201,14 +2590,15 @@ export class View {
       else if (e.type === 'built') {
         this.sound('fanfare', e.b.cx, e.b.cz);
         for (let i = 0; i < 3; i++) this.sound('voice', e.b.cx + i - 1, e.b.cz + 1.5, { mood: 'cheer', delay: 0.5 + i * 0.13 });
-      } else if (e.type === 'razed') this.razeBuilding(e.b);
+      } else if (e.type === 'razed') this.razeBuilding(e.b, e.sacked);
+      else if (e.type === 'lost') this.sound('crash', e.x, e.z);
       else if (e.type === 'treeAdd') this.addTree(e.tree);
       else if (e.type === 'treeFall') this.startFall(e.tree);
       else if (e.type === 'rock') {
         const m = this.rviews.get(e.rock.id);
         if (m) {
           if (e.rock.amount <= 0) { this.dyn.remove(m); this.rviews.delete(e.rock.id); }
-          else m.scale.setScalar(0.75 + 0.75 * (e.rock.amount / e.rock.max));
+          else { m.scale.setScalar(0.75 + 0.75 * (e.rock.amount / e.rock.max)); m.updateMatrix(); }
         }
       }
     }
@@ -2244,5 +2634,6 @@ export class View {
 
     // the sun's shadow frustum follows the camera
     this.lighting.follow(cam.tx, 0, cam.tz, Math.max(16, Math.min(60, cam.dist * 0.85)));
+    this.cullScenery();
   }
 }

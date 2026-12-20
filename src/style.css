@@ -305,6 +305,13 @@ body.level .demo-only, body:not(.level) .level-only { display: none !important; 
 body.level .workshop h2 + h3, body.level .workshop h3 { margin-top: 0; }
 .workshop h3.next, body.level .workshop h3.next { margin-top: 12px; }
 .workshop h3 small { margin-left: 6px; font: inherit; letter-spacing: 0.06em; color: var(--on-wood-gilt); }
+/* graphics: a slider a row, each with what it stands at written after it; and the way back to the game's own choice */
+.workshop h3.gfxhead { display: flex; align-items: center; justify-content: space-between; min-height: 18px; }
+#gfx label { grid-template-columns: 82px 1fr 46px; }
+#gfx output { text-align: right; font-size: 11px; color: var(--on-wood-gilt); white-space: nowrap; }
+#gfxauto { padding: 2px 8px; border: 0; border-radius: 2px 3px 2px 3px; background: var(--tex-block) -60px -40px / 240px 240px; box-shadow: var(--bevel-stone); color: var(--on-stone); font: 700 9.5px var(--sans); letter-spacing: 0.1em; text-transform: uppercase; text-shadow: var(--engrave); cursor: pointer; }
+#gfxauto:hover { filter: brightness(1.08); }
+#gfxauto:active { transform: translateY(1px); box-shadow: var(--bevel-stone-down); }
 body.battle .liblink.battle { display: none; }
 /* ways out of here: stones */
 .liblink {

@@ -5,7 +5,7 @@
 // The figure faces +z; its left side is +x. Tools are held in the right hand.
 
 import * as THREE from 'three';
-import { Geo, V, toObject } from './geo.js';
+import { Geo, V, toObject, weld } from './geo.js';
 import { fitBody, fitHorse, mirrorParts } from './physique.js';
 
 export const S = 1 / 3.5;
@@ -812,12 +812,13 @@ function skinParts(pieces, which) {
     }
     geo.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4));
     geo.setAttribute('skinWeight', new THREE.BufferAttribute(wt, 4, true));
-    out.push({ key, geometry: geo });
+    out.push({ key, geometry: weld(geo) }); // (triangles that meet share their corners: far fewer for the card to place on the bones)
   }
   return out;
 }
 
 export function clearPeopleCache() {
+  peopleEpoch++;
   for (const sk of skinCache.values()) for (const list of [sk.hi, sk.lo]) for (const part of list) part.geometry.dispose();
   skinCache.clear();
   // part lists can be nested one level (a rider's entry holds the horse's parts too)
@@ -855,14 +856,76 @@ function horseParts(L, C, variant) {
   return out;
 }
 
+// ------------------------------------------------ figures made elsewhere ----
+// Modelling a figure nobody has asked for before (its kind, its build, its colours) takes some tens of
+// milliseconds: done between two frames it is seen as a stop, and a village's worth of them is seconds of a
+// level's loading. So it can be done on another thread and handed over (figures.js): packFigure does the
+// modelling there and wraps up what makeVillager keeps of it, unpackFigure puts that where makeVillager looks.
+export const figureKey = (kind, variant, team) => `${kind}:${((variant % 4) + 4) % 4}:${team ? team.color : ''}`;
+export const figureMade = (key) => skinCache.has(key);
+export let peopleEpoch = 0; // goes up when everything made so far is thrown away (what was on order then is not wanted)
+// How each material tints a far figure (it takes the look of a texture to work out, which only the page can do).
+const albedoTables = new WeakMap();
+export function figureAlbedo(mats) {
+  let out = albedoTables.get(mats);
+  if (!out) {
+    out = {};
+    for (const k of Object.keys(mats)) if (mats[k]?.isMaterial && mats[k].color) { const c = albedoOf(mats, k); out[k] = [c.r, c.g, c.b]; }
+    albedoTables.set(mats, out);
+  }
+  return out;
+}
+function packGeometry(g, buffers) {
+  const attrs = {};
+  for (const [name, a] of Object.entries(g.attributes)) { attrs[name] = { array: a.array, itemSize: a.itemSize, normalized: a.normalized }; buffers.add(a.array.buffer); }
+  if (g.index) buffers.add(g.index.array.buffer);
+  return { attrs, index: g.index ? g.index.array : null, userData: g.userData };
+}
+function unpackGeometry(d) {
+  const g = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(d.attrs)) g.setAttribute(name, new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
+  if (d.index) g.setIndex(new THREE.BufferAttribute(d.index, 1));
+  g.userData = d.userData || {};
+  return g;
+}
+// (a figure's table of parts: lists of parts, some under a name of their own, as a rider's horse is)
+const eachPart = (x, f) => (Array.isArray(x) ? x.map(f) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, eachPart(v, f)])) : x);
+// -> { data, transfer }: what to post, and the buffers that go with it rather than being copied
+export function packFigure(kind, variant, pal, team, albedo) {
+  const mats = {}, key = figureKey(kind, variant, team), buffers = new Set();
+  for (const k of Object.keys(albedo)) mats[k] = { color: new THREE.Color(albedo[k][0], albedo[k][1], albedo[k][2]) };
+  makeVillager(kind, variant, mats, pal, team);
+  const P = partCache.get(key), sk = skinCache.get(key);
+  const skin = (list) => list.map((part) => ({ key: part.key, geometry: packGeometry(part.geometry, buffers) }));
+  const data = {
+    parts: eachPart(P, (part) => ({ ...part, geometry: part.geometry ? packGeometry(part.geometry, buffers) : null })),
+    hi: skin(sk.hi), lo: skin(sk.lo), box: [...sk.box.min.toArray(), ...sk.box.max.toArray()], sphere: [...sk.sphere.center.toArray(), sk.sphere.radius],
+  };
+  partCache.delete(key); skinCache.delete(key); // (its numbers go with the post: nothing is left here to keep)
+  return { data, transfer: [...buffers] };
+}
+export function unpackFigure(key, data) {
+  if (skinCache.has(key) || partCache.has(key)) return; // made here in the meantime
+  partCache.set(key, eachPart(data.parts, (part) => {
+    if (!part.geometry) return part;
+    const g = unpackGeometry(part.geometry);
+    g.computeBoundingBox(); g.computeBoundingSphere();
+    return { ...part, geometry: g };
+  }));
+  const b = data.box, s = data.sphere;
+  const box = new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5])), sphere = new THREE.Sphere(new THREE.Vector3(s[0], s[1], s[2]), s[3]);
+  const skin = (list) => list.map((part) => { const g = unpackGeometry(part.geometry); g.boundingBox = box; g.boundingSphere = sphere; return { key: part.key, geometry: g }; });
+  skinCache.set(key, { hi: skin(data.hi), lo: skin(data.lo), box, sphere });
+}
+
 // `team` (optional): { color, dark, trim } to dress a soldier in an army's colours.
 export function makeVillager(kind, variant, mats, pal, team) {
   const vi = ((variant % 4) + 4) % 4;
-  const key = `${kind}:${vi}:${team ? team.color : ''}`;
+  const key = figureKey(kind, variant, team);
   let P = partCache.get(key);
+  mats.figure ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, side: THREE.DoubleSide, fog: false }); // (no haze on the land: see makeMaterials)
   if (!P) {
     P = buildParts(kind, vi, pal, team);
-    mats.figure ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, side: THREE.DoubleSide });
     LOW = true; ALB = (k) => albedoOf(mats, k);
     try { P.lo = buildParts(kind, vi, pal, team); } finally { LOW = false; ALB = null; }
     partCache.set(key, P);
@@ -974,6 +1037,8 @@ export function makeVillager(kind, variant, mats, pal, team) {
     };
     v.seat = SADDLE * S;
   }
+  // (a part never moves within the joint that holds it: its place there is worked out once, not every frame)
+  for (const pc of pieces) { pc.o.updateMatrix(); pc.o.matrixAutoUpdate = false; }
   // --- the body itself: one mesh per material up close, one for far off and for the shadow
   applyPose(v);
   let sk = skinCache.get(key);
@@ -2161,7 +2226,7 @@ export function animateVillager(v, anim, carry, dt, speed, mats) {
   v.j.tool.visible = !ARMS[carry] && !NO_TOOL[anim];
   let showTool = v.j.tool.visible;
   if (v.toolAlt) { const alt = anim === 'dig'; v.toolAlt.visible = alt; if (alt) showTool = false; }
-  if (v.toolMain && v.toolShown !== showTool) { v.toolShown = showTool; v.toolMain.scale.setScalar(showTool ? 1 : 0); } // (its holder is a joint of the skinned body)
+  if (v.toolMain && v.toolShown !== showTool) { v.toolShown = showTool; v.toolMain.scale.setScalar(showTool ? 1 : 0); v.toolMain.updateMatrix(); } // (its holder is a joint of the skinned body)
 
   // ease every channel towards its target: quick enough to keep a blow sharp,
   // slow enough that limbs overlap and settle instead of snapping

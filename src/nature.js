@@ -98,7 +98,9 @@ class Cards {
 
 // ----------------------------------------------------------------- trees ----
 
-function broadleaf(seed, o) {
+// `light`: the same tree, branch for branch and leaf for leaf, with its wood in fewer pieces (a third of the
+// triangles: most of a tree's are in boughs and twigs that the crown all but hides). For weaker machines.
+function broadleaf(seed, o, light = false) {
   const rnd = mulberry32(seed);
   const W = new Tubes(), L = new Cards();
   const u = new THREE.Vector3(), v = new THREE.Vector3(), n = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
@@ -131,7 +133,11 @@ function broadleaf(seed, o) {
       if (depth === 0) rr *= 1 + 0.9 * Math.exp(-t * 10);
       rad.push(Math.max(rr, 0.006));
     }
-    W.limb(pts, rad, k, depth === 0 ? 1 : 0.9);
+    if (light) {
+      // (the limb keeps its course, and what grows from it its place: only the points along it are fewer)
+      const keep = depth === 0 ? [0, 1, 2, 4, 6] : depth === 1 ? [0, 2, 4] : [0, 2];
+      W.limb(keep.map((i) => pts[i]), keep.map((i) => rad[i]), depth === 0 ? 6 : depth === 1 ? 4 : 3, depth === 0 ? 1 : 0.9);
+    } else W.limb(pts, rad, k, depth === 0 ? 1 : 0.9);
     const at = (t) => {
       const f = Math.min(segs - 1e-4, t * segs), i = Math.floor(f);
       return { p: pts[i].clone().lerp(pts[i + 1], f - i), r: rad[i] + (rad[i + 1] - rad[i]) * (f - i) };
@@ -174,7 +180,7 @@ function broadleaf(seed, o) {
   return { parts: [{ key: 'treeBark', geometry: W.geometry() }, { key: 'leaves', geometry: L.geometry() }], height: top };
 }
 
-function conifer(seed, o) {
+function conifer(seed, o, light = false) {
   const rnd = mulberry32(seed);
   const W = new Tubes(), L = new Cards();
   const H = o.height, lean = V((rnd() - 0.5) * 0.06, 1, (rnd() - 0.5) * 0.06).normalize();
@@ -184,7 +190,8 @@ function conifer(seed, o) {
     pts.push(V(lean.x * H * t, -0.06 + H * t, lean.z * H * t));
     rad.push(o.trunkR * (1 - t * 0.93) * (1 + 0.7 * Math.exp(-t * 14)));
   }
-  W.limb(pts, rad, 8);
+  if (light) { const keep = [0, 1, 3, 6, 9]; W.limb(keep.map((i) => pts[i]), keep.map((i) => rad[i]), 5); }
+  else W.limb(pts, rad, 8);
   const up = V(0, 1, 0), dir = new THREE.Vector3(), d2 = new THREE.Vector3(), side = new THREE.Vector3(), vert = new THREE.Vector3(), nrm = new THREE.Vector3();
   const levels = o.levels;
   const bough = (pb, az, pitch, len, w, shade) => {
@@ -196,6 +203,12 @@ function conifer(seed, o) {
     nrm.set(Math.cos(az) * 0.6, 0.75, Math.sin(az) * 0.6).normalize();
     for (const ax of [side, vert]) {
       const n = nrm.clone();
+      if (light) {
+        // one card from the trunk to the tip, where the full bough has two with a bend between them
+        L.quad(pb.clone().sub(ax), pb.clone().add(ax), pt.clone().add(ax), pt.clone().sub(ax),
+          [0, 1, 1, 1, 1, 0, 0, 0], n, [shade * 0.42, shade * 0.42, shade * 1.1, shade * 1.1]);
+        continue;
+      }
       L.quad(pb.clone().sub(ax), pb.clone().add(ax), pm.clone().add(ax), pm.clone().sub(ax),
         [0, 1, 1, 1, 1, 0.5, 0, 0.5], n, [shade * 0.42, shade * 0.42, shade * 0.8, shade * 0.8]);
       L.quad(pm.clone().sub(ax), pm.clone().add(ax), pt.clone().add(ax), pt.clone().sub(ax),
@@ -272,14 +285,14 @@ const SHRUBS = [
   { seed: 1301, o: { trunkH: 0.24, trunkR: 0.035, boughs: 7, fork: 0.35, spread: 0.9, boughLen: 0.5, leader: 0.4, cards: 6, cardSize: 0.44 } },
 ];
 export const SHRUB_VARIANTS = SHRUBS.length;
-export function shrubModel(variant) {
+export function shrubModel(variant, light = false) {
   const v = SHRUBS[variant % SHRUBS.length];
-  return broadleaf(v.seed, v.o);
+  return broadleaf(v.seed, v.o, light);
 }
 
-export function treeModel(type, variant) {
+export function treeModel(type, variant, light = false) {
   const v = TREE_VARIANTS[type][variant % TREE_VARIANTS[type].length];
-  return v.fn(v.seed, v.o);
+  return v.fn(v.seed, v.o, light);
 }
 
 // ----------------------------------------------------------------- rocks ----

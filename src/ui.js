@@ -4,6 +4,7 @@ import { BUILDINGS, BUILD_GROUPS, RES, RES_NAMES, RES_GROUPS, SOLDIERS, SOLDIER_
 import { STYLES, STYLE } from './styles.js';
 import { bIconHtml, rIconHtml, uIconHtml } from './icons.js';
 import { STATS } from './battle.js';
+import { SLIDERS } from './quality.js';
 
 // What a soldier is worth in a fight, as a row of small figures under their name in the barracks: wounds they can
 // take, attack, armour, and what is special to them (arrows, or a pole arm's edge over riders). The words are in
@@ -68,8 +69,9 @@ const BANNER = '<svg viewBox="0 0 24 24"><path d="M6 3v19" stroke="#f1dfb4" stro
 const TAB_STYLE = { Basics: ['#4f9440', 'plank'], Food: ['#d48a1c', 'bread'], Mining: ['#5f6f8c', 'goldore'], Workshops: ['#b9552a', 'sword'], Town: ['#2f62b8', null] };
 const TAB_FALLBACK = ['#4f9440', '#d48a1c', '#5f6f8c', '#b9552a', '#2f62b8', '#7a3a8a'];
 const GROUP_TITLES = { Building: 'Building materials' };
+const SEAM_LOOK = { coal: 'black', iron: 'rust-red', gold: 'yellow' };
 
-export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics, audio }) {
+export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics, onGraphicsAuto, audio }) {
   let tool = null;
   let selected = null;
   let P = STYLE.pal;
@@ -94,10 +96,27 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
   toggle('Music', NOTE, () => audio.musicOn, (v) => audio.setMusic(v));
   $('volume').value = audio.volume;
   $('volume').oninput = (e) => audio.setVolume(+e.target.value);
-  // graphics: four steps, the top one the game as it is meant to look
-  const GFX = ['', 'Low', 'Medium', 'High', 'Best'];
-  const setGraphics = (g) => { $('gfx').value = g; $('gfxname').textContent = GFX[g] || ''; };
-  $('gfx').oninput = (e) => { setGraphics(+e.target.value); onGraphics?.(+e.target.value); };
+  // graphics: four sliders (quality.js), the top of each the game as it is meant to look. Left alone, the game sets
+  // them for itself and says which of its presets it is on; once one is moved they are the player's, until
+  // "Auto" hands them back.
+  const gfxEl = $('gfx'), sliders = {};
+  for (const S of SLIDERS) {
+    const row = document.createElement('label');
+    row.title = S.title;
+    row.innerHTML = `<span>${S.name}</span><input type="range" min="1" max="${S.steps.length}" step="1" /><output></output>`;
+    const input = row.querySelector('input'), out = row.querySelector('output');
+    input.oninput = () => { out.textContent = S.steps[input.value - 1]; onGraphics?.(S.key, +input.value); };
+    sliders[S.key] = { S, input, out };
+    gfxEl.append(row);
+  }
+  // `preset`: the name of the one the game is on, if it is the game choosing; `reset`: whether there is anything
+  // for "Auto" to undo (the player's own settings, or a step down the game took and has kept to since)
+  const setGraphics = (set, preset, reset) => {
+    for (const { S, input, out } of Object.values(sliders)) { input.value = set[S.key]; out.textContent = S.steps[set[S.key] - 1]; }
+    $('gfxname').textContent = preset ? `Auto: ${preset}` : 'Custom';
+    $('gfxauto').hidden = !reset;
+  };
+  $('gfxauto').onclick = () => onGraphicsAuto?.();
 
   // two keys on the top bar open and close the options and the controls card. Both start closed, every time.
   const drawer = (btn, panel) => {
@@ -138,6 +157,7 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
 
   function renderBar() {
     bar.innerHTML = '';
+    if (!GROUPS.length) return; // (a level with nothing to build)
     const tabs = document.createElement('div');
     tabs.className = 'tabs'; // the kinds of building: short boards stacked above the buildings
     GROUPS.forEach(([name], i) => {
@@ -163,7 +183,7 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
     };
     for (const key of GROUPS[group][1]) {
       const d = BUILDINGS[key];
-      add(key, d.short || d.name, costHtml(d.cost, true), `<b>${d.name}</b><span>${d.desc}</span>${costHtml(d.cost)}`);
+      add(key, d.short || d.name, costHtml(d.cost, true), `<b>${d.name}</b><span>${d.desc}${d.seam && world.seams ? ` Build it on a seam of ${d.seam}.` : ''}</span>${costHtml(d.cost)}`);
     }
     // the road is always the last tile, at the far right; the buildings of the open group fill in to its left
     const sep = document.createElement('div');
@@ -181,7 +201,7 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
     if (!tool) return tip.classList.remove('show');
     showTip(tool === 'road'
       ? '<b>Road</b><span>Drag across the ground to plan it</span><span><kbd>Shift</kbd> drag to remove · <kbd>Esc</kbd> done</span>'
-      : `<b>${BUILDINGS[tool].name}</b><span>Click to place — the pale tile is its doorstep${tool === 'farm' ? ', the gold ones its fields' : ''}</span><span><kbd>Shift</kbd> place more · <kbd>Esc</kbd> cancel</span>`);
+      : `<b>${BUILDINGS[tool].name}</b><span>Click to place — the pale tile is its doorstep${tool === 'farm' ? ', the gold ones its fields' : ''}</span>${BUILDINGS[tool].seam && world.seams ? `<span>It must stand on a seam of ${BUILDINGS[tool].seam}: the ${SEAM_LOOK[BUILDINGS[tool].seam]} ground in the hills, shown in gold</span>` : ''}<span><kbd>Shift</kbd> place more · <kbd>Esc</kbd> cancel</span>`);
   }
 
   // costs you cannot cover yet show red (you may still plan the building)
@@ -283,6 +303,8 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
     let frac = null; // how far along the bar is; painted outside the markup so it can move without a rebuild
     let html = `<div class="wood"><div class="head"><span class="pic">${bIcon(b.type, P)}</span><h2>${d.name}</h2><button class="x" data-act="close" title="Close (Esc)" aria-label="Close">×</button></div><div class="body"><p>${d.desc}</p>`;
     if (b.cutOff > world.time) html += `<p class="warn">${WARN}<span>Carriers cannot find a way here. Clear the trees or build nearer the village.</span></p>`;
+    // the enemy is at it (or has been): how much of it still stands
+    if (b.hp !== undefined && b.hp < world.maxHp(b) - 1) html += `<p class="warn">${WARN}<span>${world.time - (b.hitT || 0) < 12 ? 'Under attack' : 'Being mended'}: ${Math.max(0, Math.round((b.hp / world.maxHp(b)) * 100))}% of it stands.${b === world.store ? ' If the storehouse burns, the village is lost.' : ''}</span></p>`;
     if (b.state === 'site') {
       frac = b.progress;
       html += `<h3>Under construction</h3><div class="bar"><i></i></div>` + goods(Object.keys(d.cost), (r) => b.delivered[r], (r) => d.cost[r]);

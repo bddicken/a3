@@ -129,6 +129,11 @@ export function makeMaterials(pal) {
   };
   mats.uniforms = U;
   mats.foliageTex = F;
+  // Nearly none of these is ever in the haze: it begins beyond the land (lighting.js, setClearDistance), and they are
+  // on it. Leaving the haze out of their shaders saves working it out, to no effect, for every pixel of them.
+  // (Trees are the exception: they stand on the hills beyond the map's edge as well.)
+  const beyond = new Set([mats.treeBark, mats.pineBark, mats.leaves, mats.pine]);
+  for (const m of Object.values(mats)) for (const x of Array.isArray(m) ? m : [m]) if (x && x.isMaterial && !beyond.has(x)) x.fog = false;
   return mats;
 }
 
@@ -268,8 +273,8 @@ export function makeTerrainMaterial(macro, mask, tiles, shore, glow) {
       uDirt: { value: G.dirt }, uDirtN: { value: G.dirtN },
       uCobble: { value: G.cobble }, uCobbleN: { value: G.cobbleN },
     });
-    if (su) sh.vertexShader = 'varying float vHvY;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvHvY = position.y;');
-    sh.fragmentShader = (su ? SHORE_GLSL + 'uniform vec3 uWetTint;\nvarying float vHvY;\n' : '') + `
+    if (su) sh.vertexShader = 'varying float vHvY;\nvarying float vHvUp;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvHvY = position.y;\nvHvUp = normal.y;');
+    sh.fragmentShader = (su ? SHORE_GLSL + 'uniform vec3 uWetTint;\nvarying float vHvY;\nvarying float vHvUp;\n' : '') + `
       uniform sampler2D uMask, uGrass, uGrassN, uDirt, uDirtN, uCobble, uCobbleN;
       #ifdef HV_GLOW
         uniform sampler2D uGlowMap;
@@ -302,6 +307,19 @@ export function makeTerrainMaterial(macro, mask, tiles, shore, glow) {
         vec3 det = mix(dG, dD, msk.g);
         det = mix(det, dC, msk.r);
         diffuseColor.rgb *= macroC.rgb * det * 2.0;
+        #ifdef HV_SHORE
+        if (msk.b > 0.02) {
+          // bare crag (the mask's blue): the beds of the rock in bands along its faces, bent and broken,
+          // dark joints across them, and every steep face darker than the ledges and tops
+          float bend = hvN(wuv * 0.8) * 1.7 + hvN(wuv * 2.9) * 0.55;
+          float bed = vHvY * 4.4 + bend;
+          float band = hvN(vec2(bed, 7.3)) * 0.65 + hvN(vec2(bed * 3.3, 2.1)) * 0.35;
+          float joint = 1.0 - smoothstep(0.0, 0.06, abs(hvN(wuv * 2.1 + 11.0) + 0.3 * hvN(wuv * 6.3) - 0.65));
+          float up = smoothstep(0.3, 0.92, vHvUp);
+          float k = (0.74 + band * 0.5) * (1.0 - joint * 0.17) * mix(0.72, 1.14, up);
+          diffuseColor.rgb *= mix(1.0, k, msk.b);
+        }
+        #endif
         vec3 nG = texture2D(uGrassN, wuv * uSc.x).xyz * 2.0 - 1.0;
         vec3 nD = texture2D(uDirtN, wuv * uSc.y).xyz * 2.0 - 1.0;
         vec3 nC = texture2D(uCobbleN, wuv * uSc.z).xyz * 2.0 - 1.0;
@@ -357,7 +375,8 @@ export function makeTerrainMaterial(macro, mask, tiles, shore, glow) {
         roughnessFactor = mix(roughnessFactor, 0.3, hvWet);
       `);
   };
-  mat.customProgramCacheKey = () => (su ? 'hv-terrain-5-shore' : 'hv-terrain-5') + (glow ? '-glow' : '');
+  mat.customProgramCacheKey = () => (su ? 'hv-terrain-6-shore' : 'hv-terrain-6') + (glow ? '-glow' : '');
+  mat.fog = false; // (the land is never in the haze: see makeMaterials)
   return mat;
 }
 

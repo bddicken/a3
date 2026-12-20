@@ -86,7 +86,7 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
 
   function each(fn, voice = 'yes') {
     let first = null;
-    for (const s of sel) { fn(s); first ||= s; }
+    for (const s of sel) { s.stand = null; fn(s); first ||= s; } // (an order from the player: whatever ground the squad was keeping of its own accord is forgotten)
     if (first) audio.say(voice === 'charge' ? 'charge' : voice, first.cx, first.cz, { deep: true });
   }
 

@@ -87,7 +87,7 @@ export function saveText(world, extra = {}) {
     state[k] = world[k];
   }
   if (world.battle) state.battle = world.battle.keep(); // the soldiers' squads and orders, where a level has an enemy
-  return JSON.stringify({ v: SAVE_VERSION, scenario: world.scenario, at: Date.now(), extra, world: pack(state) });
+  return JSON.stringify({ v: SAVE_VERSION, scenario: world.scenario, rev: world._def?.rev || 0, at: Date.now(), extra, world: pack(state) });
 }
 
 // Put a freshly made world of the same scenario back as it was saved. Returns the `extra` that was saved
@@ -96,6 +96,7 @@ export function loadText(world, text) {
   let data;
   try { data = JSON.parse(text); } catch { return null; }
   if (!data || data.v !== SAVE_VERSION || data.scenario !== world.scenario || !Array.isArray(data.world)) return null;
+  if ((data.rev || 0) !== (world._def?.rev || 0)) return null; // the level's map has been redrawn since: the old game does not fit it
   const state = unpack(data.world);
   for (const b of state.buildings) if (!b.def) return null; // a kind of building this version no longer has
   const fight = state.battle;

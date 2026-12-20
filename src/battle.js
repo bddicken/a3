@@ -37,6 +37,10 @@ const ARMOUR = 76; // how much attack it takes to be sure of beating one point o
 const CHARGE = 1.45; // how much faster a storm attack moves
 const FOOT_SPACE = 0.74, HORSE_SPACE = 1.2;
 const BODY = { foot: 0.32, horse: 0.5 }; // how much room a soldier takes (radius, tiles)
+// A watchtower's archers: how far they see to shoot, how often, and how hard (an arrow as from a bow, a little surer for the height).
+export const TOWER = { range: 9, period: 1.35, power: 52, speed: 14 };
+const BATTER = 50; // attack it takes to do a building one point of harm
+const REST = [12, 24]; // seconds of quiet in which a soldier standing easy gets over one wound: ours, the enemy's
 
 // [kind, men, files, place along the line, place behind it]
 const ARMY = [
@@ -59,15 +63,19 @@ export class Battle {
     this.alarm = [false, false];
     this.losses = [0, 0];
     this.bounds = opts.bounds || { x0: 7.5, x1: 56.5, z0: 9.5, z1: 54.5 };
+    this.margin = opts.skirmish ? 2 : 0; // tiles round the edge of the map that no soldier's way may use: they cannot stand out there
     this.nextSquad = 1;
     // In a level of the game the fighting is one part of a working village: there are woods, water and houses to go
     // round (`paths`), soldiers join as the barracks turns them out (`enlist`), the enemy keeps to its camp
     // (`camp`: { x, z, leash, alarm }), and nothing is "over" while the village stands: the level decides that.
     this.skirmish = !!opts.skirmish;
     this.paths = this.skirmish;
-    this.camp = opts.camp || null;
-    this.foes0 = 0; // how many the enemy began with
-    this.cleared = 0; // when the last of them fell
+    this.camp = opts.camp || null; // (the first of them: the second level has only the one)
+    this.camps = this.camp ? [this.camp] : []; // every camp the enemy holds: { x, z, leash, alarm, name, n0 }
+    this.waves = []; // the war bands sent against the village so far: { id, n, at }
+    this.foes0 = 0; // how many of the enemy there have been, all told
+    this.cleared = 0; // when the last of them (so far) fell
+    this.quiet = false; // none of the enemy left standing just now
     this.cheer = 0;
     this.deploy(opts.army || [ARMY, ARMY]);
     this.live = this.w.units.filter((u) => u.squad);
@@ -75,11 +83,12 @@ export class Battle {
 
   // What a saved game keeps of this (the soldiers themselves are kept with the rest of the world's people).
   keep() {
-    const { squads, shots, time, over, alarm, losses, nextSquad, camp, foes0, cleared, ai, aiDelay, bounds } = this;
-    return { squads, shots, time, over, alarm, losses, nextSquad, camp, foes0, cleared, ai, aiDelay, bounds };
+    const { squads, shots, time, over, alarm, losses, nextSquad, camp, camps, waves, foes0, cleared, quiet, ai, aiDelay, bounds } = this;
+    return { squads, shots, time, over, alarm, losses, nextSquad, camp, camps, waves, foes0, cleared, quiet, ai, aiDelay, bounds };
   }
   restore(kept) {
     Object.assign(this, kept);
+    if (!kept.camps) { this.camps = this.camp ? [this.camp] : []; this.waves = []; this.quiet = !!this.cleared; } // (a game saved before there could be more than one camp)
     this.fx = []; this.cheer = 0;
     this.live = this.w.units.filter((u) => u.squad && !u.dead);
   }
@@ -150,15 +159,58 @@ export class Battle {
   }
 
   // The enemy's camp: a squad posted there holds its place until someone comes within reach of the camp.
-  post(team, kind, n, x, z, dir, cols) {
+  post(team, kind, n, x, z, dir, cols, camp = this.camp) {
     const s = this.addSquad(team, kind, n, x, z, dir, cols);
     s.home = { x, z, dir };
+    s.camp = camp;
+    camp.n0 = (camp.n0 || 0) + n;
     this.foes0 += n;
     return s;
   }
-  nearCamp(o) {
-    const c = this.camp;
+  // One more camp for the enemy to hold.
+  addCamp(camp) {
+    this.camps.push(camp);
+    this.camp ||= camp;
+    return camp;
+  }
+  campOf(s) { return s.camp || this.camp; }
+  nearCamp(o, c = this.camp) {
     return Math.hypot(o.cx - c.x, o.cz - c.z) < c.leash + (c.alarm > this.time ? 5 : 0);
+  }
+  // How many of a camp's own are still standing.
+  campLeft(c) { let n = 0; for (const s of this.squads) if (s.home && this.campOf(s) === c) n += s.units.length; return n; }
+
+  // A war band sent against the village: so many of each kind ([kind, men, files]) drawn up abreast at `from`,
+  // who make for `to`, fight whoever stands in their way, and put what they reach to the torch (see thinkRaid).
+  // (`wave`: a band coming another way as part of a raid already begun)
+  raid(list, from, to, wave = null) {
+    if (!wave) { wave = { id: this.waves.length, n: 0, at: this.time }; this.waves.push(wave); }
+    const dir = Math.atan2(to.x - from.x, to.z - from.z), rx = Math.cos(dir), rz = -Math.sin(dir);
+    list.forEach(([kind, n, cols = 4], i) => {
+      const off = (i - (list.length - 1) / 2) * 4.4;
+      const p = this.openNear(from.x + rx * off, from.z + rz * off);
+      const s = this.addSquad(1, kind, n, p.x, p.z, dir, Math.min(cols, n));
+      s.raid = { x: to.x, z: to.z };
+      s.wave = wave.id;
+      wave.n += n;
+      this.foes0 += n;
+    });
+    this.live = this.w.units.filter((u) => u.squad && !u.dead);
+    return wave;
+  }
+  waveLeft(id) { let n = 0; for (const s of this.squads) if (s.wave === id) n += s.units.length; return n; }
+  wavesBeaten() { let n = 0; for (const w of this.waves) if (!this.waveLeft(w.id)) n++; return n; }
+
+  // The nearest ground to a point that can be stood on.
+  openNear(x, z, r = 6) {
+    const w = this.w;
+    let best = null, bd = Infinity;
+    for (let dz = -r; dz <= r; dz++)
+      for (let dx = -r; dx <= r; dx++) {
+        const tx = Math.floor(x) + dx, tz = Math.floor(z) + dz, d = Math.hypot(tx + 0.5 - x, tz + 0.5 - z);
+        if (d < bd && w.walkable(tx, tz)) { bd = d; best = { x: tx + 0.5, z: tz + 0.5 }; }
+      }
+    return best || { x, z };
   }
 
   // ------------------------------------------------------- finding a way ----
@@ -179,7 +231,7 @@ export class Battle {
   // The tiles to walk from one point to another (the last one may stop beside a place that cannot be stood on).
   pathTo(x0, z0, x1, z1) {
     const w = this.w, tx = Math.floor(x1), tz = Math.floor(z1);
-    return w.findPath(Math.floor(x0), Math.floor(z0), tx, tz, !w.walkable(tx, tz)) || [];
+    return w.findPath(Math.floor(x0), Math.floor(z0), tx, tz, !w.walkable(tx, tz), this.margin) || [];
   }
 
   // Where a squad should make for next on its way to (tx, tz): straight there over open ground, round by the
@@ -233,29 +285,24 @@ export class Battle {
     const p = this.clampPoint(x, z);
     if (this.paths && !this.w.walkable(Math.floor(p.x), Math.floor(p.z))) {
       // not into the river or a house: the nearest open ground to it
-      let best = null, bd = Infinity;
-      for (let dz = -5; dz <= 5; dz++)
-        for (let dx = -5; dx <= 5; dx++) {
-          const tx = Math.floor(p.x) + dx, tz = Math.floor(p.z) + dz, d = Math.hypot(tx + 0.5 - p.x, tz + 0.5 - p.z);
-          if (d < bd && this.w.walkable(tx, tz)) { bd = d; best = { x: tx + 0.5, z: tz + 0.5 }; }
-        }
-      if (best) { p.x = best.x; p.z = best.z; }
+      const best = this.openNear(p.x, p.z, 5);
+      p.x = best.x; p.z = best.z;
     }
     const d = Math.hypot(p.x - s.cx, p.z - s.cz);
     s.dest = { x: p.x, z: p.z, dir: dir ?? (d > 0.5 ? Math.atan2(p.x - s.cx, p.z - s.cz) : s.dir) };
-    s.order = 'move'; s.target = null; s.melee = false;
+    s.order = 'move'; s.target = null; s.melee = false; s.prey = null;
     // step off from where the men actually are, not from where the line was drawn up
     s.x = s.cx; s.z = s.cz;
   }
 
   attack(s, target, storm = false) {
     if (!target || target.team === s.team || !target.units.length) return;
-    s.order = storm ? 'charge' : 'attack'; s.target = target; s.dest = null;
+    s.order = storm ? 'charge' : 'attack'; s.target = target; s.dest = null; s.prey = null;
     s.x = s.cx; s.z = s.cz;
   }
 
   halt(s) {
-    s.order = 'hold'; s.target = null; s.dest = null; s.melee = false;
+    s.order = 'hold'; s.target = null; s.dest = null; s.melee = false; s.prey = null;
     s.x = s.cx; s.z = s.cz;
   }
 
@@ -305,6 +352,7 @@ export class Battle {
     }
     for (const u of live) this.updateUnit(u, dt);
     this.separate(live, dt);
+    if (this.skirmish) { this.towers(dt); this.rest(dt); }
     this.updateShots(dt);
 
     // the fallen are cleared away after a while
@@ -314,12 +362,16 @@ export class Battle {
     }
     if (this.skirmish) {
       if (this.cheer > 0) this.cheer -= dt;
-      if (this.foes0 && !this.cleared && !this.alive(1)) {
-        // the last of the enemy is down: a cheer goes up, and the soldiers stand easy
-        this.cleared = this.time; this.cheer = 6;
-        for (const s of this.squads) this.halt(s);
+      const foes = this.alive(1);
+      if (foes) this.quiet = false;
+      else if (this.foes0 && !this.quiet) {
+        // the last of the enemy (for now, at least) is down: a cheer goes up, and the soldiers stand easy
+        this.quiet = true; this.cleared = this.time; this.cheer = 6;
+        for (const s of this.squads) { const back = s.stand; this.halt(s); s.stand = back; }
         this.fx.push({ type: 'won' });
       }
+      // a level may be lost with the last soldier (see the level's rules)
+      if (this.w.rules?.army && foes && !this.alive(0) && !this.w.lost) this.w.lose('army', this.squads[0]?.cx, this.squads[0]?.cz);
     } else if (!this.over) {
       const a = this.alive(0), b = this.alive(1);
       if (!a || !b) {
@@ -338,7 +390,10 @@ export class Battle {
     s.cx = cx / n; s.cz = cz / n; lag /= n;
 
     if (this.over) return;
-    if (this.ai[s.team] && (s.think -= dt) <= 0) { s.think = 1 + this.rng() * 0.6; this.thinkAI(s); }
+    if ((s.think -= dt) <= 0) {
+      if (this.ai[s.team]) { s.think = 1 + this.rng() * 0.6; this.thinkAI(s); }
+      else if (this.skirmish) { s.think = 0.5 + this.rng() * 0.3; this.thinkGuard(s); }
+    }
 
     let tx = s.x, tz = s.z, faceTo = null, storm = false;
     if (s.order === 'attack' || s.order === 'charge') {
@@ -368,6 +423,17 @@ export class Battle {
     } else if (s.order === 'move' && s.dest) {
       tx = s.dest.x; tz = s.dest.z;
       if (Math.hypot(tx - s.x, tz - s.z) < 0.08) { s.order = 'hold'; s.dir = s.dest.dir; s.dest = null; }
+    } else if (s.order === 'raze') {
+      // up to the building's door, and there each man goes at the nearest wall (see batter)
+      const b = s.prey;
+      s.melee = false;
+      if (!b || b.state === 'gone' || this.w.lost) { s.order = 'hold'; s.prey = null; }
+      else {
+        const px = clamp(s.cx, b.x, b.x + b.w), pz = clamp(s.cz, b.z, b.z + b.h);
+        if (Math.hypot(px - s.cx, pz - s.cz) > (st.ranged ? st.ranged.range * 0.45 : 1.7)) { tx = b.ex + 0.5; tz = b.ez + 0.5; }
+        else { s.x = s.cx; s.z = s.cz; tx = s.x; tz = s.z; }
+        faceTo = Math.atan2(b.cx - s.cx, b.cz - s.cz);
+      }
     } else s.melee = false;
 
     let dx = tx - s.x, dz = tz - s.z, d = Math.hypot(dx, dz);
@@ -394,7 +460,7 @@ export class Battle {
     let best = null, bd = Infinity;
     for (const o of this.squads) {
       if (o.team === s.team || !o.units.length) continue;
-      if (s.home && !this.nearCamp(o)) continue; // the camp's own do not go looking for trouble
+      if (s.home && !this.nearCamp(o, this.campOf(s))) continue; // the camp's own do not go looking for trouble
       const d = Math.hypot(o.cx - s.cx, o.cz - s.cz);
       if (d > within) continue;
       const v = d + (score ? score(o, d) : 0);
@@ -406,6 +472,7 @@ export class Battle {
   // The enemy commander: hold until provoked or the wait is up, then pick sensible fights.
   thinkAI(s) {
     const st = STATS[s.kind];
+    if (s.raid) return this.thinkRaid(s);
     const near = this.nearestSquad(s);
     if (s.home) {
       if (!near) {
@@ -415,7 +482,8 @@ export class Battle {
         else if (s.order === 'attack' || s.order === 'charge') this.halt(s);
         return;
       }
-      this.camp.alarm = Math.max(this.camp.alarm, this.time + 4);
+      const c = this.campOf(s);
+      c.alarm = Math.max(c.alarm, this.time + 4);
     }
     if (!near) return;
     const nd = Math.hypot(near.cx - s.cx, near.cz - s.cz);
@@ -455,6 +523,116 @@ export class Battle {
       return v + Math.max(0, busy - o.units.length) * 0.6;
     });
     if (pick && (pick !== s.target || (s.order !== 'attack' && s.order !== 'charge'))) this.attack(s, pick, !!st.mounted || nd < 9);
+  }
+
+  // A raiding band: whoever of ours is near is fought first; with nobody in the way, the nearest building burns.
+  thinkRaid(s) {
+    const st = STATS[s.kind], w = this.w;
+    const near = this.nearestSquad(s, st.ranged ? 11 : 8.5);
+    if (near) {
+      const nd = Math.hypot(near.cx - s.cx, near.cz - s.cz);
+      if (near !== s.target || (s.order !== 'attack' && s.order !== 'charge')) this.attack(s, near, !st.ranged && (!!st.mounted || nd < 7));
+      return;
+    }
+    if (s.order === 'attack' || s.order === 'charge') this.halt(s);
+    if (w.lost) return;
+    if (s.order === 'raze' && s.prey && s.prey.state !== 'gone') return;
+    // what to burn: the nearest building that can be walked to, a tower that is shooting at them before any other
+    const sx = clamp(Math.floor(s.cx), 0, 1e9), sz = Math.floor(s.cz);
+    const list = [];
+    for (const b of w.buildings) {
+      const d = Math.hypot(b.cx - s.cx, b.cz - s.cz);
+      list.push([d - (b.def.tower && b.state === 'done' && d < TOWER.range + 1 ? 7 : 0) + (b === w.store ? 3 : 0), b]);
+    }
+    list.sort((a, b) => a[0] - b[0]);
+    for (const [, b] of list.slice(0, 4)) {
+      if (!w.walkable(sx, sz) || w.findPath(sx, sz, b.ex, b.ez, !w.walkable(b.ex, b.ez), this.margin)) { s.order = 'raze'; s.prey = b; s.target = null; s.dest = null; s.x = s.cx; s.z = s.cz; return; }
+    }
+    // nothing within reach: on towards the village
+    if (Math.hypot(s.raid.x - s.cx, s.raid.z - s.cz) > 3 && s.order !== 'move') this.move(s, s.raid.x, s.raid.z);
+  }
+
+  // Our own squads, left to themselves: one standing easy goes for an enemy who comes close, and afterwards
+  // takes up again the ground it was told to hold. (Archers shoot from where they stand as it is.)
+  thinkGuard(s) {
+    const st = STATS[s.kind];
+    if (s.order !== 'hold') return;
+    const near = st.ranged ? null : this.nearestSquad(s, 5.5);
+    if (near && near.units.some((u) => this.w.seenAt(Math.floor(u.x), Math.floor(u.z)))) {
+      const stand = s.stand || { x: s.x, z: s.z, dir: s.dir };
+      this.attack(s, near);
+      s.stand = stand;
+    } else if (s.stand) {
+      const p = s.stand;
+      if (Math.hypot(p.x - s.cx, p.z - s.cz) > 1.2) { this.move(s, p.x, p.z, p.dir); s.stand = p; }
+      else s.stand = null;
+    }
+  }
+
+  // A soldier of a band that is burning a building: up to its nearest wall, and at it. True while that is what he is about.
+  batter(u, b, dt) {
+    const st = STATS[u.kind], R = st.ranged;
+    const px = clamp(u.x, b.x, b.x + b.w), pz = clamp(u.z, b.z, b.z + b.h), d = Math.hypot(px - u.x, pz - u.z);
+    const reach = R ? R.range * 0.6 : (st.reach || 0.74) + (st.mounted ? 0.3 : 0.1); // (archers stand off, but not beyond a tower's own reach)
+    if (d > reach) {
+      this.goTo(u, px, pz, st.speed * 1.1, dt, d - reach * 0.85);
+      u.atk = 0;
+      return true;
+    }
+    this.face(u, Math.atan2(px - u.x, pz - u.z), dt, 10);
+    u.anim = 'fight'; u.pace = 0;
+    const period = R ? R.period : st.period, at = R ? R.at : st.at, before = u.atk;
+    u.atk += dt / period;
+    if (before < at && u.atk >= at) {
+      this.w.hit(b, (R ? R.power * 0.6 : st.att) / BATTER);
+      if (R) {
+        // (a burning arrow into the thatch: it is for show, the harm is done above)
+        const tx = b.cx + (this.rng() - 0.5) * b.w * 0.6, tz = b.cz + (this.rng() - 0.5) * b.h * 0.6, dd = Math.hypot(tx - u.x, tz - u.z);
+        this.shots.push({ kind: R.kind, team: u.team, by: u, x0: u.x, z0: u.z, x1: tx, z1: tz, t: 0, dur: dd / R.speed, arc: dd * 0.13, dist: dd, power: 0, range: R.range, dud: true });
+        this.fx.push({ type: 'loose', x: u.x, z: u.z, kind: R.kind });
+      } else this.fx.push({ type: 'batter', x: px, z: pz });
+    }
+    if (u.atk >= 1) u.atk = 0;
+    return true;
+  }
+
+  // The watchtowers' archers: each shoots at the nearest of the enemy within its reach.
+  towers(dt) {
+    for (const b of this.w.buildings) {
+      if (!b.def.tower || b.state !== 'done') continue;
+      if ((b.shotT = (b.shotT ?? 1) - dt) > 0) continue;
+      let foe = null, fd = TOWER.range;
+      for (const o of this.live) {
+        if (o.team !== 1 || o.dead) continue;
+        const d = Math.hypot(o.x - b.cx, o.z - b.cz);
+        if (d < fd) { fd = d; foe = o; }
+      }
+      if (!foe) { b.shotT = 0.35; continue; }
+      b.shotT = TOWER.period * (0.85 + this.rng() * 0.3);
+      const dur = fd / TOWER.speed, lead = foe.pace ? foe.pace * dur * 0.8 : 0, err = 0.1 + fd * 0.03;
+      const g = () => (this.rng() + this.rng() + this.rng() - 1.5) * 0.9;
+      this.shots.push({
+        kind: 'arrow', team: 0, by: { x: b.cx, z: b.cz }, x0: b.cx, z0: b.cz, h0: 2.3,
+        x1: foe.x + Math.sin(foe.dir) * lead + g() * err, z1: foe.z + Math.cos(foe.dir) * lead + g() * err,
+        t: 0, dur, arc: fd * 0.09, dist: fd, power: TOWER.power, range: TOWER.range * 1.4,
+      });
+      this.fx.push({ type: 'loose', x: b.cx, z: b.cz, kind: 'arrow' });
+    }
+  }
+
+  // Standing easy with no enemy near, soldiers get over their wounds one by one.
+  rest(dt) {
+    if ((this.restT = (this.restT || 0) + dt) < 1) return;
+    this.restT -= 1;
+    for (const s of this.squads) {
+      const easy = s.order === 'hold' && !s.melee && !this.nearestSquad(s, 9);
+      // (by the fire of a camp they have taken, ours mend three times as fast: somewhere to fall back to between fights)
+      const warm = s.team === 0 && this.camps.some((c) => c.taken && Math.hypot(s.cx - c.x, s.cz - c.z) < 7.5) ? 3 : 1;
+      for (const u of s.units) {
+        if (!easy || u.hp >= u.maxHp) { u.restT = 0; continue; }
+        if ((u.restT = (u.restT || 0) + warm) >= REST[s.team]) { u.restT = 0; u.hp++; }
+      }
+    }
   }
 
   // Whom a soldier fights: someone in reach of the line when holding, anyone
@@ -536,6 +714,7 @@ export class Battle {
       if (u.atk >= 1) u.atk = 0;
       return;
     }
+    if (s.order === 'raze' && s.prey && s.prey.state !== 'gone' && this.batter(u, s.prey, dt)) return;
     u.atk = 0; u.charge = false;
     // back to the ranks
     const i = s.units.indexOf(u), p = this.slot(s, i);
@@ -628,7 +807,7 @@ export class Battle {
     const dx = foe.x - by.x, dz = foe.z - by.z, d = Math.hypot(dx, dz) || 1;
     if (knock && (!this.paths || this.w.walkable(Math.floor(foe.x + (dx / d) * knock), Math.floor(foe.z + (dz / d) * knock)))) { foe.x += (dx / d) * knock; foe.z += (dz / d) * knock; }
     this.alarm[foe.team] = true;
-    if (this.camp && foe.squad.home) this.camp.alarm = Math.max(this.camp.alarm, this.time + 12); // the whole camp turns out
+    if (foe.squad.home && this.campOf(foe.squad)) { const c = this.campOf(foe.squad); c.alarm = Math.max(c.alarm, this.time + 12); } // the whole camp turns out
     if (foe.hp <= 0) {
       foe.dead = true; foe.deadT = 0; foe.anim = 'die'; foe.foe = null; foe.pace = 0;
       foe.fall = Math.atan2(dx, dz); // which way the blow threw them
@@ -657,6 +836,7 @@ export class Battle {
       a.t += dt;
       if (a.t < a.dur) continue;
       this.shots.splice(i, 1);
+      if (a.dud) { this.fx.push({ type: 'stuck', x: a.x1, z: a.z1, kind: a.kind, dir: Math.atan2(a.x1 - a.x0, a.z1 - a.z0), quiet: true }); continue; }
       let hit = null, hd = 0.4;
       for (const o of this.live) {
         if (o.dead || o.team === a.team) continue;

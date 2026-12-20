@@ -6,9 +6,9 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { N8AOPass } from 'n8ao';
 import { lerp } from './noise.js';
@@ -160,6 +160,9 @@ export class Lighting {
     this.sun.shadow.radius = 2.5;
     this.sun.shadow.camera.near = 1;
     this.sun.shadow.camera.far = 320;
+    // What is on layer 1 is drawn into the shadow map and nowhere else: a model's stand-in for casting its
+    // shadow (see casterGeometry in geo.js), which the camera, on layer 0 alone, never sees.
+    this.sun.shadow.camera.layers.enable(1);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x554433, 0.3);
     scene.add(this.sun, this.sun.target, this.hemi);
 
@@ -335,9 +338,11 @@ export class Lighting {
   }
 
   // A smaller shadow map for a weaker machine (the offset that stops a surface shading itself grows with its grain).
+  // 0: the sun casts no shadows at all.
   setShadowSize(size) {
     const sh = this.sun.shadow;
-    if (sh.mapSize.x === size) return;
+    this.sun.castShadow = size > 0;
+    if (!size || sh.mapSize.x === size) return;
     sh.mapSize.set(size, size);
     sh.normalBias = 0.035 * Math.min(2, 4096 / size) ** 0.7;
     if (sh.map) { sh.map.dispose(); sh.map = null; }
@@ -359,9 +364,12 @@ export class Lighting {
 // already-saturated ones), a touch of contrast, a lift of the middle tones, shadows
 // leaning cool and lights leaning warm, a soft haze of light spreading from wherever
 // the sun sits relative to the frame, and the faintest darkening into the corners.
+// The picture comes to it as light (linear, unbounded) and leaves it as colours for the screen: the fold down to
+// what a screen can show (tone mapping) and the screen's own curve are done here too, in the one pass over the
+// picture, where they used to be a pass of their own before it.
 const GradeShader = {
   uniforms: {
-    tDiffuse: { value: null },
+    tDiffuse: { value: null }, toneMappingExposure: { value: 1 },
     uSat: { value: 0.3 }, uContrast: { value: 1.05 }, uGamma: { value: 1 },
     uWarm: { value: new THREE.Vector3(1.03, 1.0, 0.95) },
     uShadow: { value: new THREE.Vector3(1, 1, 1) },
@@ -369,9 +377,17 @@ const GradeShader = {
     uGlow: { value: 0.2 }, uGlowColor: { value: new THREE.Color('#ffdca6') },
     uRays: { value: 0 }, uVig: { value: 0.12 }, uTime: { value: 0 },
   },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  vertexShader: `
+    precision highp float;
+    uniform mat4 modelViewMatrix, projectionMatrix;
+    attribute vec3 position; attribute vec2 uv;
+    varying vec2 vUv;
+    void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `
+    precision highp float;
     uniform sampler2D tDiffuse;
+    #include <tonemapping_pars_fragment>
+    #include <colorspace_pars_fragment>
     uniform float uSat, uContrast, uGamma, uGlow, uAspect, uRays, uVig, uTime;
     uniform vec3 uWarm, uShadow, uGlowColor;
     uniform vec2 uSun;
@@ -379,6 +395,22 @@ const GradeShader = {
     const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
     void main() {
       vec4 t = texture2D(tDiffuse, vUv);
+      #ifdef LINEAR_TONE_MAPPING
+        t.rgb = LinearToneMapping(t.rgb);
+      #elif defined(REINHARD_TONE_MAPPING)
+        t.rgb = ReinhardToneMapping(t.rgb);
+      #elif defined(CINEON_TONE_MAPPING)
+        t.rgb = CineonToneMapping(t.rgb);
+      #elif defined(ACES_FILMIC_TONE_MAPPING)
+        t.rgb = ACESFilmicToneMapping(t.rgb);
+      #elif defined(AGX_TONE_MAPPING)
+        t.rgb = AgXToneMapping(t.rgb);
+      #elif defined(NEUTRAL_TONE_MAPPING)
+        t.rgb = NeutralToneMapping(t.rgb);
+      #endif
+      #ifdef SRGB_TRANSFER
+        t = sRGBTransferOETF(t);
+      #endif
       vec3 c = t.rgb;
       float l = dot(c, LUMA);
       float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
@@ -446,6 +478,34 @@ const GlowMixShader = `
     gl_FragColor = vec4(bloom, max(bloom.r, max(bloom.g, bloom.b)));
   }`;
 
+const TONE_DEFINES = {
+  [THREE.LinearToneMapping]: 'LINEAR_TONE_MAPPING', [THREE.ReinhardToneMapping]: 'REINHARD_TONE_MAPPING', [THREE.CineonToneMapping]: 'CINEON_TONE_MAPPING',
+  [THREE.ACESFilmicToneMapping]: 'ACES_FILMIC_TONE_MAPPING', [THREE.AgXToneMapping]: 'AGX_TONE_MAPPING', [THREE.NeutralToneMapping]: 'NEUTRAL_TONE_MAPPING',
+};
+class GradePass extends Pass {
+  constructor() {
+    super();
+    this.uniforms = THREE.UniformsUtils.clone(GradeShader.uniforms);
+    this.material = new THREE.RawShaderMaterial({ name: 'Grade', uniforms: this.uniforms, vertexShader: GradeShader.vertexShader, fragmentShader: GradeShader.fragmentShader });
+    this.quad = new FullScreenQuad(this.material);
+    this.tone = this.space = null;
+  }
+  render(renderer, writeBuffer, readBuffer) {
+    this.uniforms.tDiffuse.value = readBuffer.texture;
+    this.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
+    if (this.tone !== renderer.toneMapping || this.space !== renderer.outputColorSpace) {
+      this.tone = renderer.toneMapping; this.space = renderer.outputColorSpace;
+      this.material.defines = {};
+      if (THREE.ColorManagement.getTransfer(this.space) === THREE.SRGBTransfer) this.material.defines.SRGB_TRANSFER = '';
+      if (TONE_DEFINES[this.tone]) this.material.defines[TONE_DEFINES[this.tone]] = '';
+      this.material.needsUpdate = true;
+    }
+    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+    this.quad.render(renderer);
+  }
+  dispose() { this.material.dispose(); this.quad.dispose(); }
+}
+
 const _v = new THREE.Vector3();
 
 export function createComposer(renderer, scene, camera, { aoRadius = 0.6, aoIntensity = 2.6 } = {}) {
@@ -477,29 +537,50 @@ export function createComposer(renderer, scene, camera, { aoRadius = 0.6, aoInte
   bloom.compositeMaterial.fragmentShader = GlowMixShader;
   bloom.compositeMaterial.needsUpdate = true;
   composer.addPass(bloom);
-  composer.addPass(new OutputPass());
-  const grade = new ShaderPass(GradeShader);
+  const grade = new GradePass();
   composer.addPass(grade);
+  // the stair-steps along edges, smoothed away: properly (edges found and rebuilt, three passes over the picture),
+  // or by a quick blur along them (one pass), or left as they are
   const smaa = new SMAAPass();
   composer.addPass(smaa);
+  const fxaa = new FXAAPass();
+  fxaa.enabled = false;
+  composer.addPass(fxaa);
   const aoColor = new THREE.Color();
   let clock = 0, last = performance.now();
   let shadowEvery = 1, frameNo = 0;
   return {
     composer, ao, bloom, grade,
-    // How much to spend on a frame: `ao` false, one of the pass's own modes or { samples, denoise }, `bloom` on or off, and
-    // `shadowEvery` = draw the shadows afresh only every so many frames (they are the scene drawn twice).
-    setQuality({ ao: mode = 'Medium', bloom: glow = true, shadowEvery: every = 1 } = {}) {
+    // How much to spend on a frame: `ao` false, one of the pass's own modes or { samples, denoise }, `bloom` on or off,
+    // `shadowEvery` = draw the shadows afresh only every so many frames (they are the scene drawn twice), and
+    // `aa` = how edges are smoothed: 'smaa', 'fxaa' or not at all.
+    setQuality({ ao: mode = 'Medium', bloom: glow = true, shadowEvery: every = 1, aa = 'smaa' } = {}) {
       ao.enabled = !!mode;
       plain.enabled = !mode;
       if (typeof mode === 'string') ao.setQualityMode(mode);
       else if (mode) { ao.setQualityMode('Medium'); ao.configuration.aoSamples = mode.samples; ao.configuration.denoiseSamples = mode.denoise; }
       bloom.enabled = glow;
+      smaa.enabled = aa === 'smaa';
+      fxaa.enabled = aa === 'fxaa';
       shadowEvery = Math.max(1, every | 0);
     },
     setSize(w, h) {
       composer.setPixelRatio(renderer.getPixelRatio());
       composer.setSize(w, h);
+      // The glow is a blur, and as wide as the picture it is made from is coarse: made from a sharp screen's every
+      // pixel it cost four times the work and came out half as wide as on an ordinary screen (and changed width
+      // whenever the picture was drawn smaller to keep up). It is made at one pixel to the CSS pixel at most.
+      const k = Math.min(1, renderer.getPixelRatio());
+      bloom.setSize(w * k, h * k);
+    },
+    // Make the shaders now of everything in the scene, showing or not. (A figure's close-up model is not drawn until the
+    // camera comes near it, and the picture would stop then while its shaders were made; asked for together and ahead
+    // of time, behind the loading screen, they are made side by side and nobody waits.)
+    warm(what = scene) {
+      const was = renderer.getRenderTarget();
+      renderer.setRenderTarget(composer.renderTarget1); // (a shader is made for where it draws: a picture to be worked on, not the screen)
+      renderer.compile(what, camera, scene);
+      renderer.setRenderTarget(was);
     },
     // Render one frame with the look of the given Lighting rig.
     render(lighting) {

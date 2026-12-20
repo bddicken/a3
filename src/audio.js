@@ -384,6 +384,15 @@ export class GameAudio {
     for (let i = 0; i < 7; i++) this.tone(d, t + i * 0.13 + rnd(0.03), { f: rnd(95, 150) - i * 6, f1: rnd(60, 80), type: 'sawtooth', dur: 0.1, gain: 0.07 + i * 0.012 });
     this.hiss(d, t + 0.5, { f: 3800, f1: 900, q: 0.5, dur: 1.0, gain: 0.16, attack: 0.5 });
   }
+  // a war horn: two long notes, the second a fifth above the first
+  s_horn(t, w) {
+    const d = this.out(w);
+    for (const [at, f, dur] of [[0, 147, 0.9], [0.95, 220, 1.5]]) {
+      this.tone(d, t + at, { f: f * 0.97, f1: f, type: 'sawtooth', dur, gain: 0.2 });
+      this.tone(d, t + at, { f: f * 2.01, f1: f * 2, type: 'triangle', dur, gain: 0.12 });
+      this.hiss(d, t + at, { f: f * 4, q: 2, dur: dur * 0.8, gain: 0.05, attack: 0.1 });
+    }
+  }
   s_crash(t, w) {
     const d = this.out(w);
     this.hiss(d, t, { f: 420, f1: 120, type: 'lowpass', dur: 0.55, gain: 0.8 });
