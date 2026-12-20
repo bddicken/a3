@@ -8,6 +8,9 @@
 //     click an enemy         attack that squad (shift: storm it at the run)
 //   H halt · C storm · [ ] narrower / wider · X split · L link · F all · 1-9 squads · Esc stands them down
 //
+// Linking: squads of one kind that are chosen together join at once; with nothing chosen to join, Link waits for
+// a click on another squad of the kind (`linking`), on the field or in the roster, and that one is joined.
+//
 // Before the click, the pointer says what it would do (`hover`): the enemy squad it is over is lit red, the ground
 // is marked where the squads would be sent, the pointer itself turns to a sword or a banner, and a tag beside it
 // spells the order out.
@@ -16,18 +19,34 @@ import { STATS, TEAMS } from './battle.js';
 import { uIcon } from './ui.js';
 
 const svg = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`;
+// The orders' own marks are cut into stone, so they are solid and heavy (`cut`); the lighter ones go on the tag
+// beside the pointer.
+const cut = (d) => `<svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">${d}</svg>`;
+const line = (w = 2.6) => `fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`;
+const CUT = {
+  // a hand held up
+  halt: `<rect x="6.400" y="4.400" width="3" height="9.600" rx="1.500"/><rect x="9.800" y="2.600" width="3" height="11" rx="1.500"/><rect x="13.200" y="3.600" width="3" height="10" rx="1.500"/><rect x="16.600" y="6" width="2.900" height="8" rx="1.450"/><path d="M6.400 11.500h13.100v3.700c0 3.800-2.700 6.300-6.500 6.300-3.900 0-6.600-2.500-6.600-6.300z"/><path d="M3.300 11.400 7.800 16.600" ${line(3)}/>`,
+  // a sword thrust forward, at the run
+  storm: `<g transform="rotate(45 12 12)"><path d="M12-2.200l2.200 3.800v9h-4.400v-9z"/><rect x="6.800" y="10.400" width="10.400" height="2.600" rx="1.200"/><rect x="10.700" y="12.800" width="2.600" height="3.600"/><circle cx="12" cy="17.300" r="1.800"/><path d="M7.400 16.200v4.300M12 21.300v2.900M16.600 16.200v4.300" ${line(2.2)}/></g>`,
+  narrower: `<path d="M2.500 6.500 9.500 12l-7 5.500zM21.500 6.500 14.500 12l7 5.500z"/><rect x="11" y="4.500" width="2" height="15" rx="1"/>`,
+  wider: `<path d="M9 6.500 2 12l7 5.500zM15 6.500 22 12l-7 5.500z"/><rect x="11" y="4.500" width="2" height="15" rx="1"/>`,
+  // one road that forks
+  split: `<path d="M12 21.500v-6.500M12 15c0-4.500-5.300-4-5.800-8.800M12 15c0-4.500 5.300-4 5.800-8.800" ${line()}/><path d="M6.100 1.800 9.800 7.200H2.600zM17.900 1.800l3.500 5.400h-7.200z"/>`,
+  // two links of a chain
+  link: `<g transform="rotate(-45 12 12)" ${line()}><rect x="1.800" y="8.400" width="11.200" height="7.200" rx="3.600"/><rect x="11" y="8.400" width="11.200" height="7.200" rx="3.600"/></g>`,
+};
 const ICON = {
-  halt: '<path d="M8 12V5.500a1.500 1.500 0 0 1 3 0V11m0-6.500a1.500 1.500 0 0 1 3 0V11m0-5a1.500 1.500 0 0 1 3 0v8c0 4-2 7-6 7-3 0-4-1-6-4l-2-3c-1-2 1-3 2-2l3 3"/>',
-  storm: '<path d="M4 20 15 9"/><path d="M13 4l7 0 0 7-3-2-2-2z" fill="currentColor"/><path d="M3 9h5M2 13h4M5 5h4"/>',
-  wider: '<path d="M3 12h18"/><path d="M7 8l-4 4 4 4M17 8l4 4-4 4"/>',
-  narrower: '<path d="M3 12h6M15 12h6"/><path d="M6 8l4 4-4 4M18 8l-4 4 4 4"/>',
-  split: '<path d="M12 21v-8"/><path d="M12 13 6 5M12 13l6-8"/><path d="M3 6l3-2 1 4M21 6l-3-2-1 4"/>',
   link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
+  nolink: '<circle cx="12" cy="12" r="8"/><path d="M6.500 6.500l11 11"/>',
   attack: '<path d="M20 4 8.500 15.500"/><path d="M20 4h-5M20 4v5"/><path d="M6 12l6 6"/><path d="M8 16l-4 4"/>',
   move: '<path d="M6 21V3.500"/><path d="M6 4.500h12l-3 3.750 3 3.750H6z" fill="currentColor"/>',
   select: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.500" fill="currentColor"/>',
 };
 const plural = (n) => (n === 'Militia' ? n : /man$/.test(n) ? n.replace(/man$/, 'men') : n + 's');
+const named = (kind, n = 2) => (n === 1 ? STATS[kind].name : plural(STATS[kind].name)); // "Bowman", "Bowmen"
+const listed = (a, and = 'and') => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} ${and} ${a[a.length - 1]}`);
+// "bowmen or crossbowmen", for a line of the board or the pointer's tag (past three kinds there is no room: `many` instead)
+const kindWords = (kinds, and, many) => (kinds.length > 3 ? many : listed(kinds.map((k) => named(k).toLowerCase()), and));
 const shield = (c) => `<svg class="shield" viewBox="0 0 20 23"><path d="M1 1h18v10c0 6-4 9-9 11C5 20 1 17 1 11z" fill="${c}" stroke="#2c1a0c" stroke-width="1.5"/><path d="M10 3v17M3 9h14" stroke="rgba(255,255,255,.55)" stroke-width="2"/></svg>`;
 
 export function initBattleUI({ world, view, audio, setSpeed, level = false, onChoose = null }) {
@@ -49,35 +68,105 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
   hud.appendChild(roster);
   const cards = new Map();
   function card(s, i) {
-    const b = el('button', { className: 'bt-squad', title: STATS[s.kind].name }, `<span class="key">${i < 9 ? i + 1 : ''}</span>${uIcon(s.kind, null, me)}<span class="n"></span>`);
-    b.addEventListener('click', (ev) => choose(s, ev.shiftKey));
+    const b = el('button', { className: 'bt-squad', title: STATS[s.kind].name }, `<span class="key">${i < 9 ? i + 1 : ''}</span>${uIcon(s.kind, null, me)}<span class="join">${svg(ICON.link)}</span><span class="n"></span>`);
+    b.addEventListener('click', (ev) => { if (linking && canJoin(s)) joinWith(s); else choose(s, ev.shiftKey); });
     roster.appendChild(b);
     cards.set(s.id, { b, n: b.querySelector('.n'), s });
   }
 
-  // --- orders for the chosen squads
-  const orders = el('div', { id: 'bt-orders', className: 'panel' }, `<div class="who"></div><div class="btns"></div><button class="bt-done" title="Stand them down (Esc)" aria-label="Stand them down">×</button><div id="bt-hint"></div>`);
+  // --- orders for the chosen squads: who they are along the head of the board, the orders as stones set in three
+  // slots under it (what they do, how they stand, how they are made up: `group`), and along its foot what a click will do
+  const orders = el('div', { id: 'bt-orders', className: 'panel' }, `<div class="head"><span class="pic"></span><div class="who"><b></b><span></span></div><div class="fit" title="How many of the wounds they can take are still untaken"><span></span><div><i></i></div></div><button class="bt-done" title="Stand them down (Esc)" aria-label="Stand them down">×</button></div><div class="btns"></div><div id="bt-hint"></div>`);
   hud.appendChild(orders);
-  const who = orders.querySelector('.who'), btns = orders.querySelector('.btns'), hint = orders.querySelector('#bt-hint');
+  const pic = orders.querySelector('.pic'), [whoName, whoSub] = orders.querySelectorAll('.who > *'), fitSay = orders.querySelector('.fit span'), fitBar = orders.querySelector('.fit i');
+  const btns = orders.querySelector('.btns'), hint = orders.querySelector('#bt-hint');
   orders.querySelector('.bt-done').addEventListener('click', () => { audio.play('click'); choose(null); });
   // the tag that goes about with the pointer while there is an order to give, saying what a click would do
   const tag = el('div', { id: 'bt-aim', hidden: true });
   document.body.appendChild(tag);
   const field = document.getElementById('game');
+
+  // Linking. Squads of one kind chosen together (`groups`) join at once. Failing that, Link waits (`linking`) for
+  // a click on a squad that one of the chosen could join (`partners`: ours, of the same kind, not chosen).
+  let linking = false;
+  const mine = () => B.squads.filter((s) => s.team === me && s.units.length);
+  const kindsOf = (list) => [...new Set(list.map((s) => s.kind))];
+  const groups = () => kindsOf([...sel]).map((k) => [...sel].filter((s) => s.kind === k)).filter((g) => g.length > 1);
+  const canJoin = (s) => s.team === me && s.units.length > 0 && !sel.has(s) && [...sel].some((o) => o.kind === s.kind);
+  const partners = () => mine().filter(canJoin);
+  // The squads of `list` become one: the largest of them takes the others in, so the fewest men have to walk.
+  function join(list) {
+    const into = list.reduce((a, s) => (s.units.length > a.units.length ? s : a));
+    for (const s of list) if (s !== into && B.link(into, s)) sel.delete(s);
+    sel.add(into);
+    audio.say('yes', into.cx, into.cz, { deep: true });
+    return into;
+  }
+  // (the squad clicked on while Link waited: the chosen squads of its kind join it)
+  function joinWith(s) {
+    linking = false;
+    join([s, ...[...sel].filter((o) => o.kind === s.kind)]);
+    audio.play('click');
+    refresh();
+  }
+  function link() {
+    if (linking) { linking = false; return; }
+    const g = groups();
+    if (g.length) g.forEach(join);
+    else linking = partners().length > 0;
+  }
+
+  // `say`: what the order does, in a few words, read out along the foot of the board while the pointer is on its
+  // stone; `off(list)`: why it cannot be given to these squads just now, if it cannot (said there instead).
+  const ranks = (s) => `${s.cols} wide, ${Math.ceil(s.units.length / s.cols)} deep`;
   const ORDERS = [
-    ['halt', 'Halt', 'h', () => each((s) => B.halt(s))],
-    ['storm', 'Storm the nearest enemy', 'c', () => each((s) => { const t = s.target && s.target.units.length ? s.target : B.nearestSquad(s); if (t && known(t)) B.attack(s, t, true); }, 'charge')],
-    ['narrower', 'Narrower, deeper ranks', '[', () => each((s) => B.setCols(s, s.cols - 1))],
-    ['wider', 'Wider, shallower ranks', ']', () => each((s) => B.setCols(s, s.cols + 1))],
-    ['split', 'Split the squad in two', 'x', () => { for (const s of [...sel]) { const n = B.split(s); if (n) sel.add(n); } }],
-    ['link', 'Link squads of the same kind', 'l', () => { const list = [...sel]; for (let i = 1; i < list.length; i++) if (B.link(list[0], list[i])) sel.delete(list[i]); }],
+    { id: 'halt', group: 'Orders', name: 'Halt', key: 'h', say: 'Stop immediately', run: () => each((s) => B.halt(s)) },
+    { id: 'storm', group: 'Orders', name: 'Storm', key: 'c', say: 'Charge the nearest enemy',
+      run: () => each((s) => { const t = s.target && s.target.units.length ? s.target : B.nearestSquad(s); if (t && known(t)) B.attack(s, t, true); }, 'charge') },
+    { id: 'narrower', group: 'Ranks', name: 'Narrower', key: '[', say: 'Fewer men per rank', off: (list) => list.every((s) => s.cols <= 1) && 'Already in single file',
+      run: () => each((s) => B.setCols(s, s.cols - 1)) },
+    { id: 'wider', group: 'Ranks', name: 'Wider', key: ']', say: 'More men per rank', off: (list) => list.every((s) => s.cols >= s.units.length) && 'Already in a single rank',
+      run: () => each((s) => B.setCols(s, s.cols + 1)) },
+    { id: 'split', group: 'Squads', name: 'Split', key: 'x', say: 'Divide into two squads', off: (list) => !list.some((s) => s.units.length > 1) && 'Only one soldier',
+      run: () => { for (const s of [...sel]) { const n = B.split(s); if (n) sel.add(n); } } },
+    { id: 'link', group: 'Squads', name: 'Link', key: 'l', say: 'Join squads of the same kind', run: link,
+      off: (list) => {
+        if (linking || groups().length || partners().length) return false;
+        const kinds = kindsOf(list);
+        return kinds.length > 1 ? 'Different kinds cannot join' : `No other ${named(kinds[0]).toLowerCase()} to join`;
+      } },
   ];
   const buttons = {};
-  for (const [id, title, key, fn] of ORDERS) {
-    const b = el('button', { className: 'bt-btn', title: `${title} (${key.toUpperCase()})` }, svg(ICON[id]) + `<kbd>${key.toUpperCase()}</kbd>`);
-    b.addEventListener('click', () => { fn(); audio.play('click'); refresh(); });
-    btns.appendChild(b);
-    buttons[id] = b;
+  let pointed = null; // the order whose stone the pointer is on
+  for (const o of ORDERS) {
+    let row = btns.querySelector(`[data-group="${o.group}"] .row`);
+    if (!row) { const g = el('div', { className: 'grp' }, '<div class="row"></div>'); g.dataset.group = o.group; btns.appendChild(g); row = g.querySelector('.row'); }
+    const b = el('button', { className: 'bt-btn' }, `${cut(CUT[o.id])}<span>${o.name}</span><kbd>${o.key.toUpperCase()}</kbd>`);
+    b.dataset.order = o.id;
+    b.setAttribute('aria-label', `${o.name}: ${o.say}`);
+    b.addEventListener('click', () => { if (b.getAttribute('aria-disabled') === 'true') { audio.play('error'); return; } o.run(); audio.play('click'); refresh(); });
+    for (const t of ['pointerenter', 'focus']) b.addEventListener(t, () => { pointed = o; refresh(); });
+    // (ui.js takes the focus off a stone as soon as it is clicked, so that Space is the game's again: that is no reason to stop talking about it)
+    for (const t of ['pointerleave', 'blur']) b.addEventListener(t, () => { if (pointed === o && (t === 'pointerleave' || !b.matches(':hover'))) pointed = null; refresh(); });
+    row.appendChild(b);
+    buttons[o.id] = b;
+  }
+  // between the two stones that change them, the ranks themselves: a stud for every man, front rank uppermost
+  const form = el('div', { className: 'bt-form' }, '<i></i><span></span>');
+  buttons.wider.before(form);
+  const formPic = form.querySelector('i'), formSay = form.querySelector('span');
+  function ranksPicture(list) {
+    const many = list.reduce((n, s) => n + s.cols + 1, -1) > 26; // (too many to tell the men apart: each squad is drawn as the block it makes)
+    let x = 0, deep = 0, dots = '';
+    for (const s of list) {
+      const n = s.units.length, cols = Math.max(1, Math.min(s.cols, n)), rows = Math.ceil(n / cols);
+      if (many) dots += `<rect x="${x + 0.1}" y=".1" width="${cols - 0.2}" height="${rows - 0.2}" rx=".3"/>`;
+      // (a short last rank stands centred behind the others: see Battle.slot)
+      else for (let i = 0; i < n; i++) { const row = (i / cols) | 0, inRow = Math.min(cols, n - row * cols); dots += `<circle cx="${x + (cols - inRow) / 2 + (i - row * cols) + 0.5}" cy="${row + 0.5}" r=".37"/>`; }
+      x += cols + 1; deep = Math.max(deep, rows);
+    }
+    const w = x - 1, W = Math.max(w, 8), H = Math.max(deep, 3);
+    return `<svg viewBox="${(w - W) / 2} ${(deep - H) / 2} ${W} ${H}" fill="currentColor" aria-hidden="true">${dots}</svg>`;
   }
 
   // --- sandbox tools, beside the dock buttons: the enemy's wait, auto-battle, a fresh battle, the other demo
@@ -92,8 +181,8 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
   tools.append(auto, again, back);
   if (!level) dock.appendChild(tools);
   const help = document.getElementById('help');
-  if (help && level) help.insertAdjacentHTML('beforeend', '<div><kbd>Click</kbd> choose a squad</div><div><kbd>Then click</kbd> march / attack</div><div><kbd>F</kbd> all squads</div>');
-  else if (help) help.innerHTML = [['Click', 'choose a squad'], ['Then click', 'march / attack'], ['Shift + click', 'storm'], ['Esc', 'stand down'], ['H', 'halt'], ['C', 'storm nearest'], ['[ ]', 'ranks'], ['X L', 'split / link'], ['F', 'whole army'], ['Drag', 'pan'], ['Right-drag', 'turn'], ['Space', 'pause']].map(([k, v]) => `<span><kbd>${k}</kbd></span><span>${v}</span>`).join('');
+  if (help && level) help.insertAdjacentHTML('beforeend', '<div><kbd>Click</kbd> choose a squad</div><div><kbd>Shift + click</kbd> choose several</div><div><kbd>Then click</kbd> march / attack</div><div><kbd>F</kbd> all squads</div><div><kbd>L</kbd> link squads</div>');
+  else if (help) help.innerHTML = [['Click', 'choose a squad'], ['Shift + click', 'choose several'], ['Then click', 'march / attack'], ['Shift + click', 'storm an enemy'], ['Esc', 'stand down'], ['H', 'halt'], ['C', 'storm nearest'], ['[ ]', 'ranks'], ['X L', 'split / link'], ['F', 'whole army'], ['Drag', 'pan'], ['Right-drag', 'turn'], ['Space', 'pause']].map(([k, v]) => `<span><kbd>${k}</kbd></span><span>${v}</span>`).join('');
 
   let over = null;
 
@@ -104,6 +193,7 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
   }
 
   function choose(s, add) {
+    linking = false;
     if (!add) sel.clear();
     if (s) { if (add && sel.has(s)) sel.delete(s); else sel.add(s); audio.play('click'); audio.say('hup', s.cx, s.cz, { gain: 0.8, deep: true }); }
     if (s) onChoose?.(s);
@@ -136,10 +226,14 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
   //   { type: 'select', squad }   one of ours: it would be chosen
   //   { type: 'attack', squad }   an enemy, with squads chosen: they would go for it
   //   { type: 'move', x, z }      anywhere else, with squads chosen: they would march there
+  // and while Link waits for a squad to join (`linking`), instead of all those:
+  //   { type: 'link', squad }     one of ours of the right kind: the chosen would join it
+  //   { type: 'nolink', squad }   anything else (`squad`: one of ours that cannot be joined): linking is called off
   function intent(p, hit, right = false) {
     if (B.over) return null;
     let u = hit !== undefined ? hit : p ? unitNear(p) : null;
     if (u && u.team !== me && !known(u.squad)) u = null; // an enemy still in the fog of war cannot be picked out
+    if (linking) return u && !right && canJoin(u.squad) ? { type: 'link', squad: u.squad } : { type: 'nolink', squad: u && u.team === me && !sel.has(u.squad) ? u.squad : null };
     if (u && u.team === me && !right) return { type: 'select', squad: u.squad };
     if (!sel.size || B.ai[me]) return null;
     if (u && u.team !== me) return { type: 'attack', squad: u.squad };
@@ -151,7 +245,9 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
   function click(p, right, ev, hit) {
     const it = intent(p, hit, right);
     if (!it) return false;
-    if (it.type === 'select') choose(it.squad, ev.shiftKey);
+    if (it.type === 'link') joinWith(it.squad);
+    else if (it.type === 'nolink') { linking = false; audio.play('click'); refresh(); }
+    else if (it.type === 'select') choose(it.squad, ev.shiftKey);
     else order(p, it.type === 'attack' ? it.squad.units[0] : null, ev.shiftKey);
     return true;
   }
@@ -164,18 +260,22 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
     let it = at ? intent(p, hit) : null;
     if (it && it.type === 'select' && sel.has(it.squad) && sel.size === 1) it = null; // (already the one chosen: nothing to say)
     if (it && it.type === 'move') { const goal = B.destFor(p.x, p.z); it.x = goal.x; it.z = goal.z; } // (where they would really end up: not in the river)
-    view.battleHover = it;
+    view.battleHover = it && it.type === 'nolink' ? null : it; // (a squad the chosen would join is lit as one that would be chosen is)
     const type = it ? it.type : '', storm = !!at?.shift;
-    const key = !it ? '' : type === 'move' ? 'move' : `${type}:${it.squad.id}:${it.squad.units.length}:${storm}:${sel.has(it.squad)}`;
+    const key = !it ? '' : type === 'move' ? 'move' : !it.squad ? type : `${type}:${it.squad.id}:${it.squad.units.length}:${storm}:${sel.has(it.squad)}:${sel.size}`;
     if (key !== aimKey) {
       aimKey = key;
-      for (const t of ['attack', 'move', 'select']) field?.classList.toggle(`aim-${t}`, t === type);
+      const cursor = type === 'link' ? 'select' : type === 'nolink' ? '' : type;
+      for (const t of ['attack', 'move', 'select']) field?.classList.toggle(`aim-${t}`, t === cursor);
       tag.hidden = !it;
       tag.className = type;
       if (it) {
-        const s = it.squad, name = s ? `${s.units.length > 1 ? plural(STATS[s.kind].name) : STATS[s.kind].name} · ${s.units.length}` : '';
+        const s = it.squad, name = s ? `${named(s.kind, s.units.length)} · ${s.units.length}` : '';
+        const want = kindWords(kindsOf(partners()), 'or', 'the same kind');
         const [head, sub] = type === 'attack' ? [storm ? 'Click to storm' : 'Click to attack', `${name}${storm ? '' : ' <i>· Shift: storm</i>'}`]
           : type === 'move' ? ['Click to march here', '']
+          : type === 'link' ? ['Click to link', `${name} <i>· ${s.units.length + [...sel].reduce((n, o) => n + (o.kind === s.kind ? o.units.length : 0), 0)} strong once joined</i>`]
+          : type === 'nolink' ? (s ? [`${named(s.kind)} cannot join`, `Click a squad of ${want}`] : [`Click a squad of ${want}`, '<i>A click here calls it off</i>'])
           : [storm ? (sel.has(s) ? 'Click to leave out' : 'Click to add') : 'Click to choose', name];
         tag.innerHTML = `${svg(ICON[type])}<div><b>${head}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
         tagW = tag.offsetWidth; tagH = tag.offsetHeight;
@@ -206,37 +306,67 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
   }
 
   function key(k, ev) {
-    const mine = B.squads.filter((s) => s.team === me);
-    if (k === 'escape') { choose(null); return true; }
-    if (level && !mine.length) return false; // no soldiers yet: the keys are not ours
-    if (k === 'f') { sel.clear(); for (const s of mine) sel.add(s); if (mine.length) onChoose?.(mine[0]); refresh(); return true; }
+    const all = mine();
+    if (k === 'escape') { if (linking) { linking = false; refresh(); } else choose(null); return true; } // (the first Esc calls off a link, the next stands them down)
+    if (level && !all.length) return false; // no soldiers yet: the keys are not ours
+    if (k === 'f') { linking = false; sel.clear(); for (const s of all) sel.add(s); if (all.length) onChoose?.(all[0]); refresh(); return true; }
     if (k === 'tab') { ev.preventDefault(); const list = roster.querySelectorAll('.bt-squad:not(.gone)'); if (list.length) { const cur = [...list].findIndex((b) => b.classList.contains('sel')); list[(cur + 1) % list.length].click(); } return true; }
     if (k >= '1' && k <= '9') { const c = [...cards.values()][+k - 1]; if (c && c.s.units.length) choose(c.s, ev.shiftKey); return true; }
-    const o = ORDERS.find((o) => o[2] === k);
-    if (o && sel.size) { o[3](); refresh(); return true; }
+    const o = ORDERS.find((o) => o.key === k);
+    if (o && sel.size) { if (o.off?.([...sel])) audio.play('error'); else o.run(); refresh(); return true; }
     return false;
   }
 
+  // What the board shows is written only when it changes (`shown`): this runs several times a second.
+  const shown = {};
+  const put = (name, v, write) => { if (shown[name] !== v) { shown[name] = v; write(v); } };
   function refresh() {
     for (const s of sel) if (!s.units.length) sel.delete(s);
     const list = [...sel];
+    if (linking && !partners().length) linking = false;
     orders.classList.toggle('none', !list.length);
+    orders.classList.toggle('linking', linking);
+    roster.classList.toggle('linking', linking);
+    for (const c of cards.values()) c.b.classList.toggle('can', linking && canJoin(c.s));
     if (!list.length) {
-      who.innerHTML = '';
-      btns.style.display = 'none';
-      hint.dataset.on = '';
-      hint.textContent = level ? '' : B.ai[me] ? 'Auto-battle: the computer commands both armies' : 'Click a squad, then click where to send it';
-    } else {
-      const men = list.reduce((n, s) => n + s.units.length, 0), k = list[0].kind, same = list.every((s) => s.kind === k);
-      const hp = list.reduce((n, s) => n + s.units.reduce((a, u) => a + u.hp, 0), 0), max = list.reduce((n, s) => n + s.units.length * STATS[s.kind].hp, 0);
-      who.innerHTML = `${uIcon(same ? k : 'swordsman', null, me)}<div><b>${same ? (men > 1 ? plural(STATS[k].name) : STATS[k].name) : list.length + ' squads'}</b><span>${men} strong · ${Math.round((hp / max) * 100)}% fit</span></div>`;
-      btns.style.display = '';
-      if (hint.dataset.on !== '1') hint.innerHTML = 'Awaiting orders: <b>click the ground</b> to march, <b>click an enemy</b> to attack';
-      hint.dataset.on = '1';
-      buttons.link.disabled = !(list.length > 1 && same);
-      buttons.split.disabled = !list.some((s) => s.units.length > 1);
-      buttons.storm.classList.toggle('on', list.some((s) => s.order === 'charge'));
+      pointed = null;
+      put('hint', level ? '' : B.ai[me] ? 'Auto-battle: the computer commands both armies' : 'Click a squad, then click where to send it', (v) => { hint.textContent = v; });
+      return;
     }
+    const men = list.reduce((n, s) => n + s.units.length, 0), kinds = kindsOf(list), same = kinds.length === 1;
+    const hp = list.reduce((n, s) => n + s.units.reduce((a, u) => a + u.hp, 0), 0), max = list.reduce((n, s) => n + s.units.length * STATS[s.kind].hp, 0), fit = Math.round((hp / max) * 100);
+    const count = (k) => { const n = list.reduce((a, s) => a + (s.kind === k ? s.units.length : 0), 0); return `${n} ${named(k, n).toLowerCase()}`; };
+    put('pic', same ? kinds[0] : 'swordsman', (k) => { pic.innerHTML = uIcon(k, null, me); });
+    put('name', same ? `${men} ${named(kinds[0], men)}` : `${list.length} squads`, (v) => { whoName.textContent = v; });
+    put('sub', same ? (list.length > 1 ? `${list.length} squads` : '') : kinds.length < 3 ? kinds.map(count).join(', ') : `${men} soldiers of ${kinds.length} kinds`, (v) => { whoSub.textContent = v; });
+    put('fit', fit, (v) => { fitSay.textContent = `${v}% fit`; fitBar.style.width = `${v}%`; fitBar.className = v < 34 ? 'low' : v < 67 ? 'mid' : ''; });
+
+    const shape = list.map((s) => `${s.units.length}/${s.cols}`).join(' ');
+    put('form', shape, () => {
+      const alike = list.every((s) => s.cols === list[0].cols && s.units.length === list[0].units.length);
+      formPic.innerHTML = ranksPicture(list);
+      formSay.textContent = alike ? ranks(list[0]) : `${list.length} squads`;
+    });
+
+    const off = {};
+    for (const o of ORDERS) {
+      off[o.id] = o.off?.(list) || '';
+      // (not `disabled`: a stone that cannot be pressed just now must still say why when it is pointed at)
+      put('off:' + o.id, !!off[o.id], (v) => buttons[o.id].setAttribute('aria-disabled', v));
+    }
+    buttons.storm.classList.toggle('on', list.some((s) => s.order === 'charge'));
+    buttons.link.classList.toggle('on', linking);
+
+    // the foot of the board: what the stone under the pointer would do, or else what a click on the field would
+    let say;
+    if (pointed) {
+      say = `<b>${pointed.name}</b> <kbd>${pointed.key.toUpperCase()}</kbd> ${off[pointed.id] ? `<em class="off">${off[pointed.id]}</em>` : pointed.say}`;
+    } else if (linking) {
+      say = `<b>Linking:</b> click a squad of <b>${kindWords(kindsOf(partners()), 'or', 'the same kind')}</b><br><em><kbd>Esc</kbd> to cancel</em>`;
+    } else {
+      say = '<b>Click</b> to march / attack<br><em><b>Shift-click</b> to multi-select</em>';
+    }
+    put('hint', say, (v) => { hint.innerHTML = v; });
   }
 
   function update() {
@@ -267,5 +397,5 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
   }
 
   update();
-  return { click, key, update, sel, choose, hover };
+  return { click, key, update, sel, choose, hover, get linking() { return linking; } };
 }

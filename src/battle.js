@@ -330,10 +330,13 @@ export class Battle {
     return n;
   }
 
-  // Two squads of the same kind fall in together.
+  // Two squads of the same kind fall in together: the men of `b` go over to `a`, which keeps its ground and its
+  // orders, and widens its front so that the squad they make is still no more than three ranks deep.
   link(a, b) {
-    if (a === b || a.team !== b.team || a.kind !== b.kind) return false;
+    if (a === b || a.team !== b.team || a.kind !== b.kind || !a.units.length || !b.units.length) return false;
     for (const u of b.units) { u.squad = a; a.units.push(u); }
+    a.cols = clamp(Math.max(a.cols, b.cols, Math.ceil(a.units.length / 3)), 1, a.units.length);
+    a.size = Math.max(a.size || 0, a.units.length);
     b.units = [];
     return true;
   }

@@ -362,11 +362,12 @@ canvas.addEventListener('pointermove', (ev) => {
 // width far off.
 // With squads chosen (`sel`) a click is an order, so the enemy is the easier to hit and our own the harder: a
 // chosen squad's men are looked past altogether (a click among them sends them there), unless Shift is held to
-// take the squad out of the choice, and the rest of ours must be pointed at squarely.
+// take the squad out of the choice, and the rest of ours must be pointed at squarely. (Not while a squad is being
+// picked to link with, `linking`: then it is one of ours that is wanted.)
 const _sp = new THREE.Vector3(), _sq = new THREE.Vector3();
 function pickSoldier(ev, sel = null) {
   let best = null, bd = 1;
-  const W = window.innerWidth, H = window.innerHeight, ordering = !!sel?.size;
+  const W = window.innerWidth, H = window.innerHeight, ordering = !!sel?.size, linking = !!(battleUI || armyUI)?.linking;
   for (const u of world.battle?.live || []) {
     if (u.team !== 0 && !world.seenAt(Math.floor(u.x), Math.floor(u.z))) continue; // nobody can be pointed at in the fog of war
     if (u.team === 0 && ordering && !ev.shiftKey && sel.has(u.squad)) continue;
@@ -376,7 +377,7 @@ function pickSoldier(ev, sel = null) {
     _sq.set(u.x, y + view.unitScale * (STATS[u.kind].mounted ? 0.86 : 0.52), u.z).project(camera);
     const ax = (_sp.x * 0.5 + 0.5) * W, ay = (-_sp.y * 0.5 + 0.5) * H, bx = (_sq.x * 0.5 + 0.5) * W - ax, by = (-_sq.y * 0.5 + 0.5) * H - ay;
     const tall = Math.hypot(bx, by), t = Math.max(0, Math.min(1, ((ev.clientX - ax) * bx + (ev.clientY - ay) * by) / (tall * tall || 1)));
-    const reach = Math.max(22, tall * 0.34) * (u.team !== 0 ? 1.2 : ordering ? 0.7 : 1.1);
+    const reach = Math.max(22, tall * 0.34) * (u.team !== 0 ? 1.2 : ordering && !linking ? 0.7 : 1.1);
     const d = Math.hypot(ev.clientX - ax - bx * t, ev.clientY - ay - by * t) / reach;
     if (d < bd) { bd = d; best = u; }
   }
@@ -453,7 +454,7 @@ window.addEventListener('keydown', (ev) => {
     else if (!ev.metaKey && !ev.ctrlKey && battleUI.key(k, ev)) keys.delete(k);
     return;
   }
-  if (k === 'escape') { setTool(null); select(null); armyUI?.choose(null); }
+  if (k === 'escape') { setTool(null); select(null); armyUI?.key(k, ev); } // (the squads: Esc calls off a link first, then stands them down)
   else if (armyUI && !ev.metaKey && !ev.ctrlKey && armyUI.key(k, ev)) keys.delete(k);
   else if (k === ' ') { setSpeed(speed ? 0 : 1); ev.preventDefault(); }
   else if (k === 'r') setTool(tool === 'road' ? null : 'road');
