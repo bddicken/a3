@@ -20,7 +20,7 @@ kbd + kbd { margin-left: 2px; }
 #side { width: 334px; flex: none; display: flex; flex-direction: column; position: relative; z-index: 1; text-shadow: var(--carve); filter: drop-shadow(3px 0 5px rgba(10, 5, 0, 0.5)); }
 #side::before {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: var(--tex-end-r) right 0 / 26px 256px repeat-y, var(--tex-wood) 0 0 / 512px 256px;
+  background: var(--tex-end-r) right 0 / 26px 256px repeat-y, var(--tex-wood) 0 0 / var(--wood-size);
   -webkit-mask: var(--mask-end-r) right 0 / 26px 256px repeat-y, linear-gradient(#000, #000) left / calc(100% - 25px) 100% no-repeat;
   mask: var(--mask-end-r) right 0 / 26px 256px repeat-y, linear-gradient(#000, #000) left / calc(100% - 25px) 100% no-repeat;
 }
@@ -46,13 +46,13 @@ kbd + kbd { margin-left: 2px; }
 #jump { display: flex; gap: 4px; margin-top: 8px; }
 #jump button {
   flex: 1; height: 23px; padding: 0; border: 0; border-radius: 2px; background: var(--tex-block) var(--gx, 0) var(--gy, 0) / 240px 240px; color: var(--on-stone);
-  font: 700 11.5px var(--mono); cursor: pointer; text-shadow: var(--engrave); box-shadow: var(--bevel-stone);
+  font: 700 11.5px var(--mono); cursor: var(--cur-hand, pointer); text-shadow: var(--engrave); box-shadow: var(--bevel-stone);
 }
 #jump button:nth-child(3n + 2) { --gx: -173px; --gy: -67px; }
 #jump button:nth-child(3n) { --gx: -111px; --gy: -151px; }
 #jump button:hover { filter: brightness(1.1); }
 #jump button.on { background: linear-gradient(180deg, rgba(226, 96, 70, 0.9), rgba(176, 52, 32, 0.94)), var(--mat-stone); color: var(--on-paint); text-shadow: 0 -1px 0 rgba(84, 10, 0, 0.7); box-shadow: inset 0 0 0 1.5px var(--gilt), 0 0 0 1px var(--stone-edge); }
-#jump button:disabled { opacity: 0.35; cursor: default; }
+#jump button:disabled { opacity: 0.35; cursor: var(--cur-point, default); }
 
 #list { flex: 1; overflow-y: auto; padding: 0 16px 20px 12px; scrollbar-width: thin; scrollbar-color: rgba(255, 226, 170, 0.3) transparent; }
 #list h3 {
@@ -65,7 +65,7 @@ kbd + kbd { margin-left: 2px; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 /* every asset is on its own stone */
 .item {
-  position: relative; display: block; padding: 3px; border: 0; border-radius: 2px 3px 2px 3px; background: var(--tex-block) var(--gx, 0) var(--gy, 0) / 240px 240px; overflow: hidden; cursor: pointer; text-align: left;
+  position: relative; display: block; padding: 3px; border: 0; border-radius: 2px 3px 2px 3px; background: var(--tex-block) var(--gx, 0) var(--gy, 0) / 240px 240px; overflow: hidden; cursor: var(--cur-hand, pointer); text-align: left;
   font: inherit; color: var(--on-stone); text-shadow: var(--engrave); box-shadow: var(--bevel-stone);
 }
 .item:nth-child(4n + 2) { --gx: -173px; --gy: -67px; }
@@ -91,8 +91,8 @@ kbd + kbd { margin-left: 2px; }
 /* ----------------------------------------------------------------- stage ---- */
 
 main { position: relative; flex: 1; min-width: 0; }
-#stage { display: block; width: 100%; height: 100%; cursor: grab; }
-#stage:active { cursor: grabbing; }
+#stage { display: block; width: 100%; height: 100%; cursor: var(--cur-grab, grab); }
+#stage:active { cursor: var(--cur-grabbing, grabbing); }
 
 /* what is on show: one board */
 #card { position: absolute; top: 14px; left: 14px; max-width: 310px; padding: 11px 26px 13px 24px; }
@@ -113,7 +113,7 @@ main { position: relative; flex: 1; min-width: 0; }
 #anims .row > span { flex: 0 0 100%; font: 700 10px var(--ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--on-wood-soft); }
 #anims button, #tools .chk {
   padding: 4px 9px; border: 0; border-radius: 2px 3px 2px 3px; background: var(--tex-block) var(--gx, 0) var(--gy, 0) / 240px 240px; color: var(--on-stone);
-  font: 700 12px var(--ui); cursor: pointer; text-shadow: var(--engrave); box-shadow: var(--bevel-stone);
+  font: 700 12px var(--ui); cursor: var(--cur-hand, pointer); text-shadow: var(--engrave); box-shadow: var(--bevel-stone);
 }
 #anims button:nth-child(4n + 2) { --gx: -173px; --gy: -67px; }
 #anims button:nth-child(4n + 3) { --gx: -111px; --gy: -151px; }
@@ -128,7 +128,7 @@ main { position: relative; flex: 1; min-width: 0; }
 #tools { position: absolute; left: 14px; right: 14px; bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-height: 44px; padding: 7px 26px; }
 #tools label { display: flex; align-items: center; gap: 7px; white-space: nowrap; font: 700 10px var(--ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--on-wood-soft); }
 #tools select {
-  font: 700 12px var(--ui); letter-spacing: 0; text-transform: none; color: var(--on-stone); padding: 4px 24px 4px 8px; border-radius: 2px; border: 0; cursor: pointer; text-shadow: var(--engrave);
+  font: 700 12px var(--ui); letter-spacing: 0; text-transform: none; color: var(--on-stone); padding: 4px 24px 4px 8px; border-radius: 2px; border: 0; cursor: var(--cur-hand, pointer); text-shadow: var(--engrave);
   appearance: none; -webkit-appearance: none;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2326221b' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 8px center / 9px 6px, var(--mat-stone);
   box-shadow: var(--bevel-stone);
@@ -142,7 +142,3 @@ main { position: relative; flex: 1; min-width: 0; }
 @media (max-width: 1340px) { #tools .hint { display: none; } }
 #tools input[type='range'] { width: 120px; }
 
-#loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: radial-gradient(circle at 50% 40%, #3a2a1c, #1c1410); color: #f6e6c0; font: 500 14px var(--ui); }
-#loading b { font: 700 24px var(--display); }
-#loading span { color: #c9b38a; font: 600 12px var(--mono); min-height: 1.4em; }
-#loading.done { display: none; }

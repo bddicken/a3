@@ -2,15 +2,17 @@ import * as THREE from 'three';
 import { World, N, BUILDINGS } from './world.js';
 import { View } from './view.js';
 import { initUI } from './ui.js';
-import { STYLES } from './styles.js';
+import { DEFAULT_STYLE } from './styles.js';
 import { setupRenderer, createComposer, setClearDistance } from './lighting.js';
 import { loadScans } from './scans.js';
 import { GameAudio } from './audio.js';
 import { initBattleUI } from './battle-ui.js';
 import { LEVELS, initCampaign } from './campaign.js';
-import { initIcons } from './icons.js';
+import { initIcons, iconsReady, rushIcons } from './icons.js';
 import { TIERS, BEST } from './quality.js';
 import { openGame, saveGame, clearGame, hasGame } from './save.js';
+import { waitFor, allAsked, loadingNow } from './loading.js';
+import { artReady } from './ui-relief.js';
 
 // The game opens on its title menu, with a level waiting behind it: the one last played, or the first
 // (?level=2 goes straight into that level). ?demo=town is the finished demo village and ?demo=battle the battle sandbox.
@@ -25,7 +27,10 @@ document.body.classList.toggle('battle', BATTLE);
 document.body.classList.toggle('level', !!LEVEL);
 document.body.classList.toggle('menu', MENU);
 
-await loadScans(); // photoscanned textures, if present, before any material is built
+// The loading screen is up from the start (index.html) and stays until all of this has arrived: the interface's
+// wood and stone, the world's textures, the first few pictures of the world, the pictures on the buttons, the menu's sign.
+waitFor(artReady, 'interface');
+await waitFor(loadScans(), 'textures'); // photoscanned textures, if present, before any material is built
 
 const canvas = document.getElementById('game');
 const renderer = setupRenderer(canvas);
@@ -46,6 +51,7 @@ const world = opened.world;
 const savedCam = opened.resumed && opened.extra.cam ? opened.extra.cam : null;
 const view = new View(world, scene, renderer);
 initIcons({ renderer, scene, model: (type) => view.model(type), keys: Object.keys(BUILDINGS) }); // the HUD's building pictures are drawn from the models
+rushIcons(true); // (nothing to keep smooth while the loading screen is up)
 const audio = new GameAudio();
 view.sound = (name, x, z, o) => audio.play(name, x, z, o);
 // browsers hold sound back until the first click or key press
@@ -139,7 +145,6 @@ let selected = null;
 const ui = initUI({
   world,
   onTool: setTool,
-  onStyle: setStyle,
   onTime: (t) => view.setTime(t),
   onUnitScale: (s) => (view.unitScale = s),
   onSpeed: setSpeed,
@@ -160,7 +165,6 @@ function setStyle(key) {
   view.setStyle(key);
   ui.setStyle(key);
   document.body.style.background = view.style.sky;
-  if (!LEVEL) try { localStorage.setItem('hv-look2', key); } catch {} // the look is a demo tool: a level has its own
 }
 
 function setSpeed(v) {
@@ -271,6 +275,7 @@ canvas.addEventListener('pointermove', (ev) => {
   const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
   if (drag.mode === 'rotate') {
     drag.moved += Math.abs(dx) + Math.abs(dy);
+    if (drag.moved > 4) canvas.classList.add('grab'); // the hand takes hold of the map to turn it, as it does to pan
     camGoal.yaw -= dx * 0.006;
     camGoal.pitch = Math.max(0.2, Math.min(1.25, camGoal.pitch + dy * 0.004));
     cam.yaw = camGoal.yaw; cam.pitch = camGoal.pitch;
@@ -430,13 +435,7 @@ window.addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 let glide = 0; // seconds left of the slow sweep from the menu's view down to the village
 
-// a level of the game is played in its own look; the demos remember the one last chosen in the Workshop
-// (golden is the look the game opens in; 'hv-look2' so that a look saved before that was settled does not override it)
-const DEFAULT_LOOK = 'golden';
-let saved = DEFAULT_LOOK;
-if (LEVEL) saved = LEVEL.look || DEFAULT_LOOK;
-else try { saved = localStorage.getItem('hv-look2') || saved; } catch {}
-setStyle(saved in STYLES ? saved : DEFAULT_LOOK);
+setStyle(DEFAULT_STYLE); // the game has one look (styles.js)
 setSpeed(1);
 
 // How much open water lies around what the camera is looking at (0..1), for the surf.
@@ -464,6 +463,12 @@ function updateSound(dt) {
 
 let last = performance.now();
 let uiT = 0;
+// The loading screen lifts once a few pictures of the world have been drawn (its shaders are made by then, and
+// the interface has asked for its pictures), those pictures have all been taken, and the menu's sign is dressed.
+let drawn = 0, firstFrames;
+waitFor(new Promise((r) => { firstFrames = r; }).then(() => performance.mark('loaded:frames')).then(iconsReady).then(() => rushIcons(false)), 'icons');
+if (campaign) waitFor(campaign.ready, 'sign');
+allAsked();
 // Sixty pictures a second is plenty: a faster screen (120 Hz and up) would otherwise have the graphics
 // card draw everything twice as often for no gain that can be seen in a game of this pace.
 const MIN_FRAME = 1000 / 60 * 0.8;
@@ -473,7 +478,9 @@ function frame(now) {
   adaptResolution((now - last) / 1000);
   last = now;
 
-  let simDt = dt * speed;
+  const pace = loadingNow() ? 0 : speed; // the world holds still behind the loading screen
+  if (drawn < 1e6 && ++drawn === 4) firstFrames();
+  let simDt = dt * pace;
   while (simDt > 1e-6) {
     const step = Math.min(simDt, 0.05);
     world.update(step);
@@ -481,7 +488,7 @@ function frame(now) {
   }
 
   updateCamera(dt);
-  view.update(dt * speed, cam, dt);
+  view.update(dt * pace, cam, dt);
   post.render(view.lighting);
   updateSound(dt);
 

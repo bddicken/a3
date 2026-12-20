@@ -962,16 +962,29 @@ export class View {
 
   // A model split for construction: `done` holds finished stages, `rising` the
   // stage in hand, revealed from the bottom up by `plane`.
+  //
+  // Cutting the stage in hand open lets the camera see inside it, where the underside of every wall and beam
+  // lies flat on what was built before it, or on the ground: two surfaces at one depth, which fight for each
+  // pixel as the camera turns. So those inner faces are drawn apart from the outer ones and set back a hair
+  // in depth, and whatever they rest on is what shows.
   siteObject(parts, plane) {
     const group = new THREE.Group(), pieces = [], mats = [];
+    const cut = (src, o) => {
+      const m = Object.assign(src.clone(), { clipShadows: true, ...o });
+      m.clippingPlanes = [plane]; // (set after the copy, which would make a plane of its own that nothing moves)
+      mats.push(m);
+      return m;
+    };
     for (const p of parts) {
-      const clipped = this.mats[p.key].clone();
-      clipped.clippingPlanes = [plane];
-      clipped.clipShadows = true;
-      mats.push(clipped);
-      const done = new THREE.Mesh(this.viewGeometry(p.geometry), this.mats[p.key]);
-      const rising = new THREE.Mesh(this.viewGeometry(p.geometry), clipped);
-      for (const m of [done, rising]) { m.castShadow = m.receiveShadow = true; m.userData.sharedGeo = true; group.add(m); }
+      const src = this.mats[p.key], two = src.side === THREE.DoubleSide;
+      const done = new THREE.Mesh(this.viewGeometry(p.geometry), src);
+      const rising = [new THREE.Mesh(this.viewGeometry(p.geometry), cut(src, two ? { side: THREE.FrontSide, shadowSide: THREE.DoubleSide } : {}))];
+      if (two) {
+        const inner = new THREE.Mesh(rising[0].geometry, cut(src, { side: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }));
+        inner.userData.noShadow = true; // (the outer mesh casts for both)
+        rising.push(inner);
+      }
+      for (const m of [done, ...rising]) { m.castShadow = !m.userData.noShadow; m.receiveShadow = true; m.userData.sharedGeo = true; group.add(m); }
       pieces.push({ ends: p.stageEnds, done, rising });
     }
     return { group, pieces, mats };
@@ -983,8 +996,8 @@ export class View {
       const a = k > 0 ? pc.ends[k - 1] : 0, b = pc.ends[Math.min(k, pc.ends.length - 1)];
       pc.done.geometry.setDrawRange(0, a);
       pc.done.visible = a > 0;
-      pc.rising.geometry.setDrawRange(a, b - a);
-      pc.rising.visible = b > a;
+      pc.rising[0].geometry.setDrawRange(a, b - a);
+      for (const m of pc.rising) m.visible = b > a;
     }
   }
 

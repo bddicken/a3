@@ -1,7 +1,7 @@
 // DOM heads-up display: stores, people, speed, build menu, selected building — and the workshop drawer of demo tools.
 
 import { BUILDINGS, BUILD_GROUPS, RES, RES_NAMES, RES_GROUPS, SOLDIERS, SOLDIER_KINDS } from './world.js';
-import { STYLES, STYLE_ORDER } from './styles.js';
+import { STYLES, STYLE } from './styles.js';
 import { bIconHtml, rIconHtml, uIconHtml } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -33,30 +33,15 @@ const TAB_STYLE = { Basics: ['#4f9440', 'plank'], Food: ['#d48a1c', 'bread'], Mi
 const TAB_FALLBACK = ['#4f9440', '#d48a1c', '#5f6f8c', '#b9552a', '#2f62b8', '#7a3a8a'];
 const GROUP_TITLES = { Building: 'Building materials' };
 
-const store = {
-  get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
-};
-
-export function initUI({ world, onTool, onStyle, onTime, onUnitScale, onSpeed, onGraphics, audio }) {
+export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics, audio }) {
   let tool = null;
   let selected = null;
-  let P = STYLES.summer.pal;
+  let P = STYLE.pal;
   const GROUPS = world.buildGroups || BUILD_GROUPS; // a level may offer only some of the buildings
 
   // ------------------------------------------------------------ workshop ----
-  // look presets, time, villager size, sound: demo tooling, kept apart from the game HUD
+  // time of day, villager size, sound: demo tooling, kept apart from the game HUD
 
-  const stylesEl = $('styles');
-  for (const key of STYLE_ORDER) {
-    const S = STYLES[key];
-    const b = document.createElement('button');
-    b.dataset.key = key;
-    b.title = `${S.label} — ${S.blurb}`;
-    b.innerHTML = `<span class="sw" style="--sun:${S.sunColor};background:linear-gradient(180deg, ${S.sky} 0 56%, ${S.pal.grassB} 56% 100%)"></span>${S.label.replace(/^Clear |^Moonlit | Day$| Hour$/g, '')}`;
-    b.onclick = () => onStyle(key);
-    stylesEl.append(b);
-  }
   $('time').oninput = (e) => onTime(+e.target.value);
   $('uscale').oninput = (e) => onUnitScale(+e.target.value);
 
@@ -78,16 +63,15 @@ export function initUI({ world, onTool, onStyle, onTime, onUnitScale, onSpeed, o
   const setGraphics = (g) => { $('gfx').value = g; $('gfxname').textContent = GFX[g] || ''; };
   $('gfx').oninput = (e) => { setGraphics(+e.target.value); onGraphics?.(+e.target.value); };
 
-  // two keys on the top bar open and close the options and the controls card, and remember it
-  const drawer = (btn, panel, key, def) => {
+  // two keys on the top bar open and close the options and the controls card. Both start closed, every time.
+  const drawer = (btn, panel) => {
     const paint = (open) => { panel.hidden = !open; btn.classList.toggle('on', open); btn.setAttribute('aria-expanded', open); };
-    paint(store.get(key, def) === '1');
-    btn.onclick = () => { const open = panel.hidden; paint(open); store.set(key, open ? '1' : '0'); };
+    paint(false);
+    btn.onclick = () => paint(panel.hidden);
   };
-  const inLevel = document.body.classList.contains('level');
-  $('workbtn').title = inLevel ? 'Options: sound, graphics, and the way back to the menu' : 'Workshop: look, sound, graphics and demo tools';
-  drawer($('workbtn'), $('stylepanel'), inLevel ? 'hv-options' : 'hv-workshop', '0');
-  drawer($('helpbtn'), $('help'), 'hv-help', '1');
+  $('workbtn').title = document.body.classList.contains('level') ? 'Options: sound, graphics, and the way back to the menu' : 'Workshop: sound, graphics and demo tools';
+  drawer($('workbtn'), $('stylepanel'));
+  drawer($('helpbtn'), $('help'));
 
   // a clicked button should not keep the keyboard: Space is pause
   $('hud').addEventListener('click', (e) => { if (e.detail) e.target.closest('button')?.blur(); });
@@ -173,19 +157,28 @@ export function initUI({ world, onTool, onStyle, onTime, onUnitScale, onSpeed, o
   }
 
   // --------------------------------------------------------------- stores ----
-  // the building goods always show; everything else appears once you have some
+  // Nothing on this board moves as the counts go up and down. On a level every good has its place from the
+  // start, with room for three figures, and what there is none of is only drawn fainter. The demo town has
+  // every good there is, too many for one line: there the building goods always show and each of the others
+  // takes its place the first time there is some of it, and then keeps it.
 
+  const seen = new Set();
   function renderStock() {
+    // (a level with a long list of goods, like the second with its arms, is in the demo town's case: they cannot all have a place from the start)
+    const all = !!world.resGroups && world.resGroups.reduce((n, g) => n + g[1].length, 0) <= 12;
+    $('stock').classList.toggle('many', !all);
     $('stock').innerHTML = (world.resGroups || RES_GROUPS).map(([name, list], gi) =>
       `<div class="resgroup" data-group="${name}" title="${GROUP_TITLES[name] || name}">` + list.map((r) =>
-        `<div class="res${gi ? ' opt' : ''}" title="${rName(r)}">${rIcon(r, P)}<b data-res="${r}">0</b></div>`).join('') + '</div>').join('');
+        `<div class="res${gi && !all ? ' opt' : ''}" title="${rName(r)}">${rIcon(r, P)}<b data-res="${r}">0</b></div>`).join('') + '</div>').join('');
     paintStock(true);
   }
   function paintStock(force) {
     for (const el of $('stock').querySelectorAll('[data-res]')) {
-      const n = world.stock[el.dataset.res] || 0;
+      const r = el.dataset.res, n = world.stock[r] || 0;
       if (el.textContent !== String(n)) el.textContent = n;
+      if (n) seen.add(r);
       el.parentNode.classList.toggle('zero', !n);
+      el.parentNode.classList.toggle('unseen', !seen.has(r));
     }
     fitStock(force);
   }
@@ -205,7 +198,7 @@ export function initUI({ world, onTool, onStyle, onTime, onUnitScale, onSpeed, o
     const beside = getComputedStyle(top).flexWrap === 'nowrap' ? status.offsetWidth + 12 : 0;
     const room = top.clientWidth - beside - (bar.offsetWidth - el.offsetWidth) - 1;
     let fit = 1;
-    for (let k = 0; k < 4 && el.scrollWidth > room && fit > 0.5; k++) {
+    for (let k = 0; k < 8 && el.scrollWidth > room && fit > 0.5; k++) { // (the figures keep their width, so it takes a few goes)
       fit = Math.max(0.5, fit * (room / el.scrollWidth) * 0.99);
       el.style.setProperty('--fit', fit.toFixed(3));
     }
@@ -335,8 +328,6 @@ export function initUI({ world, onTool, onStyle, onTime, onUnitScale, onSpeed, o
     },
     setStyle(key) {
       P = STYLES[key].pal;
-      for (const b of stylesEl.children) b.classList.toggle('on', b.dataset.key === key);
-      $('styleblurb').textContent = STYLES[key].blurb;
       $('time').value = STYLES[key].time;
       renderBar();
       renderStock();

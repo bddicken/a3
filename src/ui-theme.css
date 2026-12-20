@@ -33,7 +33,8 @@
   --mono: ui-monospace, 'SF Mono', Menlo, monospace;
 
   /* stand-ins for the drawn textures */
-  --tex-wood: linear-gradient(180deg, #432a15, #3a2311);
+  --tex-wood: linear-gradient(180deg, #432a15, #3a2311); --wood-size: 512px 256px; /* the tile ui-tex.js draws; ui-relief.js's lit one is square, and says so */
+  --tex-edge-t: none; --tex-edge-b: none;
   --mask-end-l: linear-gradient(#000, #000); --mask-end-r: linear-gradient(#000, #000);
   --tex-end-l: none; --tex-end-r: none;
   --tex-masonry: linear-gradient(180deg, #d6d2c6, #c6c2b6); --tex-masonry-dark: linear-gradient(180deg, #666a70, #55595f);
@@ -54,12 +55,12 @@
   --engrave: 0 1px 0 rgba(255, 255, 255, 0.6);
 
   /* ready-made backgrounds */
-  --mat-wood: var(--tex-wood) 0 0 / 512px 256px;
+  --mat-wood: var(--tex-wood) 0 0 / var(--wood-size);
   --mat-stone: var(--tex-block) 0 0 / 240px 240px;
   --mat-stone-dark: var(--tex-block-dark) 0 0 / 240px 240px;
   --mat-wall: var(--tex-masonry) 0 0 / 336px 168px;
   --mat-wall-dark: var(--tex-masonry-dark) 0 0 / 336px 168px;
-  --mat-paint: linear-gradient(180deg, rgba(222, 92, 67, 0.92), rgba(200, 67, 46, 0.94) 50%, rgba(160, 44, 26, 0.95)), var(--tex-wood) 0 0 / 512px 256px;
+  --mat-paint: linear-gradient(180deg, rgba(222, 92, 67, 0.92), rgba(200, 67, 46, 0.94) 50%, rgba(160, 44, 26, 0.95)), var(--tex-wood) 0 0 / var(--wood-size);
 
   /* edges */
   --bevel-stone: inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 1px 0 0 rgba(255, 255, 255, 0.4), inset 0 -2px 0 rgba(30, 26, 18, 0.3), inset -1px 0 0 rgba(30, 26, 18, 0.2), 0 0 0 1px var(--stone-edge);
@@ -79,6 +80,31 @@
   --parch-1: #f6e7c4; --parch-2: #e6d2a4; --parch-3: #cdb78c;
 }
 
+/* --------------------------------------------------------------- pointer ---- */
+
+/* The mouse pointer is a leather gauntlet, drawn by cursors.js: it points (--cur-point), stands upright over
+   anything that can be pressed (--cur-hand), opens over what can be dragged (--cur-grab), closes to a fist while
+   dragging (--cur-grabbing) and turns into a mason's hammer while building (--cur-build). Until those are drawn,
+   and wherever they cannot be, the system's own pointers are used. Text boxes keep the system's text bar. */
+html { cursor: var(--cur-point, default); }
+a, button, select, summary, label, [role='button'] { cursor: var(--cur-hand, pointer); }
+button:disabled, [aria-disabled='true'] { cursor: var(--cur-point, default); }
+
+/* --------------------------------------------------------- loading screen ---- */
+
+/* In front of everything from the first moment until the page is whole (loading.js): the crest, the name, and a
+   groove that fills with gilt. It fades away once there is nothing left to arrive. */
+#loading {
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; gap: 12px;
+  background: radial-gradient(ellipse at 50% 42%, #40291a, #1d120b 78%); transition: opacity 0.4s ease-out;
+}
+#loading.done { opacity: 0; pointer-events: none; }
+#loading .crest { width: 58px; height: 66px; filter: drop-shadow(0 3px 3px rgba(6, 2, 0, 0.7)); }
+#loading b { font: 700 46px/1 var(--serif); letter-spacing: 0.01em; color: #ffe2a0; white-space: nowrap; text-shadow: 0 -1px 1px rgba(6, 2, 0, 0.9), 0 2px 3px rgba(6, 2, 0, 0.8); }
+#loading b i { font-weight: 400; font-size: 0.82em; color: #e9c98a; margin: 0 0.04em; }
+#loading .bar { width: 230px; height: 6px; margin-top: 10px; background: rgba(6, 2, 0, 0.6); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 220, 160, 0.14); }
+#loading .bar i { display: block; height: 100%; width: calc(var(--p, 0) * 100%); background: linear-gradient(180deg, #fff3c4, var(--gilt) 55%, var(--gilt-d)); transition: width 0.25s ease-out; }
+
 /* ---------------------------------------------------------------- boards ---- */
 
 /* The element itself carries only the text and the shadow; the board is drawn on its ::before, cut to shape by a
@@ -89,8 +115,10 @@
   --board:
     var(--tex-end-l) left var(--off) / 26px 256px repeat-y,
     var(--tex-end-r) right var(--off) / 26px 256px repeat-y,
+    var(--tex-edge-t) var(--col, 0px) top / 512px 5px repeat-x,
+    var(--tex-edge-b) var(--col, 0px) bottom / 512px 5px repeat-x,
     var(--paint),
-    var(--tex-wood) var(--col, 0px) var(--off) / 512px 256px;
+    var(--tex-wood) var(--col, 0px) var(--off) / var(--wood-size);
   --board-mask:
     var(--mask-end-l) left var(--off) / 26px 256px repeat-y,
     var(--mask-end-r) right var(--off) / 26px 256px repeat-y,
@@ -129,7 +157,7 @@
 
 .btn-wood, .btn-stone {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 6px 14px; font: 700 13px/1.2 var(--sans); text-decoration: none; cursor: pointer;
+  padding: 6px 14px; font: 700 13px/1.2 var(--sans); text-decoration: none; cursor: var(--cur-hand, pointer);
   transition: transform 0.08s, filter 0.1s;
 }
 .btn-wood { padding-inline: 16px; }
@@ -143,7 +171,7 @@
 .btn-stone.on, .btn-stone.active, .btn-stone[aria-pressed='true'] { box-shadow: var(--inlay-gilt), var(--bevel-stone-down); }
 .btn-wood.on, .btn-wood.active, .btn-wood[aria-pressed='true'] { color: var(--on-wood-gilt); }
 :is(.btn-wood.on, .btn-wood.active, .btn-wood[aria-pressed='true'])::before { box-shadow: var(--inlay-gilt), inset 0 4px 6px rgba(0, 0, 0, 0.5); }
-.btn-wood:disabled, .btn-stone:disabled, .btn-wood[aria-disabled='true'], .btn-stone[aria-disabled='true'] { cursor: default; opacity: 0.5; filter: grayscale(0.7); transform: none; }
+.btn-wood:disabled, .btn-stone:disabled, .btn-wood[aria-disabled='true'], .btn-stone[aria-disabled='true'] { cursor: var(--cur-point, default); opacity: 0.5; filter: grayscale(0.7); transform: none; }
 .btn-wood:disabled, .btn-wood[aria-disabled='true'] { filter: grayscale(0.7) var(--drop); }
 .btn-wood:focus-visible, .btn-stone:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 
@@ -170,7 +198,7 @@ kbd {
 }
 
 /* sliders: a groove cut in the wood, and a gilt stud to push along it */
-input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 16px; margin: 0; background: transparent; cursor: pointer; }
+input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 16px; margin: 0; background: transparent; cursor: var(--cur-hand, pointer); }
 input[type='range']::-webkit-slider-runnable-track { height: 6px; border-radius: 1px; background: rgba(6, 2, 0, 0.6); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 220, 160, 0.14); }
 input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -4px; border-radius: 50%; border: 1px solid #5a3c08; background: radial-gradient(circle at 35% 30%, #fff3c4, var(--gilt) 55%, var(--gilt-d)); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
 input[type='range']::-moz-range-track { height: 6px; border-radius: 1px; background: rgba(6, 2, 0, 0.6); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8); }
