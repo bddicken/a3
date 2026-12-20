@@ -452,12 +452,13 @@ export function createComposer(renderer, scene, camera, { aoRadius = 0.6, aoInte
   let shadowEvery = 1, frameNo = 0;
   return {
     composer, ao, bloom, grade,
-    // How much to spend on a frame: `ao` false or one of the pass's own modes, `bloom` on or off, and
+    // How much to spend on a frame: `ao` false, one of the pass's own modes or { samples, denoise }, `bloom` on or off, and
     // `shadowEvery` = draw the shadows afresh only every so many frames (they are the scene drawn twice).
     setQuality({ ao: mode = 'Medium', bloom: glow = true, shadowEvery: every = 1 } = {}) {
       ao.enabled = !!mode;
       plain.enabled = !mode;
-      if (mode) ao.setQualityMode(mode);
+      if (typeof mode === 'string') ao.setQualityMode(mode);
+      else if (mode) { ao.setQualityMode('Medium'); ao.configuration.aoSamples = mode.samples; ao.configuration.denoiseSamples = mode.denoise; }
       bloom.enabled = glow;
       shadowEvery = Math.max(1, every | 0);
     },
