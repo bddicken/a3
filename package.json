@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --port 5183 --strictPort",
     "build": "vite build",
-    "test": "node --test tools/"
+    "test": "node --test tools/",
+    "bake:audio": "node tools/bake-audio.mjs"
   },
   "dependencies": {
     "n8ao": "^2.1.1",

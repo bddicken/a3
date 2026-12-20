@@ -728,11 +728,52 @@ export class Battle {
     // back to the ranks
     const i = s.units.indexOf(u), p = this.slot(s, i);
     const d = Math.hypot(p.x - u.x, p.z - u.z);
+    if (this.crowdedOut(u, p, d, dt)) { this.face(u, s.dir, dt, 6); u.anim = 'idle'; return; }
     if (d > 0.05) {
       const sp = st.speed * (s.storm ? CHARGE : 1) * (d > 0.6 ? 1.2 : d > 0.25 ? 1 : 0.7);
       this.goTo(u, p.x, p.z, sp, dt, d);
       if (d < 0.25) this.face(u, s.dir, dt, 6);
     } else { this.face(u, s.dir, dt, 6); u.anim = 'idle'; }
+  }
+
+  // A soldier whose place in the ranks is taken (another squad is standing in it, or it is inside a wall) cannot
+  // keep it. Left to himself he never stops trying: a step in, shouldered back out, a turn, a step in again, for
+  // as long as the two squads stand there, which is a whole line of men shuffling on the spot. So he takes stock
+  // every third of a second while his place stands still: close to it and no nearer than he was, or in it and
+  // being shoved about, he gives it up and stands easy wherever the shoving leaves him. He goes back when there
+  // is room again, and follows at once when the squad moves or turns. True while he is standing so.
+  crowdedOut(u, p, d, dt) {
+    const r = (u.rk ||= { x: 0, z: 0, d: Infinity, t: 0, sh: 0, held: false, n: 0, tick: -9 });
+    const moved = Math.hypot(p.x - r.x, p.z - r.z) > 0.02;
+    // (back from a fight, or the squad has moved: begin again)
+    if (r.tick !== this.ticks - 1 || (r.held && moved)) { r.held = false; r.n = 0; r.t = 0; r.d = Infinity; r.sh = 0; }
+    r.tick = this.ticks;
+    if (u.shoved === this.ticks - 1) r.sh += dt; // (see separate)
+    if ((r.t -= dt) > 0) return r.held;
+    if (r.held) {
+      if (this.placeFree(u, p)) { r.held = false; r.d = Infinity; r.sh = 0; r.x = p.x; r.z = p.z; }
+      r.t = 0.3;
+      return r.held;
+    }
+    const there = d <= 0.05, shoved = r.sh > 0.15;
+    const stuck = !moved && d < 1.2 && (there ? shoved : d > r.d - 0.03);
+    if (there && !shoved) r.n = 0;
+    r.x = p.x; r.z = p.z; r.d = d; r.sh = 0;
+    // (a place he lost though it looked free is tried again less and less often)
+    r.t = stuck ? Math.min(5, 0.3 * 2 ** r.n++) : 0.3;
+    return (r.held = stuck);
+  }
+
+  // Could a soldier stand at p: open ground, and nobody else within a body's width of it?
+  placeFree(u, p) {
+    if (this.paths && !this.w.walkable(Math.floor(p.x), Math.floor(p.z))) return false;
+    const ru = STATS[u.kind].mounted ? BODY.horse : BODY.foot;
+    for (const o of this.live) {
+      if (o === u || o.dead) continue;
+      const dx = o.x - p.x, dz = o.z - p.z, r = ru + (STATS[o.kind].mounted ? BODY.horse : BODY.foot) - 0.04;
+      if (dx * dx + dz * dz < r * r) return false;
+    }
+    return true;
   }
 
   face(u, dir, dt, rate) { u.dir += angDiff(dir, u.dir) * Math.min(1, dt * rate); }
@@ -763,10 +804,14 @@ export class Battle {
       const a = live[i], ra = STATS[a.kind].mounted ? BODY.horse : BODY.foot;
       for (let j = i + 1; j < live.length; j++) {
         const b = live[j];
-        const dx = b.x - a.x, dz = b.z - a.z;
+        let dx = b.x - a.x, dz = b.z - a.z;
         if (dx > 1 || dx < -1 || dz > 1 || dz < -1) continue;
-        const r = ra + (STATS[b.kind].mounted ? BODY.horse : BODY.foot), d2 = dx * dx + dz * dz;
+        const r = ra + (STATS[b.kind].mounted ? BODY.horse : BODY.foot);
+        let d2 = dx * dx + dz * dz;
         if (d2 >= r * r) continue;
+        // (two on exactly the same spot have no way to part: give them one, the same every time for the pair)
+        if (d2 < 1e-8) { const t = (a.id * 0.618 + b.id * 0.371) * TAU; dx = Math.cos(t) * 1e-3; dz = Math.sin(t) * 1e-3; d2 = 1e-6; }
+        a.shoved = b.shoved = this.ticks; // (what a soldier standing in the ranks goes by: see crowdedOut)
         const d = Math.sqrt(d2) || 1e-4, push = ((r - d) / d) * 0.5 * k;
         // riders shoulder men aside
         const wa = STATS[a.kind].mounted ? 0.3 : 1, wb = STATS[b.kind].mounted ? 0.3 : 1, sum = wa + wb;

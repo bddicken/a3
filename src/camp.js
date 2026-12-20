@@ -44,8 +44,8 @@ const BUILD = {
     // the pennant
     g.push({ x: 0, y: H + 0.24, z: L / 2 });
     const from = g.count('flag');
-    for (let i = 0; i < 4; i++) g.mat('flag', i % 2 ? CREAM : RED).box(0.03 + (i + 0.5) * 0.14, 0, 0, 0.145, 0.16 - i * 0.03, 0.008);
-    g.fly('flag', from, 0.6, 0.07);
+    for (let i = 0; i < 4; i++) g.mat('flag', i % 2 ? CREAM : RED).box(0.045 + (i + 0.5) * 0.14, 0, 0, 0.145, 0.16 - i * 0.03, 0.008); // (clear of the pole)
+    g.fly('flag', from, 0.6, 0.045);
     g.pop();
     // a shield and a bedroll left by the door
     roundShield(g, -W / 2 - 0.1, 0.36, L / 2 - 0.5, { ry: -1.1, tilt: -0.3 });
@@ -76,31 +76,40 @@ const BUILD = {
     }
   },
 
-  // the band's standard: a tall pole with a long red banner hung from a yard, shields nailed below it
+  // the band's standard: a tall pole flying a long red swallow-tailed flag, shields nailed below it
   standard(g) {
     const H = 5.2;
     g.mat('wood', POLE).rod(V(0, 0, 0), V(0, H, 0), 0.075, 0.05, { seg: 7 });
-    g.rod(V(-0.78, H - 0.5, 0), V(0.78, H - 0.5, 0), 0.04, 0.04, { seg: 6 });
     g.mat('iron', '#b8bcc2').cone(0, H, 0, 0.07, 0.42, { seg: 6 });
     for (let i = 0; i < 7; i++) {
       const a = i * 0.9;
       g.mat('rock', i % 2 ? '#f2ecdc' : '#dcd4c2').sphere(Math.cos(a) * 0.24, 0.08, Math.sin(a) * 0.24, 0.15 + (i % 3) * 0.03, { sy: 0.75, seg: 7, rings: 5 });
     }
-    // the cloth hangs down from the yard: its own frame has +x pointing at the ground, so the wind can lift the foot
-    g.push({ x: 0, y: H - 0.54, z: 0.045, rz: -HP });
-    const from = g.count('flag'), n = 7, len = 2.6, seg = len / n, w = 1.3;
+    // The flag streams out from the pole's side, laced to it top, middle and bottom. It stands clear of the pole
+    // and moves least where it is tied, so it never passes through the wood. It is one sheet cut into narrow
+    // strips for the wind to run a wave down, and its device (a pale lozenge with a red heart, a pale bar at
+    // either end) is the colour of the strips themselves, every corner on a strip's edge, so the device cannot
+    // part from the cloth as it moves.
+    const n = 16, len = 2.1, fh = 1.2, at = 0.085, C = 7 / n; // (C: the middle of the lozenge, on a strip's edge)
+    g.push({ x: at, y: H - 0.2 - fh, z: 0 });
+    for (const u of [0.05, 0.5, 0.95]) g.mat('rope', ROPE).rod(V(-at + 0.02, u * fh + 0.02, 0), V(0.012, u * fh, 0), 0.011, 0.011, { seg: 5 });
+    const from = g.count('flag');
+    const edge = (k) => {
+      const h = fh * (1 - 0.2 * k), top = fh - 0.42 * k * k; // it narrows a little toward the fly, and droops
+      const loz = 0.34 * Math.max(0, 1 - Math.abs(k - C) * n / 3), heart = 0.115 * Math.max(0, 1 - Math.abs(k - C) * n);
+      const fork = 0.3 * Math.max(0, (k * n - 13) / 3); // the cut of the swallow tail
+      return { x: k * len, z: 0.05 * k * Math.sin(k * 6.5 + 0.6), y: [0, 0.5 - loz, 0.5 - heart - fork, 0.5 + heart + fork, 0.5 + loz, 1].map((u) => top - h + u * h) };
+    };
     for (let i = 0; i < n; i++) {
-      const x = (i + 0.5) * seg;
-      if (i < n - 1) {
-        g.mat('flag', RED).box(x, -w / 2, 0, seg + 0.01, w, 0.012);
-        if (i === 1) g.mat('flag', CREAM).box(x, -w / 2, 0.004, seg * 0.5, w + 0.004, 0.014);
-        if (i === 5) g.mat('flag', CREAM).box(x, -w / 2, 0.004, seg * 0.36, w + 0.004, 0.014);
-      } else for (const s of [-1, 1]) g.mat('flag', RED).box(x, s > 0 ? 0.12 : -w / 2, 0, seg + 0.01, w / 2 - 0.12, 0.012); // a forked foot
+      const a = edge(i / n), b = edge((i + 1) / n), field = i === 1 || i === 11 ? CREAM : RED;
+      [field, CREAM, i < 13 ? RED : null, CREAM, field].forEach((c, j) => {
+        const pts = [V(a.x, a.y[j], a.z), V(b.x, b.y[j], b.z), V(b.x, b.y[j + 1], b.z), V(a.x, a.y[j + 1], a.z)];
+        if (a.y[j + 1] - a.y[j] < 1e-5) pts.pop(); // (a corner of the device: a triangle)
+        if (b.y[j + 1] - b.y[j] < 1e-5) pts.splice(2, 1);
+        if (c && pts.length > 2) g.mat('flag', c).poly(pts, { jitter: 0 });
+      });
     }
-    // the device: a pale lozenge with a red heart
-    g.mat('flag', CREAM).box(len * 0.5, -0.33, 0.006, 0.66, 0.66, 0.014, { rz: Math.PI / 4 });
-    g.mat('flag', RED).box(len * 0.5, -0.14, 0.012, 0.28, 0.28, 0.014, { rz: Math.PI / 4 });
-    g.fly('flag', from, len, 0.2);
+    g.fly('flag', from, len, 0.1, 0.3);
     g.pop();
     roundShield(g, 0, 1.5, 0.09, { tilt: 0 });
     roundShield(g, 0, 0.75, 0.1, { tilt: 0, color: CREAM, trim: RED });

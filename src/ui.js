@@ -201,7 +201,7 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
     if (!tool) return tip.classList.remove('show');
     showTip(tool === 'road'
       ? '<b>Road</b><span>Drag across the ground to plan it</span><span><kbd>Shift</kbd> drag to remove · <kbd>Esc</kbd> done</span>'
-      : `<b>${BUILDINGS[tool].name}</b><span>Click to place — the pale tile is its doorstep${tool === 'farm' ? ', the gold ones its fields' : ''}</span>${BUILDINGS[tool].seam && world.seams ? `<span>It must stand on a seam of ${BUILDINGS[tool].seam}: the ${SEAM_LOOK[BUILDINGS[tool].seam]} ground in the hills, shown in gold</span>` : ''}<span><kbd>Shift</kbd> place more · <kbd>Esc</kbd> cancel</span>`);
+      : `<b>${BUILDINGS[tool].name}</b>${BUILDINGS[tool].seam && world.seams ? `<span>It must stand on a seam of ${BUILDINGS[tool].seam}: the ${SEAM_LOOK[BUILDINGS[tool].seam]} ground in the hills, shown in gold</span>` : ''}<span><kbd>Shift</kbd> place more · <kbd>Esc</kbd> cancel</span>`);
   }
 
   // costs you cannot cover yet show red (you may still plan the building)
@@ -341,7 +341,9 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
       if (d.recruit) {
         html += '<h3>Recruit</h3><div class="acts">' + Object.entries(SOLDIERS).filter(([k]) => !world.soldierKinds || world.soldierKinds.includes(k)).map(([k, s]) => {
           const kit = Object.keys(s.kit).map((r) => `<span class="ico${have(r) < s.kit[r] ? ' lack' : ''}" title="${rName(r)}: ${have(r)} ${r === 'horse' ? 'at the stables' : 'in store'}">${rIcon(r, P)}</span>`).join('');
-          return `<button class="act soldier" data-act="recruit" data-arg="${k}" title="${SOLDIER_NOTES[k] || ''}" ${world.canRecruit(k) ? '' : 'disabled'}>${uIcon(k, P)}<span class="nm"><span>${s.name}</span>${soldierStats(k)}</span><span class="kit">${kit}</span><span class="seal">+</span></button>`;
+          // how many of them what is in store would equip: as many as there are of whichever piece of the kit is shortest
+          const can = Math.max(0, Math.min(...Object.entries(s.kit).map(([r, n]) => Math.floor(have(r) / n))));
+          return `<button class="act soldier" data-act="recruit" data-arg="${k}" title="${SOLDIER_NOTES[k] || ''}" ${world.canRecruit(k) ? '' : 'disabled'}>${uIcon(k, P)}<span class="nm"><span>${s.name}</span>${soldierStats(k)}</span><span class="kit">${kit}</span><span class="can${can ? '' : ' none'}" title="${can ? `There are arms in store for ${can} of them` : 'There are not the arms in store for one'}">×${can}</span><span class="seal">+</span></button>`;
         }).join('') + '</div>';
       }
       if (d.trade) {

@@ -29,6 +29,12 @@ export default {
   rocky: (w, x, z) => smoothstep(0.22, 0.52, side(w, x, z)),
   snow: (w, x, z) => 0.8 - side(w, x, z) * 0.42 + rag(w, x, z, 0.16) * 0.5, // deep on the valley floor; the crags above stand half clear of it
   dry: () => 0.85, // (and what shows through it is frozen earth, not turf)
+  // Sunlit snow is bright enough to glow, and here it is the whole ground. Close in, the glow of so large a white
+  // field is taken back out again (lighting.js: the widest layer); from far out, a white patch in the dark of the
+  // fog of war, it was not, and lay over the snow, the soldiers and the dark round them like a mist. So in this
+  // level the glow begins above the brightness of sunlit snow (measured: about 1.6 where the glow elsewhere begins
+  // at 0.72): fires and glints still have theirs.
+  look: { bloomThreshold: 1.9 },
   earth: ['#5d564f', '#6f6a62'],
   forest: (w, x, z, f) => f + 0.06 - side(w, x, z) * 0.5,
   scatter(w, x, z, rng) {

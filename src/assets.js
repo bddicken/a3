@@ -248,7 +248,7 @@ const LIST = [
   // the raiders' camp of the second level (at villager scale, like the benches)
   ...[
     ['tent', 'Raider tent', 'Patched canvas with a red skirt, flaps tied back'], ['fire', 'Camp fire', 'Stone ring, a pot on a tripod; the flames are drawn live in the game'],
-    ['standard', "Raiders' standard", 'Long red banner hung from a yard'], ['stakes', 'Stake line', 'Sharpened stakes braced on a log'],
+    ['standard', "Raiders' standard", 'Long red swallow-tailed flag on a tall pole'], ['stakes', 'Stake line', 'Sharpened stakes braced on a log'],
     ['supplies', 'Plunder', 'Casks, chests and sacks, spears stacked against them'],
   ].map(([key, name, note], i) => [`P-${23 + i}`, { name, note, build: (c) => { const o = obj(campModel(key), c); o.object.scale.setScalar(2 / 3.5); return o; } }]),
   // ---- carried goods

@@ -12,6 +12,7 @@ const CLEAR = [[HOME.x, HOME.z, 15], ...Object.values(ROADS).map(([x, z]) => [x,
 const road = (x, z) => Math.max(...Object.values(ROADS).map(([rx, rz]) => 1 - smoothstep(3.5, 8.5, seg(x, z, HOME.x, HOME.z, rx, rz))));
 const knolls = (w, x, z) => KNOLLS.reduce((m, [cx, cz, r, h]) => m + w.blob(x, z, cx, cz, r) * h, 0);
 
+const RELIEF_AT = [36.5, 47.5]; // where the king's men fall in
 const N_ = ROADS.n, E_ = ROADS.e, SW = ROADS.sw;
 const WAY = new Map([[N_, 'north'], [E_, 'east'], [SW, 'south-west']]);
 // (Set with tools/level-sim.mjs: nearly six hundred men in all. A bot that recruits everything the town can arm holds
@@ -90,12 +91,14 @@ export default {
   },
   tick(w) {
     raids(w, w._raidPlan);
-    // word got out before the roads were cut: help comes in by the south before the worst of it
+    // word got out before the roads were cut: help comes in by the south before the worst of it. They draw up on the
+    // open green below the south street, in plain sight of the town (not in the wood beyond the mill pond, where
+    // they stood unnoticed)
     const sc = w.script;
     if (!sc.relief && w.clock >= 1010) {
       sc.relief = true;
-      relief(w, [['knight', 6, 3], ['swordsman', 8, 4], ['crossbowman', 8, 4]], 44.5, 55.5);
-      w.note("Help from the king has come in by the south: six knights, eight swordsmen and eight crossbowmen", 44.5, 55.5, 'good');
+      relief(w, [['knight', 6, 3], ['swordsman', 8, 4], ['crossbowman', 8, 4]], RELIEF_AT[0], RELIEF_AT[1]);
+      w.note("Help from the king has come in by the south: six knights, eight swordsmen and eight crossbowmen stand below the south street", RELIEF_AT[0], RELIEF_AT[1], 'good');
     }
   },
   nextRaid: (w) => nextRaid(w, w._raidPlan),

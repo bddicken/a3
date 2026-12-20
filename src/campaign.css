@@ -8,7 +8,8 @@ body.menu .liblink.menu { display: none; }
 /* ---------------------------------------------------------------- goals ---- */
 
 /* the goals hang under the top boards, however many lines those have wrapped to in a narrow window (--top-h: fitStock in ui.js) */
-#goals { position: absolute; left: var(--gap, 12px); top: calc(var(--top-h, 40px) + 20px); z-index: 3; width: 222px; user-select: none; }
+/* (as wide as its longest goal wants, up to the width of the building panel; past that the name is cut short with dots) */
+#goals { position: absolute; left: var(--gap, 12px); top: calc(var(--top-h, 40px) + 20px); z-index: 3; width: max-content; min-width: 222px; max-width: 280px; user-select: none; }
 #goals > .wood { padding: 5px 20px 12px 22px; font: 700 12.5px/1.2 var(--sans, system-ui, sans-serif); }
 #goals .head {
   display: flex; align-items: center; gap: 7px; width: 100%; height: 32px; padding: 0; border: 0; background: none; color: inherit; cursor: var(--cur-hand, pointer); text-align: left; text-shadow: inherit;
@@ -20,7 +21,7 @@ body.menu .liblink.menu { display: none; }
 }
 #goals .head b { flex: 1; min-width: 0; font: 700 15px/1.1 var(--serif, Georgia, serif); color: var(--on-wood-strong, #fff1cc); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #goals .tally { flex: none; font: 700 11.5px/1 var(--sans, system-ui); font-variant-numeric: tabular-nums; color: var(--on-wood-soft, #cdb78c); }
-#goals ol { list-style: none; margin: 3px 0 0; padding: 0; display: grid; gap: 3px; }
+#goals ol { list-style: none; margin: 3px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; } /* (the column is the board's width, never the widest row's) */
 /* each goal is a shallow trough cut in the board */
 #goals li {
   display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 7px 0 3px;
@@ -97,7 +98,7 @@ body.menu .liblink.menu { display: none; }
 }
 /* the ampersand in "Axe & Acre": a lighter italic between the two words */
 #menu .sign h1 { white-space: nowrap; font-size: 58px; margin: 6px 0 20px; }
-#menu .sign h1 i { font-weight: 400; font-size: 0.82em; color: #e9c98a; margin: 0 0.04em; }
+#menu .sign h1 i { font-weight: 400; font-size: 0.82em; color: #e9c98a; margin: 0 -0.13em; } /* (drawn in: a word space either side of it is too wide at this size) */
 /* one stone for each level of the game */
 .sign .begin { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; text-align: left; text-decoration: none; box-sizing: border-box; cursor: pointer; }
 .sign .begin + .begin { margin-top: 7px; }
@@ -216,5 +217,5 @@ body.march #bottom, body.march #topbar, body.march #pop { display: none !importa
 body.march #top { justify-content: flex-end; }
 
 /* a long name for a level takes a second line on the goals board rather than being cut short */
-#goals .head { height: auto; min-height: 32px; padding: 3px 0; }
+#goals .head { height: auto; min-height: 32px; padding: 3px 0; width: 0; min-width: 100%; } /* (it fills the board without widening it: the goals set the width) */
 #goals .head b { white-space: normal; overflow: visible; }

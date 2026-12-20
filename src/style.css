@@ -203,7 +203,7 @@ body.level #info { max-height: calc(100vh - var(--lift) - 330px); } /* the goals
 #info .state + .kv { margin-top: 7px; }
 
 /* actions: stones to press */
-#info .acts { display: grid; gap: 5px; }
+#info .acts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
 #info .acts.two { grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
 /* something to press in the panel (train, recruit): a trough cut in the board, lit with a gilt line under the pointer */
 #info .act {
@@ -214,7 +214,18 @@ body.level #info { max-height: calc(100vh - var(--lift) - 330px); } /* the goals
 #info .act .nm { flex: 1; white-space: nowrap; }
 #info .act .kit { display: flex; gap: 1px; }
 /* a soldier's worth in a fight, in small figures under the name (see soldierStats in ui.js) */
-#info .act.soldier .nm { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+/* two lines, so the widest of them (a rider's four pieces of kit, a pikeman's four figures) still fits the board:
+   the name with the kit beside it, the figures underneath; the picture and the seal stand beside both */
+#info .act.soldier { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 2px 6px; }
+#info .act.soldier .nm { display: contents; }
+#info .act.soldier > img.upic, #info .act.soldier .seal { grid-row: 1 / 3; }
+#info .act.soldier .nm > :first-child { grid-area: 1 / 2; overflow: hidden; text-overflow: ellipsis; }
+#info .act.soldier .kit { grid-area: 1 / 3; }
+#info .act.soldier .kit :is(svg, img) { width: 18px; height: 18px; }
+#info .act.soldier .stats { grid-area: 2 / 2; }
+/* how many of them the arms in store would equip, under the kit it is reckoned from */
+#info .act.soldier .can { grid-area: 2 / 3; justify-self: end; font: 700 12px/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--on-wood-gilt); }
+#info .act.soldier .can.none { color: var(--on-wood-soft); opacity: 0.7; }
 #info .act .stats { display: flex; gap: 8px; font: 700 11px/1 var(--sans); color: var(--on-wood-soft); font-variant-numeric: tabular-nums; }
 #info .act .stat { display: inline-flex; align-items: center; gap: 2.5px; }
 #info .act .stat svg { width: 10px; height: 10px; flex: none; opacity: 0.9; }

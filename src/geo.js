@@ -120,8 +120,9 @@ export class Geo {
   // Cloth that flies in the wind: everything added to `key` since piece `from`
   // streams from the origin of the current frame along its +x, and may swing
   // out along its z. Each vertex is told how far it may move and how far down
-  // the cloth it sits; the 'flag' material does the rest.
-  fly(key, from, len, amp = 0.05) {
+  // the cloth it sits; the 'flag' material does the rest. `ripple` under 1 stretches the wave out, for a big cloth
+  // (the wave is the length of a small pennant as it stands, which on a long banner is a row of little flutters).
+  fly(key, from, len, amp = 0.05, ripple = 1) {
     const M = this.stack[this.stack.length - 1], list = this.buckets[key] || [];
     const o = new THREE.Vector3().applyMatrix4(M);
     const ax = new THREE.Vector3(1, 0, 0).transformDirection(M), out = new THREE.Vector3(0, 0, 1).transformDirection(M);
@@ -131,7 +132,7 @@ export class Geo {
       for (let k = 0; k < p.count; k++) {
         const d = Math.max(0, _a.fromBufferAttribute(p, k).sub(o).dot(ax)) / sc;
         const a = Math.pow(Math.min(1, d / len), 1.3) * amp * sc;
-        w[k * 4] = out.x * a; w[k * 4 + 1] = out.y * a; w[k * 4 + 2] = out.z * a; w[k * 4 + 3] = d;
+        w[k * 4] = out.x * a; w[k * 4 + 1] = out.y * a; w[k * 4 + 2] = out.z * a; w[k * 4 + 3] = d * ripple;
       }
       list[i].setAttribute('aWave', new THREE.BufferAttribute(w, 4));
     }
