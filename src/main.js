@@ -71,15 +71,22 @@ function applyCamera() {
   setClearDistance(cam.dist + Math.hypot(cam.tx - N / 2, cam.tz - N / 2) + N * 0.75);
 }
 
-function resize() {
+// A canvas is emptied the moment it is given a new size, so it is only ever given one on the way into drawing
+// a picture (frame, below). Done as the window reports each change, a change that fell on a frame the game
+// sits out (every other one on a 120 Hz screen) left the empty canvas on show: the picture flashed as the
+// window was dragged.
+let sized = false;
+function resize() { sized = false; }
+function fitCanvas() {
+  if (sized) return;
+  sized = true;
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
   post.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
-window.addEventListener('resize', resize);
-resize();
+fitCanvas();
 
 // Keeping it smooth. The graphics setting says what is drawn at all (quality.js); within it the picture
 // is drawn at full sharpness, and only if frames start to run long is it drawn a little smaller and
@@ -95,6 +102,9 @@ try {
 } catch {}
 let fullRatio = screenRatio;
 const scaler = { scale: 1, floor: 0.6, avg: 1 / 60, wait: 3, calm: 0, hold: 8, raised: 0 };
+// (pictures drawn while the window is being dragged to a new size are slow for that reason alone: they say
+// nothing about how sharp a picture this machine can keep up with)
+window.addEventListener('resize', () => { resize(); scaler.wait = Math.max(scaler.wait, 1.5); });
 function setScale(k) {
   scaler.scale = k;
   renderer.setPixelRatio(fullRatio * k);
@@ -445,6 +455,7 @@ function frame(now) {
   adaptResolution((now - last) / 1000);
   last = now;
 
+  fitCanvas();
   const pace = loadingNow() ? 0 : speed; // the world holds still behind the loading screen
   if (drawn < 1e6 && ++drawn === 4) firstFrames();
   let simDt = dt * pace;
@@ -471,6 +482,7 @@ window.game = {
   world, view, cam, camGoal, camera, setStyle, setTool, setSpeed, renderer, post, audio, battleUI, campaign, saveNow,
   // advance and draw by hand: tick(seconds of game time, frames)
   tick(sec = 1 / 60, frames = 1) {
+    fitCanvas();
     for (let i = 0; i < frames; i++) { world.update(sec); updateCamera(1 / 60); view.update(sec, cam, 1 / 60); }
     post.render(view.lighting);
   },

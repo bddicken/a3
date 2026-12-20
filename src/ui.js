@@ -182,25 +182,47 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
     fitStock(force);
   }
 
-  // A wrapped row keeps the full width it was offered; pull the panel back in around the goods.
   let stockSig = '';
-  // The stores are always one line. If there are more kinds of goods than the window has room for, the whole
-  // row is drawn a little smaller (down to half size) rather than wrapping on to a second line.
+  // The stores are one line for as long as they can be. If there are more kinds of goods than the window has
+  // room for, the whole row is drawn a little smaller (down to half size). In a window too narrow even for
+  // that they go on to a second line (a third, if it must be), at the largest size that keeps it to two, and
+  // the board grows to hold them: nothing ever runs off its end.
   function fitStock(force) {
     const el = $('stock');
     const top = $('top'), bar = $('topbar'), status = $('status');
     // (the people counter beside it is part of the sum: when it grows, the stores have less room)
     const sig = [...el.querySelectorAll('[data-res]')].map((b) => (b.offsetParent ? b.textContent.length : 'x')).join('') + innerWidth + document.readyState + status.offsetWidth;
-    if (sig === stockSig && !force) return;
+    if (sig === stockSig && !force) return hang();
     stockSig = sig;
-    el.style.setProperty('--fit', 1);
+    el.classList.remove('wrap');
+    el.style.width = '';
+    const size = (k) => el.style.setProperty('--fit', k.toFixed(3));
+    size(1);
     const beside = getComputedStyle(top).flexWrap === 'nowrap' ? status.offsetWidth + 12 : 0;
     const room = top.clientWidth - beside - (bar.offsetWidth - el.offsetWidth) - 1;
     let fit = 1;
     for (let k = 0; k < 8 && el.scrollWidth > room && fit > 0.5; k++) { // (the figures keep their width, so it takes a few goes)
       fit = Math.max(0.5, fit * (room / el.scrollWidth) * 0.99);
-      el.style.setProperty('--fit', fit.toFixed(3));
+      size(fit);
     }
+    if (el.scrollWidth > room && room > 0) {
+      const goods = [...el.querySelectorAll('.res')].filter((r) => r.offsetParent);
+      const lines = () => new Set(goods.map((r) => r.offsetTop)).size;
+      el.classList.add('wrap');
+      el.style.width = `${room}px`;
+      for (fit = 1; fit > 0.5 && (size(fit), lines() > 2); fit -= 0.1);
+      if (fit <= 0.5) size(0.5);
+      // a wrapped row keeps the full width it was offered: pull the board back in around the goods
+      const left = el.getBoundingClientRect().left;
+      el.style.width = `${Math.ceil(Math.max(...goods.map((r) => r.getBoundingClientRect().right)) - left)}px`;
+    }
+    hang();
+  }
+  // what hangs below the top boards (the goals, the drop-down panels, the Paused sign) follows them down
+  let topH = 0;
+  function hang() {
+    const h = $('top').offsetHeight;
+    if (h !== topH) document.documentElement.style.setProperty('--top-h', `${(topH = h)}px`);
   }
   window.addEventListener('resize', () => fitStock(true));
 

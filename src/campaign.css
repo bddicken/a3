@@ -7,7 +7,8 @@ body.menu .liblink.menu { display: none; }
 
 /* ---------------------------------------------------------------- goals ---- */
 
-#goals { position: absolute; left: var(--gap, 12px); top: 64px; z-index: 3; width: 222px; user-select: none; }
+/* the goals hang under the top boards, however many lines those have wrapped to in a narrow window (--top-h: fitStock in ui.js) */
+#goals { position: absolute; left: var(--gap, 12px); top: calc(var(--top-h, 40px) + 20px); z-index: 3; width: 222px; user-select: none; }
 #goals > .wood { padding: 5px 20px 12px 22px; font: 700 12.5px/1.2 var(--sans, system-ui, sans-serif); }
 #goals .head {
   display: flex; align-items: center; gap: 7px; width: 100%; height: 32px; padding: 0; border: 0; background: none; color: inherit; cursor: var(--cur-hand, pointer); text-align: left; text-shadow: inherit;

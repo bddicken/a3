@@ -122,9 +122,6 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
   }
 
   function update() {
-    // the goals sit under the stores bar, however many lines that has wrapped to
-    const top = $('topbar')?.getBoundingClientRect();
-    if (top) goalsEl.style.top = `${Math.round(top.bottom + 8)}px`;
     let next = -1, n = 0;
     level.goals.forEach((g, i) => {
       const s0 = state(g), s = was[i] ? { ...s0, done: true, busy: false } : s0, row = rows[i]; // a goal once met stays met, even if the building is pulled down later
