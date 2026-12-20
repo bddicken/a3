@@ -33,10 +33,11 @@ img.bpic, img.rpic, img.upic { display: block; object-fit: contain; }
 
 #top { position: absolute; top: var(--gap); left: var(--gap); right: var(--gap); display: flex; align-items: flex-start; justify-content: space-between; gap: var(--gap); }
 /* one board, as tall as the stores need */
-#topbar { position: relative; display: flex; align-items: flex-start; gap: 0 8px; height: 40px; padding: 0 22px; min-width: 0; }
+#topbar { position: relative; display: flex; align-items: flex-start; gap: 0 8px; min-height: 40px; padding: 0 22px; min-width: 0; }
 .crest { width: 26px; height: 30px; filter: drop-shadow(0 1px 1px rgba(10, 4, 0, 0.6)); }
 
-/* always one line: when there are many kinds of goods the bar tightens (see fitStock in ui.js), it never wraps */
+/* one line: when there are many kinds of goods the bar tightens (see fitStock in ui.js). Only in a window too narrow
+   for them even at half size do they go on to a second line (.wrap, below) */
 #stock { display: flex; flex-wrap: nowrap; gap: 0 calc(14px * var(--fit, 1)); min-width: 0; padding: 0; white-space: nowrap; }
 /* the stores are counted straight on the board, a little space between one kind of goods and the next */
 .resgroup { display: flex; flex-wrap: nowrap; flex: none; gap: 0 calc(4px * var(--fit, 1)); align-items: center; height: 40px; }
@@ -48,6 +49,10 @@ img.bpic, img.rpic, img.upic { display: block; object-fit: contain; }
 .many .res b { min-width: 2ch; }
 .res.zero { opacity: 0.5; }
 .res.opt.unseen { display: none; }
+/* on more than one line the goods are laid out one by one, in columns (they are all one width), the lines closer together */
+#stock.wrap { flex-wrap: wrap; flex: none; gap: 0 calc(8px * var(--fit, 1)); padding: 5px 0; }
+#stock.wrap .resgroup { display: contents; }
+#stock.wrap .res { height: calc(18px + 12px * var(--fit, 1)); }
 .res:hover b, .chip:hover b { color: #fff; }
 
 #status { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 22px; flex: none; }
@@ -78,7 +83,7 @@ img.bpic, img.rpic, img.upic { display: block; object-fit: contain; }
 
 /* a board hung over the village */
 #paused {
-  position: absolute; top: 128px; left: 50%; transform: translateX(-50%); height: 40px; padding: 0 40px; display: none; align-items: center;
+  position: absolute; top: calc(var(--top-h, 40px) + 88px); left: 50%; transform: translateX(-50%); height: 40px; padding: 0 40px; display: none; align-items: center;
   font: 700 16px var(--serif); letter-spacing: 0.14em; text-transform: uppercase; color: var(--on-wood-gilt);
 }
 body.paused #paused { display: flex; }
@@ -264,7 +269,7 @@ body.level #info { max-height: calc(100vh - var(--lift) - 330px); } /* the goals
 
 #dock { position: absolute; left: var(--gap); bottom: var(--gap); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-height: calc(100vh - 110px); }
 /* options and the controls card drop down from their buttons at the right-hand end of the top bar */
-#drops { position: absolute; right: var(--gap); top: 64px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-height: calc(100vh - 64px - var(--build-h, 124px) - var(--gap) * 2); pointer-events: none; }
+#drops { position: absolute; right: var(--gap); top: calc(var(--top-h, 40px) + 24px); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-height: calc(100vh - var(--top-h, 40px) - 24px - var(--build-h, 124px) - var(--gap) * 2); pointer-events: none; }
 #drops > * { pointer-events: auto; }
 #menubtns { margin-left: 2px; }
 #menubtns button { min-width: 28px; }
@@ -317,4 +322,8 @@ body.battle .liblink.battle { display: none; }
   #info { --lift: calc(var(--gap) + var(--build-h, 124px) + 56px); }
   #dock { bottom: 142px; max-height: calc(100vh - 142px - 100px); }
 }
-@media (max-width: 900px) { #top { flex-wrap: wrap; } #paused { top: 180px; } }
+/* a narrow window: the people and speeds go under the stores, and that board may break into lines of its own */
+@media (max-width: 900px) {
+  #top { flex-wrap: wrap; }
+  #status { flex: 0 1 auto; flex-wrap: wrap; height: auto; min-height: 40px; max-width: 100%; }
+}
