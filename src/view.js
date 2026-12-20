@@ -19,7 +19,9 @@ import { iconPicture } from './icons.js';
 import { Scatter, Sight } from './cull.js';
 
 const PX = 24; // ground texture pixels per tile
-const SHORE = N * 4 + 1; // shore texture: four samples to the tile
+const BEYOND = 46; // how many tiles the country runs on past the map's edge, on a level where it does
+const BEYOND_GROWS = { north: 16, side: 20, south: 24 }; // how far out from each edge of the map grass, bushes and trees still grow (see View.beyondShare)
+const BEYOND_PX = 2; // pixels per tile in the painted ground out there (half as fine as the map's natural ground is painted: the grain of the turf and the rock is in the shader, and that is the same everywhere)
 const TREE_CAP = 1400;
 const TREE_SCALE = 0.82;
 const BITS = 420; // loose chips, leaves and flakes in the air at once
@@ -169,10 +171,32 @@ export class View {
     this.gnd = mk(true);
     this.msk = mk(false);
 
+    // The land the picture is made of: the map and, on a level whose country runs on past the map's edge (and is not
+    // hidden by fog of war), `A` tiles more each way. All that is worked out about the lie of the land (its heights,
+    // its crags, its shoreline, the colours it is painted) is worked out for the whole of that, in the same way and
+    // as finely, so that nothing in the picture changes at the edge of the map.
+    this.A = world._def?.apron && !world.seen ? BEYOND : 0;
+    this.EN = N + 2 * this.A;
+    this.layLand();
+    if (this.A) {
+      // (the ground out there as it is painted: see paintBase)
+      const mkE = (srgb) => {
+        const canvas = makeCanvas(this.EN * BEYOND_PX), tex = new THREE.CanvasTexture(canvas);
+        tex.flipY = false;
+        if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        return { canvas, tex, ctx: canvas.getContext('2d') };
+      };
+      this.gndE = mkE(true);
+      this.mskE = mkE(false);
+    }
+
     // terrain height as a texture, so the water knows how deep it is and where the shore runs
-    this.shoreTex = new THREE.DataTexture(new Uint16Array(SHORE * SHORE * 4), SHORE, SHORE, THREE.RGBAFormat, THREE.HalfFloatType);
+    // (four samples to the tile)
+    const SS = (this.SS = this.EN * 4 + 1);
+    this.shoreTex = new THREE.DataTexture(new Uint16Array(SS * SS * 4), SS, SS, THREE.RGBAFormat, THREE.HalfFloatType);
     this.shoreTex.magFilter = this.shoreTex.minFilter = THREE.LinearFilter;
-    this.shoreH = new Float32Array(SHORE * SHORE);
+    this.shoreH = new Float32Array(SS * SS);
     this.seaTime = { value: 0 }; // one clock for the water and the wet sand
 
     this.buildTerrainMesh();
@@ -316,20 +340,28 @@ export class View {
 
   setStyle(key) {
     this.styleKey = key;
-    const S = (this.style = STYLES[key]);
+    // (a level may ask for the look to be adjusted for its own country: `look` on its definition, laid over the style)
+    const look = this.world._def?.look;
+    const S = (this.style = look ? { ...STYLES[key], ...look } : STYLES[key]);
     this.pal = S.pal;
     this.time = S.time;
     this.lighting.apply(S, this.time);
 
     disposeMaterials(this.mats);
-    for (const m of [this.terrainMat, this.waterMat]) m?.dispose();
+    for (const m of [this.terrainMat, this.beyondMat, this.waterMat]) m?.dispose();
     this.mats = makeMaterials(S.pal);
     applyGlow(this.mats, S);
     for (const l of this.lamps) l.visible = !!S.night;
     this.glow.sig = '';
-    this.terrainMat = makeTerrainMaterial(this.gnd.tex, this.msk.tex, N, { tex: this.shoreTex, time: this.seaTime, pal: S.pal }, S.night ? this.glow : null);
+    const shore = { tex: this.shoreTex, time: this.seaTime, pal: S.pal, n: this.EN, origin: this.A };
+    this.terrainMat = makeTerrainMaterial(this.gnd.tex, this.msk.tex, N, shore, S.night ? this.glow : null);
     this.terrain.material = this.terrainMat;
-    this.waterMat = makeWaterMaterial(S.pal, this.shoreTex, N, this.seaTime);
+    if (this.A) {
+      // the country beyond the map is the same ground, with its own painted maps (and it alone is far enough off to stand in the haze)
+      this.beyondMat = makeTerrainMaterial(this.gndE.tex, this.mskE.tex, this.EN, shore, null, { origin: this.A, fog: true });
+      for (const m of this.beyond || []) m.material = this.beyondMat;
+    }
+    this.waterMat = makeWaterMaterial(S.pal, this.shoreTex, this.EN, this.seaTime, this.A);
     this.waterMat.userData.u.uGlint.value = S.glint ?? 1;
     this.water.material = this.waterMat;
     this.seabed.material.color.set(S.pal.lakebed);
@@ -374,8 +406,8 @@ export class View {
     this.nightT = 0;
     this.buildButterflies();
 
-    this.paintBase();
-    this.buildApron();
+    this.paintBase(true);
+    this.buildBeyond();
     this.buildTrees();
     this.buildRocks();
     this.buildProps();
@@ -459,15 +491,58 @@ export class View {
     this.updateTerrain();
   }
 
+  // The heights the whole land goes by, a point to the tile: the map's own in the middle and, round them (where the
+  // country runs on), hills that grow with distance from the map, so that the eye runs on to a horizon instead of
+  // falling off into the sea. Nothing is ever built out there, so that part is worked out once.
+  layLand() {
+    const w = this.world, A = this.A, EN = this.EN, EV = EN + 1, V = N + 1, eh = (this.eh = new Float32Array(EV * EV));
+    for (let j = 0; j < EV; j++)
+      for (let i = 0; i < EV; i++) {
+        const x = i - A, z = j - A;
+        if (x >= 0 && z >= 0 && x <= N && z <= N) { eh[j * EV + i] = w.hv[z * V + x]; continue; } // (the map's own edge, so that the two meet)
+        const out = Math.max(-x, -z, x - N, z - N), h = w.genHeight(x, z);
+        const hills = smoothstep(5, 42, out) * 2.6 + (fbm(this.nA, x * 0.06 + 9, z * 0.06 + 4, 3) - 0.5) * smoothstep(3, 20, out) * 2.2;
+        eh[j * EV + i] = h + hills * smoothstep(0.3, 0.9, h); // (none in the water or on a beach: they come in over the first rise behind it)
+      }
+    // which tiles out there are crag (on the map the game itself says: world.ground)
+    this.rockE = null;
+    if (A && w._def?.rocky) {
+      const rock = (this.rockE = new Uint8Array(EN * EN));
+      for (let j = 0; j < EN; j++)
+        for (let i = 0; i < EN; i++) {
+          const x = i - A + 0.5, z = j - A + 0.5;
+          if (x > 0 && z > 0 && x < N && z < N) continue;
+          const h = this.landH(x, z);
+          rock[j * EN + i] = h >= 0.04 && w.rockyAt(x, z, h) >= 0.5 ? 1 : 0;
+        }
+    }
+  }
+  // The height of the land anywhere, on the map or beyond it (off the lattice above)...
+  landH(x, z) {
+    const EN = this.EN, EV = EN + 1, e = this.eh;
+    const fx = Math.max(0, Math.min(EN - 0.0001, x + this.A)), fz = Math.max(0, Math.min(EN - 0.0001, z + this.A));
+    const i = fx | 0, j = fz | 0, tx = fx - i, tz = fz - j, o = j * EV + i;
+    const a = e[o], b = e[o + 1], c = e[o + EV], d = e[o + EV + 1];
+    return a + (b - a) * tx + (c - a) * tz + (a - b - c + d) * tx * tz;
+  }
+  // ...and the same, asking the game itself wherever it has an answer.
+  groundH(x, z) { return x >= 0 && z >= 0 && x <= N && z <= N ? this.world.heightAt(x, z) : this.landH(x, z); }
+  // Is a tile crag? (On the map or beyond it.)
+  rockAt(tx, tz) {
+    if (tx >= 0 && tz >= 0 && tx < N && tz < N) return this.world.ground[tz * N + tx] === GROUND.ROCK;
+    const R = this.rockE, i = tx + this.A, j = tz + this.A;
+    return !!R && i >= 0 && j >= 0 && i < this.EN && j < this.EN && R[j * this.EN + i] === 1;
+  }
+
   // How far in from the edge of the crags a spot is, in tiles (nothing on any ground that can be walked on, so
   // that whatever stands or walks there is on the same ground the game knows about).
   cragDepth(x, z) {
-    const w = this.world, tx = Math.floor(x), tz = Math.floor(z);
-    if (tx < 0 || tz < 0 || tx >= N || tz >= N || w.ground[tz * N + tx] !== GROUND.ROCK) return 0;
-    let d = Math.min(x, z, N - x, N - z, 1.6); // (and nothing at the edge of the map, where the country beyond takes over)
+    const A = this.A, tx = Math.floor(x), tz = Math.floor(z);
+    if (!this.rockAt(tx, tz)) return 0;
+    let d = Math.min(x + A, z + A, N + A - x, N + A - z, 1.6); // (and nothing at the very edge of the land, where it stops)
     for (let j = tz - 2; j <= tz + 2; j++)
       for (let i = tx - 2; i <= tx + 2; i++) {
-        if (i < 0 || j < 0 || i >= N || j >= N || w.ground[j * N + i] === GROUND.ROCK) continue;
+        if (i < -A || j < -A || i >= N + A || j >= N + A || this.rockAt(i, j)) continue;
         const dx = Math.max(i - x, 0, x - i - 1), dz = Math.max(j - z, 0, z - j - 1);
         d = Math.min(d, Math.hypot(dx, dz));
       }
@@ -475,7 +550,7 @@ export class View {
   }
   // What the crags add to the height of the ground there: broken crests and gullies, and the beds of the rock
   // standing out in ledges.
-  cragAt(x, z, base = this.world.heightAt(x, z)) {
+  cragAt(x, z, base = this.groundH(x, z)) {
     const d = this.cragDepth(x, z);
     if (d <= 0) return 0;
     const n = this.nA, k = smoothstep(0, 1.3, d), amp = this.world._def.relief ?? 1;
@@ -486,31 +561,47 @@ export class View {
     y += (r * step - y) * 0.7 * k;
     return y - base;
   }
+  // The same at a point of the drawn mesh (`i`, `j`: counted in the mesh's points from the corner of the whole
+  // land). The crags never change: each is worked out once, the first time it is asked for.
+  cragOf(i, j) {
+    const s = this.sub, V = this.EN * s + 1, C = (this.cragY ||= new Float32Array(V * V).fill(NaN)), o = j * V + i;
+    if (C[o] !== C[o]) { const x = i / s - this.A, z = j / s - this.A; C[o] = this.cragAt(x, z, this.groundH(x, z)); }
+    return C[o];
+  }
   // The ground as it is drawn: the height the game goes by, and the crags standing up out of it.
   groundY(x, z) {
-    const h = this.world.heightAt(x, z), C = this.cragY;
-    if (this.sub === 1 || !C) return h;
-    // (read off the mesh's own points, which were worked out once: see updateTerrain)
-    const s = this.sub, M = N * s, V = M + 1, fx = Math.max(0, Math.min(M - 0.001, x * s)), fz = Math.max(0, Math.min(M - 0.001, z * s));
-    const i = fx | 0, j = fz | 0, tx = fx - i, tz = fz - j, o = j * V + i;
-    return h + (C[o] * (1 - tx) + C[o + 1] * tx) * (1 - tz) + (C[o + V] * (1 - tx) + C[o + V + 1] * tx) * tz;
+    const h = this.groundH(x, z);
+    if (this.sub === 1) return h;
+    // (read off the mesh's own points)
+    const s = this.sub, M = this.EN * s, fx = Math.max(0, Math.min(M - 0.001, (x + this.A) * s)), fz = Math.max(0, Math.min(M - 0.001, (z + this.A) * s));
+    const i = fx | 0, j = fz | 0, tx = fx - i, tz = fz - j;
+    return h + (this.cragOf(i, j) * (1 - tx) + this.cragOf(i + 1, j) * tx) * (1 - tz) + (this.cragOf(i, j + 1) * (1 - tx) + this.cragOf(i + 1, j + 1) * tx) * tz;
   }
 
   updateTerrain() {
-    const g = this.terrain.geometry, pos = g.attributes.position, w = this.world, hv = w.hv, sub = this.sub;
+    const g = this.terrain.geometry, pos = g.attributes.position, w = this.world, hv = w.hv, sub = this.sub, A = this.A;
+    // the lattice the whole land goes by is brought up to date, and what has changed in it since the last time noted
+    const eh = this.eh, EV = this.EN + 1, V1 = N + 1;
+    let x0 = N, z0 = N, x1 = -1, z1 = -1;
+    for (let z = 0; z <= N; z++)
+      for (let x = 0; x <= N; x++) {
+        const o = (z + A) * EV + x + A, h = hv[z * V1 + x];
+        if (eh[o] === h) continue;
+        eh[o] = h;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (z < z0) z0 = z;
+        if (z > z1) z1 = z;
+      }
     if (sub === 1) for (let i = 0; i < hv.length; i++) pos.array[i * 3 + 1] = hv[i];
     else {
-      const V = N * sub + 1;
-      this.cragY ||= new Float32Array(V * V).fill(NaN); // (the crags never change: worked out once)
+      const V = N * sub + 1, a = A * sub;
       for (let j = 0; j < V; j++)
-        for (let i = 0; i < V; i++) {
-          const o = j * V + i, x = i / sub, z = j / sub, h = w.heightAt(x, z);
-          if (this.cragY[o] !== this.cragY[o]) this.cragY[o] = this.cragAt(x, z, h);
-          pos.array[o * 3 + 1] = h + this.cragY[o];
-        }
+        for (let i = 0; i < V; i++) pos.array[(j * V + i) * 3 + 1] = w.heightAt(i / sub, j / sub) + this.cragOf(i + a, j + a);
     }
     pos.needsUpdate = true;
     g.computeVertexNormals();
+    this.joinEdge();
     g.computeBoundingSphere();
     g.computeBoundingBox();
     if (this.pickGround !== this.terrain) {
@@ -519,50 +610,78 @@ export class View {
       p1.needsUpdate = true;
       g1.computeBoundingSphere(); g1.computeBoundingBox();
     }
-    this.updateShore();
+    // the shoreline: all of it the first time, and after that only round what has changed
+    if (!this.shoreOpen) this.updateShore();
+    else if (x1 >= x0) this.updateShore(x0 + A, z0 + A, x1 + A, z1 + A);
+  }
+
+  // Along the map's edge its mesh and that of the country beyond share their points: the same heights, and the same
+  // slope for the light to fall on (each mesh by itself knows only its own side of the line, and the edge of the
+  // map would show as a crease across every hillside).
+  joinEdge() {
+    const L = this.edge;
+    if (!L) return;
+    const T = this.terrain.geometry.attributes, tp = T.position.array, tn = T.normal.array, bp = L.pos.array, bn = L.nrm.array;
+    let moved = false;
+    for (let k = 0; k < L.pairs.length; k += 2) {
+      const t = L.pairs[k] * 3, b = L.pairs[k + 1] * 3;
+      if (bp[b + 1] !== tp[t + 1]) { bp[b + 1] = tp[t + 1]; moved = true; }
+      tn[t] = bn[b]; tn[t + 1] = bn[b + 1]; tn[t + 2] = bn[b + 2];
+    }
+    T.normal.needsUpdate = true;
+    if (moved) L.pos.needsUpdate = true;
   }
 
   // The shoreline as the water and ground shaders see it, four samples to the
   // tile: r = ground height, smoothed so the waterline has no corners;
   // g = distance out from the waterline in tiles (negative just inland);
   // b = how open the water is (1 sea, 0 lake or pond); a = how steep the beach is.
-  updateShore() {
-    const hv = this.world.hv, V = N + 1, S = SHORE, H = this.shoreH, d = this.shoreTex.image.data;
+  // It covers the whole land (see the constructor). (x0, z0)-(x1, z1) is the part of the lattice that has changed
+  // since the last time, in tiles from the corner of the whole land; nothing given, all of it is worked out.
+  updateShore(x0 = 0, z0 = 0, x1 = this.EN, z1 = this.EN) {
+    const hv = this.eh, EN = this.EN, V = EN + 1, SS = this.SS, FAR = 8;
+    // What a change alters reaches FAR tiles from it and hardly further (the distance to the waterline is kept no
+    // further out than that), so that much round it and a little more is written afresh: and it is worked out with
+    // as much again round that, so that where the working stops has no say in what is written.
+    const c0x = Math.max(0, x0 - FAR - 2), c0z = Math.max(0, z0 - FAR - 2), c1x = Math.min(EN, x1 + FAR + 2), c1z = Math.min(EN, z1 + FAR + 2);
+    const t0x = Math.max(0, c0x - FAR), t0z = Math.max(0, c0z - FAR), t1x = Math.min(EN, c1x + FAR), t1z = Math.min(EN, c1z + FAR);
+    const nx = t1x - t0x, nz = t1z - t0z, sx = nx * 4 + 1, sz = nz * 4 + 1, lx = nx + 1, lz = nz + 1; // (samples and lattice points in the working)
     // a smooth curve through the height grid, along x and then along z
     const cr = (a, b, c, e, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - e + t * (3 * (b - c) + e - a)));
-    const row = new Float32Array(V * S);
-    for (let z = 0; z < V; z++)
-      for (let i = 0; i < S; i++) {
-        const x0 = Math.min(N - 1, i >> 2), o = z * V + x0;
-        row[z * S + i] = cr(hv[o - (x0 > 0 ? 1 : 0)], hv[o], hv[o + 1], hv[o + (x0 < N - 1 ? 2 : 1)], i / 4 - x0);
+    const rz0 = Math.max(0, t0z - 1), rz1 = Math.min(EN, t1z + 2);
+    const row = new Float32Array((rz1 - rz0 + 1) * sx), H = new Float32Array(sx * sz);
+    for (let z = rz0; z <= rz1; z++)
+      for (let i = 0; i < sx; i++) {
+        const gi = t0x * 4 + i, xa = Math.min(EN - 1, gi >> 2), o = z * V + xa;
+        row[(z - rz0) * sx + i] = cr(hv[o - (xa > 0 ? 1 : 0)], hv[o], hv[o + 1], hv[o + (xa < EN - 1 ? 2 : 1)], gi / 4 - xa);
       }
-    for (let j = 0; j < S; j++) {
-      const z0 = Math.min(N - 1, j >> 2), t = j / 4 - z0;
-      const r0 = (z0 > 0 ? z0 - 1 : z0) * S, r1 = z0 * S, r2 = r1 + S, r3 = (z0 < N - 1 ? z0 + 2 : z0 + 1) * S;
-      for (let i = 0; i < S; i++) H[j * S + i] = cr(row[r0 + i], row[r1 + i], row[r2 + i], row[r3 + i], t);
+    for (let j = 0; j < sz; j++) {
+      const gj = t0z * 4 + j, za = Math.min(EN - 1, gj >> 2), t = gj / 4 - za;
+      const r0 = ((za > 0 ? za - 1 : za) - rz0) * sx, r1 = (za - rz0) * sx, r2 = r1 + sx, r3 = ((za < EN - 1 ? za + 2 : za + 1) - rz0) * sx;
+      for (let i = 0; i < sx; i++) H[j * sx + i] = cr(row[r0 + i], row[r1 + i], row[r2 + i], row[r3 + i], t);
     }
     // distance from the waterline: exact beside it, then spread outwards over the water
-    const D = new Float32Array(S * S), slope = new Float32Array(S * S), FAR = 8;
-    for (let j = 0; j < S; j++)
-      for (let i = 0; i < S; i++) {
-        const o = j * S + i, h = H[o];
-        const l = H[i > 0 ? o - 1 : o], r = H[i < S - 1 ? o + 1 : o], u = H[j > 0 ? o - S : o], b = H[j < S - 1 ? o + S : o];
-        const g = Math.hypot((r - l) * (i > 0 && i < S - 1 ? 2 : 4), (b - u) * (j > 0 && j < S - 1 ? 2 : 4));
+    const D = new Float32Array(sx * sz), slope = new Float32Array(sx * sz);
+    for (let j = 0; j < sz; j++)
+      for (let i = 0; i < sx; i++) {
+        const o = j * sx + i, h = H[o];
+        const l = H[i > 0 ? o - 1 : o], r = H[i < sx - 1 ? o + 1 : o], u = H[j > 0 ? o - sx : o], b = H[j < sz - 1 ? o + sx : o];
+        const g = Math.hypot((r - l) * (i > 0 && i < sx - 1 ? 2 : 4), (b - u) * (j > 0 && j < sz - 1 ? 2 : 4));
         slope[o] = Math.max(0.04, Math.min(2, g));
         const edge = h < 0 ? l >= 0 || r >= 0 || u >= 0 || b >= 0 : l < 0 || r < 0 || u < 0 || b < 0;
         D[o] = edge ? Math.max(-0.25, Math.min(0.25, -h / Math.max(0.04, g))) : h < 0 ? FAR : -0.25;
       }
     const NX = [-1, 0, -1, 1, -2, -1, 1, 2], NZ = [0, -1, -1, -1, -1, -2, -2, -1], NW = [0.25, 0.25, 0.3536, 0.3536, 0.559, 0.559, 0.559, 0.559];
     for (let dir = 1; dir >= -1; dir -= 2)
-      for (let j = dir > 0 ? 0 : S - 1; j >= 0 && j < S; j += dir)
-        for (let i = dir > 0 ? 0 : S - 1; i >= 0 && i < S; i += dir) {
-          const o = j * S + i;
+      for (let j = dir > 0 ? 0 : sz - 1; j >= 0 && j < sz; j += dir)
+        for (let i = dir > 0 ? 0 : sx - 1; i >= 0 && i < sx; i += dir) {
+          const o = j * sx + i;
           if (H[o] >= 0) continue;
           let v = D[o];
           for (let k = 0; k < 8; k++) {
             const x = i + NX[k] * dir, z = j + NZ[k] * dir;
-            if (x < 0 || z < 0 || x >= S || z >= S) continue;
-            const q = D[z * S + x];
+            if (x < 0 || z < 0 || x >= sx || z >= sz) continue;
+            const q = D[z * sx + x];
             if (q >= 0 && q + NW[k] < v) v = q + NW[k];
           }
           D[o] = v;
@@ -570,14 +689,14 @@ export class View {
     // round the lines of equal distance off away from the beach, so wave fronts sweep
     // round a bay instead of meeting at a point
     {
-      const A = new Float32Array(S * S), W = new Float32Array(S * S), B = new Float32Array(S * S);
-      for (let o = 0; o < S * S; o++) { W[o] = H[o] < 0 ? 1 : 0; A[o] = H[o] < 0 ? D[o] : 0; }
+      const A = new Float32Array(sx * sz), W = new Float32Array(sx * sz), B = new Float32Array(sx * sz);
+      for (let o = 0; o < sx * sz; o++) { W[o] = H[o] < 0 ? 1 : 0; A[o] = H[o] < 0 ? D[o] : 0; }
       for (let pass = 0; pass < 3; pass++)
-        for (const [src, step, n] of [[A, 1, S], [B, S, S]]) {
+        for (const [src, step, n] of [[A, 1, sx], [B, sx, sz]]) {
           const dst = src === A ? B : A;
-          for (let j = 0; j < S; j++)
-            for (let i = 0; i < S; i++) {
-              const o = j * S + i, c = step === 1 ? i : j;
+          for (let j = 0; j < sz; j++)
+            for (let i = 0; i < sx; i++) {
+              const o = j * sx + i, c = step === 1 ? i : j;
               let sum = 0, wt = 0;
               for (let k = -2; k <= 2; k++) {
                 if (c + k < 0 || c + k >= n) continue;
@@ -587,132 +706,181 @@ export class View {
               dst[o] = wt ? sum / wt : 0;
             }
         }
-      for (let o = 0; o < S * S; o++) if (H[o] < 0) D[o] += (A[o] - D[o]) * smoothstep(0.15, 0.9, D[o]);
+      for (let o = 0; o < sx * sz; o++) if (H[o] < 0) D[o] += (A[o] - D[o]) * smoothstep(0.15, 0.9, D[o]);
     }
     // how open the water is: the share of the horizon, looking out from each spot, that is
-    // unbroken water to the edge of the map. The sea coast sees half of it, a lagoon only
+    // unbroken water for as far as can be seen. The sea coast sees half of it, a lagoon only
     // its mouth, a pond none; each beach then takes after the water it borders.
-    let O = new Float32Array(V * V).fill(-1);
-    for (let z = 0; z < V; z++)
-      for (let x = 0; x < V; x++) {
-        if (hv[z * V + x] >= 0) continue;
+    let O = new Float32Array(lx * lz).fill(-1);
+    const inland = !!this.world.inland;
+    for (let z = 0; z < lz; z++)
+      for (let x = 0; x < lx; x++) {
+        const gx = t0x + x, gz = t0z + z;
+        if (hv[gz * V + gx] >= 0) continue;
+        // (water a long way from any shore is the open sea, or the middle of a lake, without looking: nothing is drawn
+        // by it out there. Only where the working itself stops short of FAR tiles off can that not be told.)
+        const sure = (t0x === 0 || x >= FAR) && (t1x === EN || nx - x >= FAR) && (t0z === 0 || z >= FAR) && (t1z === EN || nz - z >= FAR);
+        if (sure && D[z * 4 * sx + x * 4] > FAR - 0.5) { O[z * lx + x] = inland ? 0 : 1; continue; }
         let open = 0;
         for (let a = 0; a < 16; a++) {
           const dx = Math.cos(a * 0.3927) * 0.7, dz = Math.sin(a * 0.3927) * 0.7;
-          for (let px = x + dx, pz = z + dz; ; px += dx, pz += dz) {
-            if (px < 0 || pz < 0 || px > N || pz > N) { if (!this.world.inland) open++; break; } // (inland, water that runs off the map is a river going on its way, not the sea)
+          for (let px = gx + dx, pz = gz + dz, n = 0; ; px += dx, pz += dz, n++) {
+            if (px < 0 || pz < 0 || px > EN || pz > EN || n > 90) { if (!inland) open++; break; } // (inland, water that runs off the land is a river going on its way, not the sea)
             if (hv[Math.round(pz) * V + Math.round(px)] >= 0) break;
           }
         }
-        O[z * V + x] = smoothstep(0.17, 0.42, open / 16);
+        O[z * lx + x] = smoothstep(0.17, 0.42, open / 16);
       }
     for (let pass = 0; pass < 5; pass++) {
       const P = O.slice();
-      for (let z = 0; z < V; z++)
-        for (let x = 0; x < V; x++) {
-          const o = z * V + x;
+      for (let z = 0; z < lz; z++)
+        for (let x = 0; x < lx; x++) {
+          const o = z * lx + x;
           let sum = 0, cnt = 0;
           for (let k = 0; k < 4; k++) {
-            const nx = x + (k === 0) - (k === 1), nz = z + (k === 2) - (k === 3);
-            if (nx < 0 || nz < 0 || nx > N || nz > N || O[nz * V + nx] < 0) continue;
-            sum += O[nz * V + nx]; cnt++;
+            const qx = x + (k === 0) - (k === 1), qz = z + (k === 2) - (k === 3);
+            if (qx < 0 || qz < 0 || qx > nx || qz > nz || O[qz * lx + qx] < 0) continue;
+            sum += O[qz * lx + qx]; cnt++;
           }
           // land joins in from the water's edge; water is smoothed a little
           if (cnt) P[o] = O[o] < 0 ? sum / cnt : (O[o] * 2 + sum) / (2 + cnt);
         }
       O = P;
     }
-    this.shoreOpen = O;
+    // what was worked out is written down (all but the margin it was worked out with)
+    const OO = (this.shoreOpen ||= new Float32Array(V * V)), HH = this.shoreH, d = this.shoreTex.image.data;
+    for (let z = c0z; z <= c1z; z++) for (let x = c0x; x <= c1x; x++) OO[z * V + x] = O[(z - t0z) * lx + x - t0x];
     const hf = THREE.DataUtils.toHalfFloat;
-    for (let j = 0; j < S; j++)
-      for (let i = 0; i < S; i++) {
-        const o = j * S + i, x0 = Math.min(N - 1, i >> 2), z0 = Math.min(N - 1, j >> 2), tx = i / 4 - x0, tz = j / 4 - z0, c = z0 * V + x0;
-        const e = (Math.abs(O[c]) * (1 - tx) + Math.abs(O[c + 1]) * tx) * (1 - tz) + (Math.abs(O[c + V]) * (1 - tx) + Math.abs(O[c + V + 1]) * tx) * tz;
-        d[o * 4] = hf(Math.max(-4, Math.min(8, H[o])));
-        d[o * 4 + 1] = hf(D[o]);
-        d[o * 4 + 2] = hf(e);
-        d[o * 4 + 3] = hf(slope[o]);
+    for (let gj = c0z * 4; gj <= c1z * 4; gj++)
+      for (let gi = c0x * 4; gi <= c1x * 4; gi++) {
+        const i = gi - t0x * 4, j = gj - t0z * 4, o = j * sx + i, G = gj * SS + gi;
+        const xa = Math.min(nx - 1, i >> 2), za = Math.min(nz - 1, j >> 2), tx = i / 4 - xa, tz = j / 4 - za, c = za * lx + xa;
+        const e = (Math.abs(O[c]) * (1 - tx) + Math.abs(O[c + 1]) * tx) * (1 - tz) + (Math.abs(O[c + lx]) * (1 - tx) + Math.abs(O[c + lx + 1]) * tx) * tz;
+        HH[G] = H[o];
+        d[G * 4] = hf(Math.max(-4, Math.min(8, H[o])));
+        d[G * 4 + 1] = hf(D[o]);
+        d[G * 4 + 2] = hf(e);
+        d[G * 4 + 3] = hf(slope[o]);
       }
     this.shoreTex.needsUpdate = true;
   }
 
   // the smoothed ground height the shore shaders use, so the painted sand follows the same line
   shoreHeightAt(x, z) {
-    const fx = Math.max(0, Math.min(SHORE - 1.001, x * 4)), fz = Math.max(0, Math.min(SHORE - 1.001, z * 4));
-    const i = fx | 0, j = fz | 0, tx = fx - i, tz = fz - j, o = j * SHORE + i, H = this.shoreH;
-    return (H[o] * (1 - tx) + H[o + 1] * tx) * (1 - tz) + (H[o + SHORE] * (1 - tx) + H[o + SHORE + 1] * tx) * tz;
+    const S = this.SS, fx = Math.max(0, Math.min(S - 1.001, (x + this.A) * 4)), fz = Math.max(0, Math.min(S - 1.001, (z + this.A) * 4));
+    const i = fx | 0, j = fz | 0, tx = fx - i, tz = fz - j, o = j * S + i, H = this.shoreH;
+    return (H[o] * (1 - tx) + H[o + 1] * tx) * (1 - tz) + (H[o + S] * (1 - tx) + H[o + S + 1] * tx) * tz;
   }
 
   // how open the water nearest a spot is (1 the sea, 0 a pond): see updateShore
   openAt(x, z) {
-    const V = N + 1, O = this.shoreOpen, x0 = Math.max(0, Math.min(N - 1, x | 0)), z0 = Math.max(0, Math.min(N - 1, z | 0)), fx = Math.min(1, x - x0), fz = Math.min(1, z - z0), o = z0 * V + x0;
+    const EN = this.EN, V = EN + 1, O = this.shoreOpen;
+    x += this.A; z += this.A;
+    const x0 = Math.max(0, Math.min(EN - 1, x | 0)), z0 = Math.max(0, Math.min(EN - 1, z | 0)), fx = Math.max(0, Math.min(1, x - x0)), fz = Math.max(0, Math.min(1, z - z0)), o = z0 * V + x0;
     return (Math.abs(O[o]) * (1 - fx) + Math.abs(O[o + 1]) * fx) * (1 - fz) + (Math.abs(O[o + V]) * (1 - fx) + Math.abs(O[o + V + 1]) * fx) * fz;
   }
 
-  // Inland country does not stop at the edge of the map: where nothing hides it (no fog of war), the land is
-  // carried on outwards as a broad apron of hills, coarser than the map itself and with a scatter of trees along
-  // its near edge, so that the eye runs on to the horizon instead of falling off into the sea.
-  buildApron() {
-    const w = this.world, P = this.pal;
-    if (this.apron || !w._def?.apron || w.seen) return;
-    const A = 46, step = 2, n = (N + 2 * A) / step + 1, V = N + 1;
-    const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), idx = [];
-    const cA = hexRgb(P.grassA), cB = hexRgb(P.grassB), cF = hexRgb(P.forestA), cR = hexRgb(P.stoneDark), cCrag = hexRgb('#857e72'), cDirt = hexRgb('#8a7048');
-    const height = (x, z) => {
-      if (x >= 0 && z >= 0 && x <= N && z <= N) return w.hv[z * V + x]; // (the map's own edge, so that the two meet)
-      const out = Math.max(-x, -z, x - N, z - N), h = w.genHeight(x, z);
-      return h < 0.3 ? h : h + smoothstep(5, 42, out) * 2.6 + (fbm(this.nA, x * 0.06 + 9, z * 0.06 + 4, 3) - 0.5) * smoothstep(3, 20, out) * 2.2; // the hills grow with distance
+  // The country beyond the map (on a level where it runs on: see the constructor), drawn as the map itself is: the
+  // same ground, painted the same way (paintBase), on a mesh that is as fine as the map's own beside the map, with
+  // the crags standing up in it, and coarser only well away. So there is no line in the picture where the map stops.
+  buildBeyond() {
+    const w = this.world, A = this.A;
+    if (this.beyond || !A) return;
+    const s = this.sub, EN = this.EN, lo = A * s, hi = (A + N) * s, all = EN * s, TV = N * s + 1;
+    // The lines of the mesh, counted in points of the map's own mesh from the corner of the whole land: as close
+    // together as the map's for `fine` tiles out from it, then wider apart by stages. (They stay close for longer
+    // to the south of the map and to either side of it than to the north, which is only ever seen from far off:
+    // see beyondShare.)
+    const lines = (fine) => {
+      const out = [];
+      for (let d = 0; d < lo; ) { const t = d / s; d = Math.min(lo, d + (s === 1 ? (t < fine * 2 ? 1 : 2) : t < fine ? 1 : t < fine * 2 ? 2 : 3)); out.push(d); }
+      return out;
     };
-    for (let j = 0; j < n; j++)
-      for (let i = 0; i < n; i++) {
-        const x = -A + i * step, z = -A + j * step, h = height(x, z), o = (j * n + i) * 3;
-        pos[o] = x; pos[o + 1] = h; pos[o + 2] = z;
-        const n1 = fbm(this.nA, x * 0.11, z * 0.11, 3), n3 = fbm(this.nA, x * 0.31 + 40, z * 0.31 + 9, 2);
-        let c = mix(cA, cB, smoothstep(0.3, 0.7, n1));
-        c = mix(c, cF, smoothstep(0.46, 0.66, w.forestAt(x, z)) * 0.8);
-        c = mix(c, cDirt, smoothstep(0.12, 0.6, w.dryAt(x, z, h)) * 0.9);
-        c = mix(c, mix(cR, cCrag, n1), smoothstep(0.1, 0.58, w.rockyAt(x, z, h)) * 0.95);
-        c = mix(c, [236, 241, 248], smoothstep(0.18, 0.62, w.snowAt(x, z, h)) * 0.97);
-        if (h < 0.3) c = mix(w.inland ? hexRgb(P.sandWet).map((v) => v * 0.7) : hexRgb(P.sand), c, smoothstep(0.1, 0.3, h));
-        const k = 0.86 + n3 * 0.2;
-        _c.setRGB((c[0] * k) / 255, (c[1] * k) / 255, (c[2] * k) / 255, THREE.SRGBColorSpace);
-        col[o] = _c.r; col[o + 1] = _c.g; col[o + 2] = _c.b;
-      }
-    for (let j = 0; j < n - 1; j++)
-      for (let i = 0; i < n - 1; i++) {
-        const x = -A + i * step, z = -A + j * step;
-        if (x >= 0 && z >= 0 && x + step <= N && z + step <= N) continue; // the map itself lies here
-        const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
-        if (Math.max(pos[a * 3 + 1], pos[b * 3 + 1], pos[c * 3 + 1], pos[d * 3 + 1]) < -0.4) continue; // open sea: its own bed lies under it already
-        idx.push(a, c, b, b, c, d);
-      }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    this.apron = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }));
-    this.apron.receiveShadow = true;
-    this.scene.add(this.apron);
-    // trees along the near edge of it, thinning with distance (they are drawn with the map's own)
-    const rng = mulberry32(91), H = (x, z) => {
-      const x0 = Math.floor((x + A) / step), z0 = Math.floor((z + A) / step), fx = (x + A) / step - x0, fz = (z + A) / step - z0;
-      const at = (i, j) => pos[(Math.min(n - 1, j) * n + Math.min(n - 1, i)) * 3 + 1];
-      return (at(x0, z0) * (1 - fx) + at(x0 + 1, z0) * fx) * (1 - fz) + (at(x0, z0 + 1) * (1 - fx) + at(x0 + 1, z0 + 1) * fx) * fz;
+    const axis = (before, after) => {
+      const ax = before.map((d) => lo - d).reverse();
+      for (let i = lo; i <= hi; i++) ax.push(i);
+      for (const d of after) ax.push(hi + d);
+      return ax;
     };
-    this.apronTrees = [];
-    for (let k = 0; k < 2600 && this.apronTrees.length < 900; k++) {
-      const x = -22 + rng() * (N + 44), z = -22 + rng() * (N + 44), out = Math.max(-x, -z, x - N, z - N);
-      if (out < 0.3 || rng() < out / 24) continue;
-      const y = H(x, z);
+    const far = lines(10), near = lines(20), ax = axis(near, near), az = axis(far, near), n0 = near.length, m0 = far.length; // (n0, m0: the lines that are the map's own west and north edges)
+    const n = ax.length, nz = az.length, pos = new Float32Array(n * nz * 3), nrm = new Float32Array(n * nz * 3), uv = new Float32Array(n * nz * 2);
+    const tp = this.terrain.geometry.attributes.position.array;
+    for (let q = 0, o = 0; q < nz; q++)
+      for (let p = 0; p < n; p++, o++) {
+        const i = ax[p], j = az[q], x = (i - lo) / s, z = (j - lo) / s;
+        pos[o * 3] = x; pos[o * 3 + 2] = z;
+        // (where the map lies its own points are taken, so that the slope of the ground is known right across the line between the two)
+        pos[o * 3 + 1] = i >= lo && i <= hi && j >= lo && j <= hi ? tp[((j - lo) * TV + i - lo) * 3 + 1] : this.landH(x, z) + (s > 1 ? this.cragOf(i, j) : 0);
+        uv[o * 2] = i / all; uv[o * 2 + 1] = j / all;
+      }
+    // which way each point of it faces: worked out as three does for a mesh, from the faces that meet there
+    const face = (a, b, c) => {
+      const ux = pos[c] - pos[b], uy = pos[c + 1] - pos[b + 1], uz = pos[c + 2] - pos[b + 2], vx = pos[a] - pos[b], vy = pos[a + 1] - pos[b + 1], vz = pos[a + 2] - pos[b + 2];
+      const fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
+      for (const o of [a, b, c]) { nrm[o] += fx; nrm[o + 1] += fy; nrm[o + 2] += fz; }
+    };
+    for (let q = 0; q < nz - 1; q++)
+      for (let p = 0; p < n - 1; p++) {
+        const a = (q * n + p) * 3, b = a + 3, c = a + n * 3, d = c + 3;
+        face(a, c, b); face(b, c, d);
+      }
+    for (let o = 0; o < nrm.length; o += 3) {
+      const l = Math.hypot(nrm[o], nrm[o + 1], nrm[o + 2]) || 1;
+      nrm[o] /= l; nrm[o + 1] /= l; nrm[o + 2] /= l;
+    }
+    // It is drawn in pieces (which share the one list of points), so that the pieces out of sight are not drawn at all.
+    const posA = new THREE.BufferAttribute(pos, 3), nrmA = new THREE.BufferAttribute(nrm, 3), uvA = new THREE.BufferAttribute(uv, 2);
+    const cuts = (a, at) => at.map((t) => a.findIndex((i) => i >= (t + A) * s));
+    const cut = cuts(ax, [-A, -15, 0, N / 2, N, N + 15, N + A]), cutZ = cuts(az, [-A, -15, 0, N / 2, N, N + 15, N + 30, N + A]);
+    this.beyond = [];
+    for (let cq = 0; cq + 1 < cutZ.length; cq++)
+      for (let cp = 0; cp + 1 < cut.length; cp++) {
+        const idx = [];
+        let y0 = Infinity, y1 = -Infinity;
+        for (let q = cutZ[cq]; q < cutZ[cq + 1]; q++)
+          for (let p = cut[cp]; p < cut[cp + 1]; p++) {
+            if (ax[p] >= lo && ax[p + 1] <= hi && az[q] >= lo && az[q + 1] <= hi) continue; // the map itself lies here
+            const a = q * n + p, b = a + 1, c = a + n, d = c + 1;
+            const ya = pos[a * 3 + 1], yb = pos[b * 3 + 1], yc = pos[c * 3 + 1], yd = pos[d * 3 + 1], high = Math.max(ya, yb, yc, yd);
+            if (high < -1.2) continue; // deep water: the sea's own bed lies under it already
+            idx.push(a, c, b, b, c, d);
+            y0 = Math.min(y0, ya, yb, yc, yd); y1 = Math.max(y1, high);
+          }
+        if (!idx.length) continue;
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', posA); g.setAttribute('normal', nrmA); g.setAttribute('uv', uvA);
+        g.setIndex(idx);
+        g.boundingBox = new THREE.Box3(new THREE.Vector3(pos[cut[cp] * 3], y0, pos[cutZ[cq] * n * 3 + 2]), new THREE.Vector3(pos[cut[cp + 1] * 3], y1, pos[cutZ[cq + 1] * n * 3 + 2]));
+        g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
+        const m = new THREE.Mesh(g, this.beyondMat);
+        m.receiveShadow = true;
+        m.castShadow = s > 1 && cp > 0 && cp < 5 && cq > 0 && cq < 6; // (crags near the map throw shadows as the map's own do)
+        m.matrixAutoUpdate = false;
+        this.scene.add(m);
+        this.beyond.push(m);
+      }
+    // the points the two meshes share along the map's edge: [the map's, this one's] (see joinEdge)
+    const pairs = [];
+    for (let k = 0; k < TV; k++)
+      for (const [i, j] of [[k, 0], [k, TV - 1], [0, k], [TV - 1, k]]) pairs.push(j * TV + i, (m0 + j) * n + n0 + i);
+    this.edge = { pairs, pos: posA, nrm: nrmA };
+    this.joinEdge();
+    // trees on the nearer part of it, thinning with distance (they are drawn with the map's own)
+    const rng = mulberry32(91), R = BEYOND_GROWS, wide = N + 2 * R.side, deep = N + R.north + R.south;
+    this.beyondTrees = [];
+    for (let k = Math.round((wide * deep - N * N) * 0.5); k > 0 && this.beyondTrees.length < 900; k--) {
+      const x = -R.side + rng() * wide, z = -R.north + rng() * deep, out = Math.max(-x, -z, x - N, z - N);
+      if (out < 0.3 || rng() >= this.beyondShare(x, z)) continue;
+      const y = this.landH(x, z);
       if (y < 0.35 || w.forestAt(x, z) < 0.5 + rng() * 0.12 || w.rockyAt(x, z, y) > 0.3 || w.dryAt(x, z, y) > 0.5) continue;
       const pine = y > 2.2 || w.snowAt(x, z, y) > 0.2 || fbm(w.nR, x * 0.07 + 30, z * 0.07, 2) > 0.56;
-      this.apronTrees.push({ id: 900000 + k, x: Math.floor(x), z: Math.floor(z), ox: x - Math.floor(x) - 0.5, oz: z - Math.floor(z) - 0.5, y, type: pine ? 'pine' : w.species(x, z, rng()), growth: 1, rot: rng() * 6.3, scale: 0.8 + rng() * 0.7, tint: rng() });
+      this.beyondTrees.push({ id: 900000 + k, x: Math.floor(x), z: Math.floor(z), ox: x - Math.floor(x) - 0.5, oz: z - Math.floor(z) - 0.5, y, type: pine ? 'pine' : w.species(x, z, rng()), growth: 1, rot: rng() * 6.3, scale: 0.8 + rng() * 0.7, tint: rng() });
     }
   }
 
   // Natural ground: meadow, forest floor, shoreline, lake bed.
-  paintBase() {
+  // (`beyond`: the country past the map's edge as well, which is painted once for each look and never changes after)
+  paintBase(beyond = false) {
     const w = this.world, P = this.pal;
     const S = N * 4;
     const small = this.small || (this.small = makeCanvas(S)), smallM = this.smallM || (this.smallM = makeCanvas(S));
@@ -724,10 +892,12 @@ export class View {
     const cS = hexRgb(P.sand), cW = hexRgb(P.sandWet), cL = hexRgb(P.lakebed), cR = hexRgb(P.stoneDark);
     const [cDirt, cDust] = (w._def?.earth || ['#6a5236', '#7c7244']).map(hexRgb), [cRk, cCrag] = (w._def?.rock || [P.stoneDark, '#857e72']).map(hexRgb); // (and its own rock: grey in the mountains, sandstone on the dry downs) // bare brown earth, and the dry grass that comes and goes on it (a level can have its own: frozen ground)
     const land = !!w.biome || !!w._def; // (levels III on: see world.rockyAt, dryAt, snowAt)
-    for (let py = 0; py < S; py++)
-      for (let px = 0; px < S; px++) {
-        const x = (px + 0.5) / 4, z = (py + 0.5) / 4;
-        const h = w.heightAt(x, z);
+    // one point of the ground, on the map or beyond it: its colour into `d` and what it is made of into `dm`, at `o`
+    const paint = (x, z, d, dm, o) => {
+        // (deep water first: there is nothing to its bed but the one colour)
+        const hs = this.shoreHeightAt(x, z);
+        if (hs < -1.2) { d[o] = cL[0]; d[o + 1] = cL[1]; d[o + 2] = cL[2]; d[o + 3] = 255; dm[o] = 0; dm[o + 1] = 255; dm[o + 2] = 0; dm[o + 3] = 255; return; }
+        const h = this.groundH(x, z);
         const n1 = fbm(this.nA, x * 0.11, z * 0.11, 3), n2 = this.nA(x * 0.9 + 70, z * 0.9 + 3), n3 = fbm(this.nA, x * 0.31 + 40, z * 0.31 + 9, 2);
         let c = mix(cA, cB, smoothstep(0.3, 0.7, n1));
         c = mix(c, cD, smoothstep(0.52, 0.75, n3) * 0.55);
@@ -776,7 +946,6 @@ export class View {
         // shoreline: the turf gives out along a ragged edge with a fringe of dry grass;
         // the sand is pale and dry at the top of the beach and darker and damp by the water
         // (the waves themselves and the sand they wet are drawn live, see SHORE_GLSL)
-        const hs = this.shoreHeightAt(x, z);
         const nE = fbm(this.nA, x * 0.47 + 11, z * 0.47 + 5, 3);
         const top = hs + (nE - 0.5) * 0.3 + (n2 - 0.5) * 0.07;
         // (in the later levels a pond or a river has a narrower margin than the sea, and darker: more mud than sand)
@@ -788,10 +957,10 @@ export class View {
         c = mix(c, mix(cS, cW, Math.min(1, damp * 0.4 + (1 - open) * 0.55)).map((v) => v * kS * (0.86 + open * 0.14)), shore);
         earth = Math.max(earth, shore);
         if (hs < 0) c = mix(cL, c, smoothstep(-1.15, -0.22, hs));
-        const o = (py * S + px) * 4;
         d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
         dm[o] = 0; dm[o + 1] = earth * 255; dm[o + 2] = crag * 255; dm[o + 3] = 255;
-      }
+    };
+    for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) paint((px + 0.5) / 4, (py + 0.5) / 4, d, dm, (py * S + px) * 4);
     sctx.putImageData(img, 0, 0);
     mctx.putImageData(imgM, 0, 0);
     for (const [src, dst] of [[small, this.gnd.base], [smallM, this.msk.base]]) {
@@ -799,6 +968,27 @@ export class View {
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(src, 0, 0, N * PX, N * PX);
+    }
+    if (beyond && this.A) {
+      // The country beyond the map: one picture of the whole land, in which the map's own part is a copy of the map's
+      // (the two are drawn side by side, and have to agree along the line where they meet).
+      const A = this.A, Q = BEYOND_PX, SE = this.EN * Q, a0 = (A + 1) * Q, a1 = (A + N - 1) * Q;
+      const raw = makeCanvas(SE), rawM = makeCanvas(SE), rctx = raw.getContext('2d'), rmctx = rawM.getContext('2d');
+      const im = rctx.createImageData(SE, SE), imM = rmctx.createImageData(SE, SE); // (clear to begin with: what is left so is the map)
+      for (let py = 0; py < SE; py++)
+        for (let px = 0; px < SE; px++) {
+          if (px >= a0 && px < a1 && py >= a0 && py < a1) continue;
+          paint((px + 0.5) / Q - A, (py + 0.5) / Q - A, im.data, imM.data, (py * SE + px) * 4);
+        }
+      rctx.putImageData(im, 0, 0);
+      rmctx.putImageData(imM, 0, 0);
+      for (const [T, over, src] of [[this.gndE, raw, small], [this.mskE, rawM, smallM]]) {
+        T.ctx.imageSmoothingEnabled = true;
+        T.ctx.imageSmoothingQuality = 'high';
+        T.ctx.drawImage(src, A * Q, A * Q, N * Q, N * Q);
+        T.ctx.drawImage(over, 0, 0);
+        T.tex.needsUpdate = true;
+      }
     }
   }
 
@@ -984,7 +1174,7 @@ export class View {
   applyQuality() {
     const q = this.q || {}, grass = q.grass ?? 1;
     // (the grass was scattered at random, so drawing the first so-many thins it evenly)
-    for (const [im, n] of [[this.tufts, TUFTS], [this.flowers, FLOWERS]]) if (im) { im.count = Math.round(n * grass); im.visible = im.count > 0; }
+    for (const [im, n] of [[this.tufts, TUFTS], [this.flowers, FLOWERS], ...(this.grassBeyond || [])]) if (im) { im.count = Math.round(n * grass); im.visible = im.count > 0; }
     // the bushes and loose stones likewise; and the trees are all there, but with lighter wood
     for (const s of this.scrub || []) s.sc.setShare(s.thin ? q.scrub ?? 1 : 1);
     this.setLightTrees(!!q.lightTrees);
@@ -1023,7 +1213,7 @@ export class View {
       });
     }
     for (const t of this.world.trees.values()) this.addTree(t);
-    for (const t of this.apronTrees || []) this.addTree(t);
+    for (const t of this.beyondTrees || []) this.addTree(t);
   }
 
   treeSet(t) { const sets = this.treeSets[t.type]; return sets[t.id % sets.length]; }
@@ -1053,7 +1243,7 @@ export class View {
     const d = t.fallDir || 0;
     const bx = t.x + 0.5 + t.ox, bz = t.z + 0.5 + t.oz, k = pull * (1 - shrink);
     const x = bx + Math.sin(d) * k, z = bz + Math.cos(d) * k;
-    _p.set(x, (t.y ?? this.world.heightAt(bx, bz)) - 0.02 + (fall > 0.5 ? 0.05 * (1 - shrink) : 0), z); // (t.y: a tree beyond the map, see buildApron)
+    _p.set(x, (t.y ?? this.world.heightAt(bx, bz)) - 0.02 + (fall > 0.5 ? 0.05 * (1 - shrink) : 0), z); // (t.y: a tree beyond the map, see buildBeyond)
     _q.setFromAxisAngle(UP, t.rot);
     if (fall) {
       _q2.setFromAxisAngle(_v.set(Math.cos(d), 0, -Math.sin(d)), fall * Math.PI * 0.5);
@@ -1111,9 +1301,11 @@ export class View {
     this.decor = [];
     const tufts = (this.tufts = make(grassGeometry(false), TUFTS));
     const flowers = (this.flowers = make(grassGeometry(true), FLOWERS));
+    const tried = [0, 0]; // (how many spots were tried for grass and for flowers: the country beyond the map is sown as thickly, see below)
     const place = (im, i, isFlower) => {
       for (let tries = 0; tries < 30; tries++) {
         const x = rng() * N, z = rng() * N;
+        tried[+isFlower]++;
         const ti = w.idx(x | 0, z | 0);
         // (grass grows on the turf; on a level's dry ground too, thinly and yellowed; not in the snow or on scree)
         const dry = w._def?.dry ? w.dryAt(x, z) : 0;
@@ -1148,29 +1340,35 @@ export class View {
       this.scrub.push({ sc: set, ...tag });
       return set;
     };
+    // (`pick` is asked about a spot, the kind of ground it is and whether a tree stands on it, and answers with
+    // what is to stand there, or with nothing)
+    const strewn = []; // each of them as it was scattered, to be carried on beyond the map
     const scatter = (parts, count, cast, tag, pick) => {
       const set = scatterOf(parts, count, cast, tag);
+      let tried = 0;
       for (let i = 0; i < count; i++) {
         let d = null;
         for (let tries = 0; tries < 40 && !d; tries++) {
           const x = 1 + rng() * (N - 2), z = 1 + rng() * (N - 2), ti = w.idx(x | 0, z | 0);
+          tried++;
           if (w.bld[ti] || w.road[ti] || w.fieldAt[ti] || w.rockAt[ti] || w.propAt[ti]) continue;
-          const o = pick(x, z, ti);
+          const o = pick(x, z, w.ground[ti], !!w.treeAt[ti]);
           if (o) d = { set, i, x, z, ti, sc: o.sc, sy: o.sy, sink: o.sink, rot: rng() * 6.3, hidden: false };
           if (o) for (let k = 0; k < parts.length; k++) set.setColorAt(k, i, _c.setRGB(...(k === parts.length - 1 ? o.tint : [1, 1, 1])));
         }
         if (d) { this.decor.push(d); this.setDecor(d, false); }
       }
+      strewn.push({ parts, cast, tag, pick, tried });
     };
-    const grassAt = (ti) => w.ground[ti] === GROUND.GRASS;
     const camps = w.battle?.camps || [];
     const fb = w.scenario === 'battle' ? w.battle.bounds : null, onField = (x, z) => !!fb && x > fb.x0 - 1 && x < fb.x1 + 1 && z > fb.z0 - 1 && z < fb.z1 + 1;
     for (let v = 0; v < SHRUB_VARIANTS; v++) {
-      scatter(shrubModel(v, this.lightTrees).parts, 110, true, { thin: true, shrub: v }, (x, z, ti) => {
-        if (!grassAt(ti) || w.treeAt[ti]) return null;
+      scatter(shrubModel(v, this.lightTrees).parts, 110, true, { thin: true, shrub: v }, (x, z, g, tree) => {
+        if (g !== GROUND.GRASS || tree) return null;
         if (onField(x, z) && rng() > 0.012) return null; // the battlefield is open ground
         if (camps.some((c) => Math.hypot(x - c.x, z - c.z) < 8.5)) return null; // and a camp is kept clear of scrub
-        if (w._def && (w.snowAt(x, z) > 0.4 || w.rockyAt(x, z) > 0.3)) return null;
+        const h = this.groundH(x, z);
+        if (w._def && (w.snowAt(x, z, h) > 0.4 || w.rockyAt(x, z, h) > 0.3)) return null;
         const f = w.forestAt(x, z);
         // thickest in a band round the woods, with the odd one out in the meadow
         if (rng() > (f > 0.44 && f < 0.6 ? 0.8 : f >= 0.6 ? 0.25 : 0.05)) return null;
@@ -1180,10 +1378,10 @@ export class View {
     }
     for (let v = 0; v < 3; v++) {
       const parts = stoneModel(900 + v * 13, 0.1).parts;
-      scatter(parts, 90, true, { thin: true }, (x, z, ti) => {
-        if (w.ground[ti] === GROUND.WATER || w.treeAt[ti]) return null;
-        const crag = w.ground[ti] === GROUND.ROCK;
-        const hilly = w._def ? Math.min(1, w.rockyAt(x, z) * 2.2) : w.blob(x, z, 12, 13, 16), sand = w.ground[ti] === GROUND.SAND;
+      scatter(parts, 90, true, { thin: true }, (x, z, g, tree) => {
+        if (g === GROUND.WATER || tree) return null;
+        const crag = g === GROUND.ROCK;
+        const hilly = w._def ? Math.min(1, w.rockyAt(x, z, this.groundH(x, z)) * 2.2) : w.blob(x, z, 12, 13, 16), sand = g === GROUND.SAND;
         if (rng() > 0.06 + hilly * 0.7 + (sand ? 0.25 : 0)) return null;
         const k = 0.85 + rng() * 0.3, big = (rng() < 0.12 || (crag && rng() < 0.5)) && !onField(x, z);
         return { sc: (big ? 2.2 : 0.5) + rng() * 1.1, sy: 0.6 + rng() * 0.5, sink: 0.02, tint: [k * 1.02, k, k * 0.96] };
@@ -1205,13 +1403,91 @@ export class View {
         }
       });
     }
-    scatter([{ geometry: grassGeometry(false), mat: this.mats.grass }], 520, false, {}, (x, z, ti) => {
-      if (w.ground[ti] >= GROUND.WATER) return null;
-      const h = w.heightAt(x, z);
+    scatter([{ geometry: grassGeometry(false), mat: this.mats.grass }], 520, false, {}, (x, z, g) => {
+      if (g >= GROUND.WATER) return null;
+      const h = this.groundH(x, z);
       if (h > 0.2 || h < 0.03) return null; // only the wet margin
       const k = 0.62 + rng() * 0.25;
       return { sc: 1.5 + rng() * 1.2, sy: 2.2 + rng() * 1.4, tint: [k * 1.0, k * 0.98, k * 0.6] };
     });
+
+    // --- and all of it again over the country beyond the map's edge, where there is any: as thick beside the map as
+    // on it and thinning away with distance (see beyondShare), so that the meadow does not stop at a ruled line
+    this.grassBeyond = [];
+    if (!this.A) return;
+    const R = BEYOND_GROWS, wide = N + 2 * R.side, deep = N + R.north + R.south, more = (wide * deep) / (N * N);
+    // a spot out there, as likely as the share of things that grow there (and none where the map itself lies)
+    const spot = (reach) => {
+      const x = -R.side + rng() * wide, z = -R.north + rng() * deep;
+      return (x < 0 || z < 0 || x > N || z > N) && rng() < this.beyondShare(x, z, reach) ? [x, z] : null;
+    };
+    // grass and flowers: in lots of 24 tiles square, so that only those in sight are drawn
+    [tufts, flowers].forEach((like, f) => {
+      const lots = Array.from({ length: 64 }, () => []);
+      for (let n = Math.round(tried[f] * more); n > 0; n--) {
+        const at = spot(1);
+        if (!at) continue;
+        const [x, z] = at, h = this.landH(x, z), g = this.groundAt(x, z), dry = w._def?.dry ? w.dryAt(x, z, h) : 0;
+        if (g !== GROUND.GRASS && !(g === GROUND.SAND && dry > 0.4 && h > 0.4)) continue;
+        if (w.snowAt(x, z, h) > 0.3 || w.rockyAt(x, z, h) > 0.22 || rng() < dry * (f ? 0.95 : 0.72)) continue;
+        if (w.forestAt(x, z) > 0.5 && rng() < 0.75) continue;
+        if (rng() > 0.25 + smoothstep(0.35, 0.65, fbm(this.nA, x * 0.23 + 11, z * 0.23 + 5, 2)) * (f ? 1.2 : 0.75)) continue;
+        const k = 0.8 + rng() * 0.35;
+        lots[Math.floor((x + R.side) / 26) + 8 * Math.floor((z + R.north) / 26)].push([x, z, (0.65 + rng() * 0.75) * (1 - dry * 0.25), rng() * 6.3, k * (0.95 + rng() * 0.15) * (1 + dry * 0.55), k * (1 + dry * 0.22), k * (0.9 + rng() * 0.1) * (1 - dry * 0.3)]);
+      }
+      for (const lot of lots) {
+        if (!lot.length) continue;
+        const im = new THREE.InstancedMesh(like.geometry, this.mats.grass, lot.length);
+        im.receiveShadow = true;
+        im.matrixAutoUpdate = false;
+        lot.forEach(([x, z, sc, rot, r, g, b], i) => {
+          im.setMatrixAt(i, _m.compose(_p.set(x, this.groundY(x, z) - 0.005, z), _q.setFromAxisAngle(UP, rot), _s.setScalar(sc)));
+          im.setColorAt(i, _c.setRGB(r, g, b));
+        });
+        im.computeBoundingSphere();
+        this.dyn.add(im);
+        this.grassBeyond.push([im, lot.length]);
+      }
+    });
+    // bushes, loose stones and reeds: each kind picked as it is on the map
+    const trees = new Set((this.beyondTrees || []).map((t) => t.x + ',' + t.z));
+    for (const { parts, cast, tag, pick, tried } of strewn) {
+      const found = [];
+      for (let n = Math.round(tried * more); n > 0; n--) {
+        const at = spot(0.5);
+        if (!at) continue;
+        const o = pick(at[0], at[1], this.groundAt(at[0], at[1]), trees.has(Math.floor(at[0]) + ',' + Math.floor(at[1])));
+        if (o) found.push({ x: at[0], z: at[1], rot: rng() * 6.3, ...o });
+      }
+      if (!found.length) continue;
+      const set = scatterOf(parts, found.length, cast, { ...tag, beyond: true });
+      found.forEach((d, i) => {
+        for (let k = 0; k < parts.length; k++) set.setColorAt(k, i, _c.setRGB(...(k === parts.length - 1 ? d.tint : [1, 1, 1])));
+        _s.setScalar(d.sc);
+        if (d.sy) _s.y *= d.sy;
+        set.setMatrixAt(i, _m.compose(_p.set(d.x, this.groundY(d.x, d.z) - 0.005 - (d.sink || 0) * d.sc, d.z), _q.setFromAxisAngle(UP, d.rot), _s));
+      });
+    }
+  }
+
+  // How much of what grows on the map grows at a spot beyond it: all of it beside the map, and less and less with
+  // distance. The camera always looks northward, a little to one side or the other (its swing is limited: main.js),
+  // so the country south of the map, and to either side of it, is what lies under the lens when that edge of the
+  // map is in the picture, and stays full the furthest out; the country to the north is only ever seen from far off.
+  // (`reach`: over that much of the usual distance. Bushes and stones, which are a great deal more to draw than a
+  // tuft of grass, go half as far.)
+  beyondShare(x, z, reach = 1) {
+    const R = BEYOND_GROWS, side = Math.max(-x, x - N);
+    return Math.min(1 - smoothstep(R.north * 0.15, R.north, -z / reach), 1 - smoothstep(R.south * 0.3, R.south, (z - N) / reach), 1 - smoothstep(R.side * 0.25, R.side, side / reach));
+  }
+
+  // What kind of ground a spot is, on the map or beyond it (out there, as the game would have called it).
+  groundAt(x, z) {
+    if (x >= 0 && z >= 0 && x < N && z < N) return this.world.ground[(z | 0) * N + (x | 0)];
+    const h = this.landH(x, z);
+    if (h < 0.04) return GROUND.WATER;
+    if (this.rockAt(Math.floor(x), Math.floor(z))) return GROUND.ROCK;
+    return h < 0.3 || this.world.dryAt(x, z, h) >= 0.5 ? GROUND.SAND : GROUND.GRASS;
   }
 
   setDecor(d, hidden) {

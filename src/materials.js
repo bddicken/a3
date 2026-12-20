@@ -161,13 +161,15 @@ export function disposeMaterials(mats) {
 // View.updateShore) holds r = ground height, g = distance out from the
 // waterline in tiles, b = how open the water is (1 sea, 0 lake or pond) and
 // a = how steep the beach is. `uShoreNz` is tiling noise, four kinds at once.
+// (It covers `uShoreN` tiles each way, beginning `uShoreO` tiles before the map does: on a level whose country
+// runs on past the map's edge, the shore runs on with it.)
 const SHORE_GLSL = `
   uniform sampler2D uShore, uShoreNz;
-  uniform float uShoreN, uSeaT, uFoamAmt;
+  uniform float uShoreN, uShoreO, uSeaT, uFoamAmt;
   uniform vec3 uFoam, uShallow, uShoal;
   // thin water over the bed: rgb = its colour, a = how much of the bed it hides
   vec4 shoalWater(float thick) { return vec4(mix(uShoal, uShallow, smoothstep(0.05, 0.4, thick)), pow(smoothstep(0.0, 0.5, thick), 1.15)); }
-  vec4 shoreAt(vec2 xz) { return texture2D(uShore, (xz * 4.0 + 0.5) / (uShoreN * 4.0 + 1.0)); }
+  vec4 shoreAt(vec2 xz) { return texture2D(uShore, ((xz + uShoreO) * 4.0 + 0.5) / (uShoreN * 4.0 + 1.0)); }
   // gx, gy are the screen derivatives of xz, so this is safe to call inside a branch
   vec4 shNoise(vec2 xz, float f, vec2 off, vec2 gx, vec2 gy) { return textureGrad(uShoreNz, xz * f + off, gx * f, gy * f); }
   float shH(float k) { return fract(sin(k * 127.1 + 3.7) * 43758.5453); }
@@ -240,9 +242,9 @@ function shoreNoise() {
   return shoreNz;
 }
 
-function shoreUniforms(pal, tex, n, time) {
+function shoreUniforms(pal, tex, n, time, origin = 0) {
   return {
-    uShore: { value: tex }, uShoreNz: { value: shoreNoise() }, uShoreN: { value: n }, uSeaT: time,
+    uShore: { value: tex }, uShoreNz: { value: shoreNoise() }, uShoreN: { value: n }, uShoreO: { value: origin }, uSeaT: time,
     uFoam: { value: new THREE.Color(pal.foam || '#ffffff') }, uFoamAmt: { value: pal.foamAmt ?? 1 },
     uShallow: { value: new THREE.Color(pal.shallow || '#58c8c0') },
     uShoal: { value: new THREE.Color(pal.shoal || '#a8e8d4') },
@@ -251,15 +253,18 @@ function shoreUniforms(pal, tex, n, time) {
 
 // Terrain: a painted macro colour map, multiplied by tiling detail textures
 // (grass / earth / cobbles) chosen per-pixel by a painted mask. `shore`
-// ({ tex, time, pal }) adds the wet sand and the run of the waves up the beach.
+// ({ tex, time, pal, n, origin }) adds the wet sand and the run of the waves up the beach.
 // `glow` ({ tex, amt }) is the light that windows, doorways and fires throw on the
 // ground at night: a map of the whole land, warm where there is something lit nearby.
-export function makeTerrainMaterial(macro, mask, tiles, shore, glow) {
+// The painted maps cover `tiles` tiles each way, beginning `origin` tiles before the map does (the country beyond
+// the map's edge has maps of its own, wider than the map's and beginning outside it: see View.buildBeyond); `fog`
+// puts the ground in the haze, which only that far country ever stands in.
+export function makeTerrainMaterial(macro, mask, tiles, shore, glow, { origin = 0, fog = false } = {}) {
   const G = getScans()?.ground || sharedTextures().ground;
   const sc = G.scale || [0.83, 0.71, 2.6]; // repeats per tile: grass, earth, cobbles
   const mat = new Std({ map: macro, roughness: 0.97, metalness: 0 });
   const su = shore && {
-    ...shoreUniforms(shore.pal, shore.tex, tiles, shore.time),
+    ...shoreUniforms(shore.pal, shore.tex, shore.n ?? tiles, shore.time, shore.origin ?? 0),
     uWetTint: { value: new THREE.Color(shore.pal.wetTint || '#cbbfae') },
   };
   if (su) mat.defines = { ...mat.defines, HV_SHORE: '' };
@@ -268,7 +273,7 @@ export function makeTerrainMaterial(macro, mask, tiles, shore, glow) {
     SHROUD.hook(sh);
     if (glow) Object.assign(sh.uniforms, { uGlowMap: { value: glow.tex }, uGlowAmt: glow.amt });
     Object.assign(sh.uniforms, su, {
-      uMask: { value: mask }, uTiles: { value: tiles }, uSc: { value: new THREE.Vector3(...sc) },
+      uMask: { value: mask }, uTiles: { value: tiles }, uOrigin: { value: origin }, uSc: { value: new THREE.Vector3(...sc) },
       uGrass: { value: G.grass }, uGrassN: { value: G.grassN },
       uDirt: { value: G.dirt }, uDirtN: { value: G.dirtN },
       uCobble: { value: G.cobble }, uCobbleN: { value: G.cobbleN },
@@ -280,7 +285,7 @@ export function makeTerrainMaterial(macro, mask, tiles, shore, glow) {
         uniform sampler2D uGlowMap;
         uniform float uGlowAmt;
       #endif
-      uniform float uTiles;
+      uniform float uTiles, uOrigin;
       uniform vec3 uSc;
       vec3 hvDetailN;
       float hvWet = 0.0;
@@ -291,7 +296,7 @@ export function makeTerrainMaterial(macro, mask, tiles, shore, glow) {
       }
     ` + sh.fragmentShader
       .replace('#include <map_fragment>', `
-        vec2 wuv = vMapUv * uTiles;
+        vec2 wuv = vMapUv * uTiles - uOrigin;
         // nothing people wear into the ground has a ruled edge: wander the painted map a little
         vec2 wob = vec2(hvN(wuv * 1.7) + 0.5 * hvN(wuv * 4.3 + 3.1), hvN(wuv * 1.7 + 17.3) + 0.5 * hvN(wuv * 4.3 + 9.2)) - 0.75;
         vec2 muv = vMapUv + wob * 0.13 / uTiles;
@@ -375,8 +380,8 @@ export function makeTerrainMaterial(macro, mask, tiles, shore, glow) {
         roughnessFactor = mix(roughnessFactor, 0.3, hvWet);
       `);
   };
-  mat.customProgramCacheKey = () => (su ? 'hv-terrain-6-shore' : 'hv-terrain-6') + (glow ? '-glow' : '');
-  mat.fog = false; // (the land is never in the haze: see makeMaterials)
+  mat.customProgramCacheKey = () => (su ? 'hv-terrain-7-shore' : 'hv-terrain-7') + (glow ? '-glow' : '');
+  mat.fog = fog; // (the map itself is never in the haze: see makeMaterials)
   return mat;
 }
 
@@ -384,7 +389,8 @@ export function makeTerrainMaterial(macro, mask, tiles, shore, glow) {
 // clear turquoise and carries lines of foam that roll in and break on the sand.
 // `depthTex` is the shore texture (see View.updateShore), `n` the map size and
 // `time` a clock shared with the ground; without them it is plain open water.
-export function makeWaterMaterial(pal, depthTex, n, time = { value: 0 }) {
+// (`n` tiles each way, beginning `origin` tiles before the map does: see SHORE_GLSL.)
+export function makeWaterMaterial(pal, depthTex, n, time = { value: 0 }, origin = 0) {
   const T = sharedTextures();
   const nm = T.waterN.clone();
   nm.wrapS = nm.wrapT = THREE.RepeatWrapping;
@@ -398,7 +404,7 @@ export function makeWaterMaterial(pal, depthTex, n, time = { value: 0 }) {
     uTime: time,
     uCaustic: { value: pal.caustics ?? 1 },
     uGlint: { value: 1 }, // glitter on the water (set per look by the view)
-    ...(depthTex ? shoreUniforms(pal, depthTex, n, time) : null),
+    ...(depthTex ? shoreUniforms(pal, depthTex, n, time, origin) : null),
   });
   if (depthTex) mat.defines = { ...mat.defines, HV_SHORE: '' };
   mat.onBeforeCompile = (sh) => {
@@ -442,7 +448,7 @@ export function makeWaterMaterial(pal, depthTex, n, time = { value: 0 }) {
           float wph = ph + max(dist, 0.0) / L + 0.5 + (lace - 0.5) * 0.07;
           float id = floor(wph), s = wph - id - 0.5;
           float far = mix(1.4, 3.3, open);
-          float inMap = min(min(xz.x, xz.y), min(uShoreN - xz.x, uShoreN - xz.y));
+          float inMap = min(min(xz.x, xz.y) + uShoreO, uShoreN - uShoreO - max(xz.x, xz.y));
           float near = (1.0 - smoothstep(far * 0.2, far, dist)) * smoothstep(-0.04, 0.06, dist) * smoothstep(0.0, 1.5, inMap);
           float tail = mix(0.1, 0.32, near);
           float crest = s < 0.0 ? smoothstep(-0.04 - fwidth(wph), 0.0, s) : 1.0 - smoothstep(0.0, tail, s);
