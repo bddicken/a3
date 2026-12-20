@@ -189,7 +189,7 @@ function adaptResolution(raw) {
 
 // ----------------------------------------------------------------- state ----
 
-let tool = null; // null | 'road' | building type
+let tool = null; // null | 'road' | 'unroad' (takes road up) | building type
 let speed = 1;
 let selected = null;
 
@@ -296,7 +296,7 @@ function updateHover(ev) {
   if (!tool) return;
   const t = pickTile(ev);
   if (!t) return view.clearGhost();
-  if (tool === 'road') return view.setHoverTile(t.x, t.z, (drag.mode === 'road' ? drag.erase : ev.shiftKey) ? world.canRemoveRoad(t.x, t.z) : roadOk(t.x, t.z));
+  if (tool === 'road' || tool === 'unroad') return view.setHoverTile(t.x, t.z, (drag.mode === 'road' ? drag.erase : tool === 'unroad' || ev.shiftKey) ? world.canRemoveRoad(t.x, t.z) : roadOk(t.x, t.z));
   const d = BUILDINGS[tool];
   const x = t.x - (d.w >> 1), z = t.z - (d.h >> 1);
   // (a farm shows where its fields would go, a mine the seam it has to stand on)
@@ -311,9 +311,9 @@ canvas.addEventListener('pointerdown', (ev) => {
   drag.x = ev.clientX; drag.y = ev.clientY; drag.moved = 0;
   if (ev.button === 2 || ev.button === 1) {
     drag.mode = 'rotate';
-  } else if (tool === 'road') {
+  } else if (tool === 'road' || tool === 'unroad') {
     drag.mode = 'road';
-    drag.erase = ev.shiftKey; // Shift-drag takes road up
+    drag.erase = tool === 'unroad' || ev.shiftKey; // Shift-drag takes road up, as the other tool always does
     drag.lastTile = null;
     const t = pickTile(ev);
     if (t) paintRoad(t);

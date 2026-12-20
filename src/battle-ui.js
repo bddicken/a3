@@ -32,6 +32,8 @@ const CUT = {
   wider: `<path d="M9 6.500 2 12l7 5.500zM15 6.500 22 12l-7 5.500z"/><rect x="11" y="4.500" width="2" height="15" rx="1"/>`,
   // one road that forks
   split: `<path d="M12 21.500v-6.500M12 15c0-4.500-5.300-4-5.800-8.800M12 15c0-4.500 5.300-4 5.800-8.800" ${line()}/><path d="M6.100 1.800 9.800 7.200H2.600zM17.900 1.800l3.500 5.400h-7.200z"/>`,
+  // a man walking out at a door
+  dismiss: `<path d="M13.500 2.500h7v19h-7" ${line(2.4)}/><circle cx="7.300" cy="5.300" r="2.300"/><path d="M7.300 9v5.200l-2.800 5.300M7.300 14.200l3 5.300M3.600 11.600 7.300 9.400l3.600 2.400" ${line(2.4)}/>`,
   // two links of a chain
   link: `<g transform="rotate(-45 12 12)" ${line()}><rect x="1.800" y="8.400" width="11.200" height="7.200" rx="3.600"/><rect x="11" y="8.400" width="11.200" height="7.200" rx="3.600"/></g>`,
 };
@@ -118,7 +120,6 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
 
   // `say`: what the order does, in a few words, read out along the foot of the board while the pointer is on its
   // stone; `off(list)`: why it cannot be given to these squads just now, if it cannot (said there instead).
-  const ranks = (s) => `${s.cols} wide, ${Math.ceil(s.units.length / s.cols)} deep`;
   const ORDERS = [
     { id: 'halt', group: 'Orders', name: 'Halt', key: 'h', say: 'Stop immediately', run: () => each((s) => B.halt(s)) },
     { id: 'storm', group: 'Orders', name: 'Storm', key: 'c', say: 'Charge the nearest enemy',
@@ -135,13 +136,17 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
         const kinds = kindsOf(list);
         return kinds.length > 1 ? 'Different kinds cannot join' : `No other ${named(kinds[0]).toLowerCase()} to join`;
       } },
+    // (only where there is a village to go home to; and no key, so that it is not given by a slip of the hand)
+    ...(level ? [{ id: 'dismiss', group: 'Squads', name: 'Dismiss', say: 'Send one soldier home: the arms go back to the store',
+      off: (list) => !list.some((s) => B.canDismiss(s)) && 'Not while they are fighting',
+      run: () => { for (const s of [...sel]) B.dismiss(s); } }] : []),
   ];
   const buttons = {};
   let pointed = null; // the order whose stone the pointer is on
   for (const o of ORDERS) {
     let row = btns.querySelector(`[data-group="${o.group}"] .row`);
     if (!row) { const g = el('div', { className: 'grp' }, '<div class="row"></div>'); g.dataset.group = o.group; btns.appendChild(g); row = g.querySelector('.row'); }
-    const b = el('button', { className: 'bt-btn' }, `${cut(CUT[o.id])}<span>${o.name}</span><kbd>${o.key.toUpperCase()}</kbd>`);
+    const b = el('button', { className: 'bt-btn' }, `${cut(CUT[o.id])}<span>${o.name}</span>${o.key ? `<kbd>${o.key.toUpperCase()}</kbd>` : ''}`);
     b.dataset.order = o.id;
     b.setAttribute('aria-label', `${o.name}: ${o.say}`);
     b.addEventListener('click', () => { if (b.getAttribute('aria-disabled') === 'true') { audio.play('error'); return; } o.run(); audio.play('click'); refresh(); });
@@ -152,9 +157,9 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
     buttons[o.id] = b;
   }
   // between the two stones that change them, the ranks themselves: a stud for every man, front rank uppermost
-  const form = el('div', { className: 'bt-form' }, '<i></i><span></span>');
+  const form = el('div', { className: 'bt-form' }, '<i></i>');
   buttons.wider.before(form);
-  const formPic = form.querySelector('i'), formSay = form.querySelector('span');
+  const formPic = form.querySelector('i');
   function ranksPicture(list) {
     const many = list.reduce((n, s) => n + s.cols + 1, -1) > 26; // (too many to tell the men apart: each squad is drawn as the block it makes)
     let x = 0, deep = 0, dots = '';
@@ -342,11 +347,7 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
     put('fit', fit, (v) => { fitSay.textContent = `${v}% fit`; fitBar.style.width = `${v}%`; fitBar.className = v < 34 ? 'low' : v < 67 ? 'mid' : ''; });
 
     const shape = list.map((s) => `${s.units.length}/${s.cols}`).join(' ');
-    put('form', shape, () => {
-      const alike = list.every((s) => s.cols === list[0].cols && s.units.length === list[0].units.length);
-      formPic.innerHTML = ranksPicture(list);
-      formSay.textContent = alike ? ranks(list[0]) : `${list.length} squads`;
-    });
+    put('form', shape, () => { formPic.innerHTML = ranksPicture(list); });
 
     const off = {};
     for (const o of ORDERS) {
@@ -360,7 +361,7 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
     // the foot of the board: what the stone under the pointer would do, or else what a click on the field would
     let say;
     if (pointed) {
-      say = `<b>${pointed.name}</b> <kbd>${pointed.key.toUpperCase()}</kbd> ${off[pointed.id] ? `<em class="off">${off[pointed.id]}</em>` : pointed.say}`;
+      say = `<b>${pointed.name}</b> ${pointed.key ? `<kbd>${pointed.key.toUpperCase()}</kbd> ` : ''}${off[pointed.id] ? `<em class="off">${off[pointed.id]}</em>` : pointed.say}`;
     } else if (linking) {
       say = `<b>Linking:</b> click a squad of <b>${kindWords(kindsOf(partners()), 'or', 'the same kind')}</b><br><em><kbd>Esc</kbd> to cancel</em>`;
     } else {

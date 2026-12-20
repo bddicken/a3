@@ -117,6 +117,11 @@ body.paused #paused { display: flex; }
   color: var(--on-wood); text-shadow: var(--carve); cursor: var(--cur-hand, pointer); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px;
 }
 #buildbar .items button > :is(svg, img) { width: 44px; height: 40px; filter: drop-shadow(0 2px 2px rgba(6, 2, 0, 0.6)); transition: transform 0.12s; }
+/* the tile that takes road up: the road's picture, struck through in red */
+#buildbar .items button[data-tool='unroad']::after {
+  content: ''; position: absolute; left: 50%; top: 24px; width: 46px; height: 5px; margin-left: -23px; border-radius: 3px; pointer-events: none;
+  background: linear-gradient(180deg, #f0705a, #b03420); box-shadow: 0 1px 2px rgba(6, 2, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35); transform: rotate(-30deg);
+}
 #buildbar .items .nm { font: 700 11.5px/1.2 var(--sans); white-space: nowrap; }
 #buildbar .items button:hover { background: rgba(255, 226, 170, 0.09); color: var(--on-wood-strong); }
 #buildbar .items button:hover > :is(svg, img) { transform: translateY(-2px) scale(1.08); }
@@ -241,6 +246,34 @@ body.level #info { max-height: calc(100vh - var(--lift) - 330px); } /* the goals
 #info .act.unit .cost { display: flex; align-items: center; gap: 2px; font-size: 11px; font-weight: 700; }
 #info .act.unit:disabled > :is(svg, img) { filter: grayscale(1); opacity: 0.45; }
 #info .act.unit:disabled .cost { color: var(--on-wood-soft); }
+
+/* sending a carrier or a builder away again, under the tile that trains them: small, like Demolish */
+#info .send {
+  height: 24px; padding: 0 6px; border: 0; cursor: var(--cur-hand, pointer); white-space: nowrap;
+  background: rgba(6, 2, 0, 0.34); box-shadow: var(--bevel-recess); color: var(--on-wood-soft); font: 700 11.5px var(--sans); text-shadow: var(--carve);
+}
+#info .send small { font-weight: 400; font-size: 11px; }
+#info .send:hover:not(:disabled) { background: linear-gradient(180deg, rgba(226, 96, 70, 0.5), rgba(176, 52, 32, 0.6)); color: #fff; }
+#info .send:disabled { opacity: 0.5; cursor: var(--cur-point, default); }
+
+/* orders at a workshop: a row for each of the arms it makes, with stones to press for more or fewer */
+#info .orders { display: grid; gap: 4px; }
+#info .ord { display: flex; align-items: center; gap: 5px; min-height: 30px; padding: 2px 4px 2px 6px; background: rgba(6, 2, 0, 0.32); box-shadow: var(--bevel-recess); color: var(--on-wood-soft); font: 700 12px var(--sans); text-shadow: var(--carve); }
+#info .ord.on { color: var(--on-wood-strong); box-shadow: var(--bevel-recess), inset 2px 0 0 var(--on-wood-gilt); }
+#info .ord .ico { display: flex; margin-right: -2px; }
+#info .ord .ico :is(svg, img) { width: 24px; height: 24px; }
+#info .ord .nm { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-left: 2px; }
+#info .ord b { min-width: 20px; text-align: center; font: 700 13.5px/1 var(--sans); font-variant-numeric: tabular-nums; }
+#info .ord.on b { color: var(--on-wood-gilt); }
+#info .ord button {
+  flex: none; min-width: 22px; height: 22px; padding: 0 4px; border: 0; border-radius: 2px; background: var(--mat-stone); color: #33302a; font: 700 13px/1 var(--sans); cursor: var(--cur-hand, pointer);
+  box-shadow: var(--bevel-stone);
+}
+#info .ord button:hover:not(:disabled) { filter: brightness(1.15); }
+#info .ord button:active:not(:disabled) { transform: translateY(1px); }
+#info .ord button:disabled { opacity: 0.4; cursor: var(--cur-point, default); }
+#info p.note { margin: 5px 0 0; font-size: 11.5px; color: var(--on-wood-soft); }
+#info .state + p.note { margin: 2px 0 0 15px; }
 
 /* pull the building down: kept small and out of the way; the second press is painted red */
 #info .raze {

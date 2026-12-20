@@ -1,6 +1,6 @@
 // DOM heads-up display: stores, people, speed, build menu, selected building — and the workshop drawer of demo tools.
 
-import { BUILDINGS, BUILD_GROUPS, RES, RES_NAMES, RES_GROUPS, SOLDIERS, SOLDIER_KINDS } from './world.js';
+import { BUILDINGS, BUILD_GROUPS, RES, RES_NAMES, RES_GROUPS, SOLDIERS, SOLDIER_KINDS, MAX_ORDER, orderable } from './world.js';
 import { STYLES, STYLE } from './styles.js';
 import { bIconHtml, rIconHtml, uIconHtml } from './icons.js';
 import { STATS } from './battle.js';
@@ -171,10 +171,10 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
     });
     const rowEl = document.createElement('div');
     rowEl.className = 'items wood';
-    const add = (key, name, cost, hover, extra = '') => {
+    const add = (key, name, cost, hover, extra = '', pic = key) => {
       const b = document.createElement('button');
       b.dataset.tool = key;
-      b.innerHTML = `${bIcon(key, P)}<span class="nm">${name}</span>${cost}${extra}`;
+      b.innerHTML = `${bIcon(pic, P)}<span class="nm">${name}</span>${cost}${extra}`;
       b.onclick = () => onTool(tool === key ? null : key);
       b.onmouseenter = () => showTip(hover);
       b.onmouseleave = showToolTip;
@@ -191,6 +191,9 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
     rowEl.append(sep);
     add('road', 'Road', costHtml({ stone: 1 }, true),
       `<b>Road</b><span>Villagers walk faster on roads.</span>${costHtml({ stone: 1 })}<span>a tile</span>`, '<kbd class="key">R</kbd>');
+    // and beside it the way to take a road up again (the picture is the road's, struck through: see style.css)
+    add('unroad', 'Remove', '<span class="cost">road</span>',
+      '<b>Remove road</b><span>Takes up a road, planned or paved. The stone set down for a planned one comes back.</span>', '', 'road');
     bar.append(tabs, rowEl);
     document.documentElement.style.setProperty('--build-h', `${bar.offsetHeight}px`); // the building panel sits above the menu, however tall it is
     paintCosts();
@@ -201,6 +204,7 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
     if (!tool) return tip.classList.remove('show');
     showTip(tool === 'road'
       ? '<b>Road</b><span>Drag across the ground to plan it</span><span><kbd>Shift</kbd> drag to remove · <kbd>Esc</kbd> done</span>'
+      : tool === 'unroad' ? '<b>Remove road</b><span>Click a road, or drag along it, to take it up</span><span><kbd>Esc</kbd> done</span>'
       : `<b>${BUILDINGS[tool].name}</b>${BUILDINGS[tool].seam && world.seams ? `<span>It must stand on a seam of ${BUILDINGS[tool].seam}: the ${SEAM_LOOK[BUILDINGS[tool].seam]} ground in the hills, shown in gold</span>` : ''}<span><kbd>Shift</kbd> place more · <kbd>Esc</kbd> cancel</span>`);
   }
 
@@ -323,20 +327,39 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
       }
       if (d.in) { frac = b.work / (d.work || 7); html += '<div class="bar"><i></i></div>'; }
       if (d.worker) {
-        let cls = '', text = 'Worker on the way';
+        let cls = '', text = 'Worker on the way', passed = false;
         if (b.staffed && (!d.in || b.active)) { cls = ' ok'; text = b.type === 'inn' ? 'Serving' : d.in ? 'Working' : 'At work'; }
         else if (b.staffed) {
           const miss = d.in.filter((r) => !(b.inp[r] > 0));
           cls = ' wait';
           text = miss.length ? `Waiting for ${miss.map((r) => icon(r)).join('')}` : 'Waiting for pick-up';
+          // (it is being passed over: a workshop with an order to fill is brought the same thing first)
+          passed = !world.ordered(b) && orderable(d).length > 0 && miss.some((r) => world.sought?.has(r));
         }
         html += `<div class="state${cls}">${text}</div>`;
+        if (passed) html += '<p class="note">A workshop with an order to fill is being served first.</p>';
+      }
+      // the arms it makes can be asked for by number: those are made first, and it is brought what it works with first
+      // (the panel stands on its bottom edge, so nothing below the buttons may change height as they are pressed)
+      const arms = orderable(d);
+      if (arms.length) {
+        const step = (r, n, label, title, off) => `<button data-act="order" data-arg="${r}" data-n="${n}" title="${title}" aria-label="${title}" ${off ? 'disabled' : ''}>${label}</button>`;
+        html += '<h3>Orders</h3><div class="orders">' + arms.map((r) => {
+          const n = b.orders?.[r] || 0, pair = !d.outs && d.also;
+          const name = pair ? `${rName(r)} and ${rName(d.also).toLowerCase()}` : rName(r);
+          return `<div class="ord${n ? ' on' : ''}">${icon(r)}${pair ? icon(d.also) : ''}<span class="nm" title="${name}">${pair ? 'A set' : rName(r)}</span>` +
+            step(r, -1, '−', 'Ask for one fewer (Shift: five)', !n) + `<b>${n}</b>` +
+            step(r, 1, '+', 'Ask for one more (Shift: five)', n >= MAX_ORDER) + '</div>';
+        }).join('') + '</div><p class="note">Whatever is asked for is made and supplied first.</p>';
       }
       if (b.type === 'farm') html += kv('Ripe fields', `${b.fields.filter((f) => f.stage === 'ripe').length} / ${b.fields.length}`);
       if (b.type === 'inn') html += kv('Meals served', world.meals);
       if (d.train) {
         html += kv(`${icon('gold')}Gold in store`, free('gold')) + '<div class="acts two">' + d.train.map((k) =>
-          `<button class="act unit" data-act="train" data-arg="${k}" title="Train a ${k} for 1 gold" ${free('gold') < 1 ? 'disabled' : ''}>${uIcon(k, P)}<span class="nm">${cap(k)}</span><span class="cost">1${icon('gold')}</span></button>`).join('') + '</div>';
+          `<button class="act unit" data-act="train" data-arg="${k}" title="Train a ${k} for 1 gold" ${free('gold') < 1 ? 'disabled' : ''}>${uIcon(k, P)}<span class="nm">${cap(k)}</span><span class="cost">1${icon('gold')}</span></button>`).join('') + '</div>' +
+          // those not needed any more can be sent away again, down to the last one of each
+          '<div class="acts two">' + d.train.map((k) =>
+          `<button class="send" data-act="dismiss" data-arg="${k}" title="Send a ${k} away: the idlest one goes, and the gold is not given back" ${world.canDismiss(k) ? '' : 'disabled'}>Dismiss one <small>of ${world.units.filter((u) => u.kind === k && u.team !== 1 && !u.dead).length}</small></button>`).join('') + '</div>';
       }
       if (d.recruit) {
         html += '<h3>Recruit</h3><div class="acts">' + Object.entries(SOLDIERS).filter(([k]) => !world.soldierKinds || world.soldierKinds.includes(k)).map(([k, s]) => {
@@ -384,7 +407,9 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
       world.demolish(selected);
       return void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); // nothing is chosen any more
     }
-    if (act === 'train') world.train(selected, arg);
+    if (act === 'order') world.order(selected, arg, +btn.dataset.n * (e.shiftKey ? 5 : 1));
+    else if (act === 'train') world.train(selected, arg);
+    else if (act === 'dismiss') world.dismiss(arg);
     else if (act === 'recruit') world.recruit(selected, arg);
     else if (act === 'trade') world.trade(selected, trade.give, trade.get);
     renderInfo();

@@ -330,6 +330,19 @@ export class Battle {
     return n;
   }
 
+  // One of the squad is stood down: the last man of the rear rank hands in his arms and goes home. Not while
+  // they are fighting. A squad that loses its last man leaves the field with him.
+  canDismiss(s) { return s.units.length > 0 && !s.melee && !s.units.some((u) => u.foe && !u.foe.dead); }
+  dismiss(s) {
+    if (!this.canDismiss(s)) return false;
+    const u = s.units.pop(), i = this.w.units.indexOf(u);
+    s.cols = Math.max(1, Math.min(s.cols, s.units.length));
+    if (i >= 0) { this.w.units.splice(i, 1); (this.w.removed ||= []).push(u.id); }
+    u.dead = true; u.foe = null; // (so that nobody goes on aiming at him)
+    this.w.handIn?.(u.kind);
+    return true;
+  }
+
   // Two squads of the same kind fall in together: the men of `b` go over to `a`, which keeps its ground and its
   // orders, and widens its front so that the squad they make is still no more than three ranks deep.
   link(a, b) {

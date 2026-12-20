@@ -85,10 +85,9 @@ body.battle #drops { right: 150px; } /* beside the roster of squads */
 .bt-btn[aria-disabled='true'] svg { filter: none; }
 .bt-btn[aria-disabled='true'] kbd { color: inherit; text-shadow: none; }
 /* the ranks themselves, between the stones that change them: a gilt stud for every man, front rank uppermost */
-.bt-form { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; width: 84px; height: 44px; padding-bottom: 4px; box-sizing: border-box; }
-.bt-form i { display: block; width: 74px; height: 24px; color: var(--gilt); filter: drop-shadow(0 1px 0 rgba(6, 2, 0, 0.9)); }
+.bt-form { display: flex; align-items: center; justify-content: center; width: 84px; height: 44px; box-sizing: border-box; }
+.bt-form i { display: block; width: 74px; height: 32px; color: var(--gilt); filter: drop-shadow(0 1px 0 rgba(6, 2, 0, 0.9)); }
 .bt-form svg { display: block; width: 100%; height: 100%; }
-.bt-form span { font: 700 10px/1 var(--sans); color: var(--on-wood-soft); font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: var(--carve); }
 
 /* the foot of the board: two lines, always, so the board does not jump about under the pointer as they change */
 #bt-hint { font: 600 12.5px/16px var(--serif); color: var(--on-wood); padding: 0 6px; white-space: nowrap; }

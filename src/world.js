@@ -25,6 +25,11 @@ export const RES_GROUPS = [
   ['Arms', ['axe', 'spear', 'bow', 'shield', 'jerkin', 'sword', 'pike', 'crossbow', 'ironshield', 'mail']],
 ];
 
+// The arms can be asked for by number at the workshop that makes them (see World.order): what has been asked
+// for is made before anything else there, and that workshop is brought what it works with before the others.
+const ARMS = new Set(RES_GROUPS[3][1]);
+export const orderable = (def) => (def.outs || (def.in && def.out ? [def.out] : [])).filter((r) => ARMS.has(r));
+
 // A workshop turns `in` (one of each) into `out` every `work` seconds while its
 // worker is inside; `outs` cycles through several products, `also` is a
 // by-product, and no `in` at all means it produces from its own plot.
@@ -234,6 +239,7 @@ export const RAIDERS = [['militia', 6, 3, -3.4, 2.4], ['axeman', 3, 3, 0, 3.2], 
 const SIGHT = { house: 10, site: 6, villager: 6, soldier: 10 };
 const HUNGER = 900; // seconds from a full belly to an empty one
 const FULL = 6; // goods waiting at a building's door at which its worker stops until some are carried off
+export const MAX_ORDER = 99; // the most of one thing a workshop can be asked for at a time
 const PATIENCE = 0.75; // carriers: each second somebody has waited counts like this many tiles less to walk
 const MUSTER_ORDER = ['militia', 'axeman', 'spearman', 'swordsman', 'pikeman', 'bowman', 'crossbowman'];
 // Mostly middling trees, with the odd sapling-sized one and a few giants.
@@ -775,7 +781,7 @@ export class World {
       cx: x + def.w / 2, cz: z + def.h / 2,
       ex: x + (def.w >> 1), ez: z + def.h,
       state: instant ? 'done' : 'site', progress: instant ? 1 : 0,
-      delivered: {}, incoming: {}, inp: {}, out: {}, outRes: {}, work: 0, cycle: 0,
+      delivered: {}, incoming: {}, inp: {}, out: {}, outRes: {}, orders: {}, work: 0, cycle: 0,
       staffed: false, active: false, builders: 0, fields: [], worker: null,
     };
     for (const r in def.cost) { b.delivered[r] = instant ? def.cost[r] : 0; b.incoming[r] = 0; }
@@ -824,6 +830,39 @@ export class World {
     const u = this.spawn(kind, b.ex + 0.5, b.ez + 0.5);
     u.idleT = 0.5;
     return true;
+  }
+
+  // Carriers and builders who are not needed can be sent away again (the gold is not given back). The last of
+  // either stays: without a carrier or a builder nothing could be put right.
+  canDismiss(kind) {
+    if (kind !== 'carrier' && kind !== 'builder') return false;
+    let n = 0;
+    for (const u of this.units) if (u.kind === kind && u.team !== 1 && !u.dead) n++;
+    return n > 1;
+  }
+  // (whoever has least in hand goes: an idle one before one at work, one walking empty before one with a load)
+  dismiss(kind) {
+    if (!this.canDismiss(kind)) return false;
+    let who = null, least = Infinity;
+    for (const u of this.units) {
+      if (u.kind !== kind || u.team === 1 || u.dead) continue;
+      const busy = (u.carry ? 4 : 0) + (u.task || u.job ? 2 : 0) + (u.meal ? 1 : 0);
+      if (busy < least) { least = busy; who = u; }
+    }
+    this.cancelTask(who); // (what they were carrying goes back to the store)
+    this.releaseJob(who);
+    this.units.splice(this.units.indexOf(who), 1);
+    (this.removed ||= []).push(who.id);
+    this.sfx('voice', who.x, who.z, { mood: 'hm' });
+    return true;
+  }
+  // A soldier who is stood down hands their arms back in (see Battle.dismiss): they can equip another.
+  handIn(type) {
+    for (const [r, n] of Object.entries(SOLDIERS[type]?.kit || {})) {
+      if (r !== 'horse') { this.stock[r] = (this.stock[r] || 0) + n; continue; }
+      const st = this.buildings.find((s) => s.type === 'stables' && s.state === 'done');
+      if (st) st.out.horse = (st.out.horse || 0) + n; // (with no stables left standing the horse is turned loose)
+    }
   }
 
   canRecruit(type) {
@@ -1301,6 +1340,19 @@ export class World {
     return Math.max(0, Math.min(free, this.outTotal(b) - (FULL - 1) - spoken));
   }
 
+  // Asks a workshop for `n` more (or fewer) of one of the arms it makes.
+  order(b, res, n) {
+    if (b.state !== 'done' || !orderable(b.def).includes(res)) return false;
+    const o = (b.orders ||= {});
+    o[res] = Math.max(0, Math.min(MAX_ORDER, (o[res] || 0) + n));
+    return true;
+  }
+  // whether it still has something to make that was asked for
+  ordered(b) {
+    for (const r in b.orders) if (b.orders[r] > 0) return true;
+    return false;
+  }
+
   // Hands out the carrying. Whatever somebody is standing idle for comes first, longest wait first:
   //   - goods piled up at a door, so that the worker inside has had to stop
   //   - a staffed workshop that has run out of something it works with
@@ -1309,6 +1361,9 @@ export class World {
   // Each free carrier takes the nearest of these, except that a wait counts for more the longer it has gone
   // on, so nobody is passed over for ever. After them the ordinary work, as carriers are left over: materials
   // for building, topping up the workshops and the inn, and last taking finished goods back to the storehouse.
+  // A workshop with arms to make that were asked for is not kept waiting behind the others, though: what it
+  // works with goes to it first, and the other workshops for arms that work with the same thing wait until
+  // its bins are full.
   dispatch() {
     const idle = this.units.filter((u) => u.kind === 'carrier' && !u.task && !u.meal); // (not one who is off to the inn)
     const nearest = (x, z) => {
@@ -1325,6 +1380,11 @@ export class World {
     for (const u of this.units) if (u.kind === 'builder' && !u.job) hands++;
     for (const r of this.roadSites.values()) if (!r.claimed && (r.delivered || r.incoming)) hands--;
     let hungry;
+
+    const sought = (this.sought = new Set()); // what the workshops with an order to fill are short of
+    for (const b of this.buildings)
+      if (b.state === 'done' && !(b.cutOff > this.time) && this.ordered(b))
+        for (const res of b.def.in || []) if (b.inp[res] + b.incoming[res] < 3) sought.add(res);
 
     const urgent = [], needs = [];
     for (const b of this.buildings) {
@@ -1354,11 +1414,14 @@ export class World {
           while (need-- > 0) needs.push({ b, res, tier: 4 });
         }
       } else {
-        const full = this.outTotal(b) >= FULL;
+        const full = this.outTotal(b) >= FULL, first = this.ordered(b);
         for (const res of b.def.in || []) {
           let have = b.inp[res] + b.incoming[res];
-          if (have <= 0 && b.staffed && !full && had(res)) { urgent.push({ b, res, since: since('in ' + res) }); have++; }
-          for (; have < 3; have++) needs.push({ b, res, tier: have > 0 ? 3 : 2 }); // an empty bin before a half full one
+          // another of the workshops that make arms has an order to fill and is waiting for the same thing
+          // (only they stand back for it: the smelter goes on being fed, or there would be no iron for the order)
+          const behind = !first && sought.has(res) && orderable(b.def).length > 0;
+          if (have <= 0 && b.staffed && !full && !behind && had(res)) { urgent.push({ b, res, since: since('in ' + res) }); have++; }
+          for (; have < 3; have++) needs.push({ b, res, tier: behind ? 3.5 : first ? 1.8 : have > 0 ? 3 : 2 }); // an empty bin before a half full one
         }
         for (let n = this.clogged(b); n > 0; n--) urgent.push({ from: b, since: since('out') });
       }
@@ -1432,14 +1495,15 @@ export class World {
   cancelTask(u) {
     const t = u.task;
     if (!t) return;
-    if (t.phase === 'toSrc') {
-      if (t.src === this.store) this.stockRes[t.res]--; else t.src.outRes[t.res]--;
-    } else {
-      this.stock[t.res]++;
-      u.carry = null;
+    // what is in their hands goes back to the store; with nothing picked up yet, the good is no longer spoken
+    // for; and one who has set the load down already (and is only straightening up) has nothing to undo
+    const done = t.phase !== 'toSrc' && !u.carry;
+    if (u.carry) { this.stock[t.res]++; u.carry = null; }
+    else if (!done) { if (t.src === this.store) this.stockRes[t.res]--; else t.src.outRes[t.res]--; }
+    if (!done) {
+      if (t.dst.road) t.dst.road.incoming = 0;
+      else if (t.dst.b !== this.store) t.dst.b.incoming[t.res]--;
     }
-    if (t.dst.road) t.dst.road.incoming = 0;
-    else if (t.dst.b !== this.store) t.dst.b.incoming[t.res]--;
     u.task = null; u.nav = 'none'; u.idleT = 1;
   }
 
@@ -2015,7 +2079,13 @@ export class World {
           if (b.work >= (d.work || 7)) {
             b.work = 0;
             for (const r of d.in) b.inp[r]--;
-            const res = d.outs ? d.outs[b.cycle++ % d.outs.length] : d.out;
+            // each of its products in turn; but what has been asked for first, and those in turn
+            let res = d.out;
+            if (d.outs) {
+              const asked = d.outs.some((r) => b.orders?.[r] > 0);
+              do res = d.outs[b.cycle++ % d.outs.length]; while (asked && !(b.orders[res] > 0));
+            }
+            if (b.orders?.[res] > 0) b.orders[res]--;
             b.out[res] += d.outN || 1;
             this.made[res] = (this.made[res] || 0) + (d.outN || 1);
             if (d.also) b.out[d.also]++;
