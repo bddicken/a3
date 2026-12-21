@@ -797,9 +797,27 @@ export class World {
     else if (this.ground[i] >= GROUND.WATER || this.rockAt[i] || this.propAt[i] || this.fieldAt[i]) return false;
     else if (this.treeAt[i] && this.trees.get(this.treeAt[i] - 1).reserved) return false; // (a tree in the way is cleared, unless the woodcutter is at it this minute)
     else if (this.road[i] && (!def.gate || !this.canRemoveRoad(x, z))) return false;
+    // A wall or a tower goes wherever a man can walk, however steep the bank or close the water: a wall that had to
+    // stop a tile short of the crag or the river it runs to left a way round its end. (Only a gate wants level
+    // ground: people have to walk through it.)
+    if (!def.gate) return true;
+    const [lo, hi] = this.tileSpan(x, z);
+    return hi - lo <= 1.3 && lo >= 0.1;
+  }
+  // the lowest and the highest corner of a tile
+  tileSpan(x, z) {
     let lo = Infinity, hi = -Infinity;
     for (let dz = 0; dz <= 1; dz++) for (let dx = 0; dx <= 1; dx++) { const h = this.hv[(z + dz) * (N + 1) + x + dx]; lo = Math.min(lo, h); hi = Math.max(hi, h); }
-    return hi - lo <= 1.3 && lo >= 0.1;
+    return [lo, hi];
+  }
+  // How high the foot of a building stands. A piece of the curtain on a steep bank is set down at the foot of the
+  // bank, not half way up it: it runs into the hillside, as a wall carried up to a crag does, with nothing under it
+  // on the low side to creep through.
+  footY(b) {
+    const c = this.heightAt(b.cx, b.cz);
+    if (!(b.def.ring && b.w === 1)) return c;
+    const [lo, hi] = this.tileSpan(b.x, b.z);
+    return hi - lo > 1.3 ? Math.min(c, lo + 0.35) : c;
   }
 
   // ------------------------------------------------------------- castles ----

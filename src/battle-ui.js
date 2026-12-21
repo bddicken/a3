@@ -78,7 +78,7 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
 
   // --- orders for the chosen squads: who they are along the head of the board, the orders as stones set in three
   // slots under it (what they do, how they stand, how they are made up: `group`), and along its foot what a click will do
-  const orders = el('div', { id: 'bt-orders', className: 'panel' }, `<div class="head"><span class="pic"></span><div class="who"><b></b><span></span></div><div class="fit" title="How many of the wounds they can take are still untaken"><span></span><div><i></i></div></div><button class="bt-done" title="Stand them down (Esc)" aria-label="Stand them down">×</button></div><div class="btns"></div><div id="bt-hint"></div>`);
+  const orders = el('div', { id: 'bt-orders', className: 'panel' }, `<div class="head"><span class="pic"></span><div class="who"><b></b><span></span></div><div class="fit" title="How many of the wounds they can take are still untaken"><span></span><div><i></i></div></div><button class="bt-done" title="Stand them down (Esc)" aria-label="Stand them down"><svg viewBox="0 0 12 12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" d="M2 2l8 8M10 2l-8 8"/></svg></button></div><div class="btns"></div><div id="bt-hint"></div>`);
   hud.appendChild(orders);
   const pic = orders.querySelector('.pic'), [whoName, whoSub] = orders.querySelectorAll('.who > *'), fitSay = orders.querySelector('.fit span'), fitBar = orders.querySelector('.fit i');
   const btns = orders.querySelector('.btns'), hint = orders.querySelector('#bt-hint');

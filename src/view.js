@@ -40,6 +40,9 @@ const SPARKS = ['#ffe9a0', '#ffb040', '#ff7a22'];
 // or out of the south wall, which is the one the camera sees (how far along it, how far up).
 const FIRE_SEATS = [['top', 0.03, 0.05], ['top', -0.27, 0.24], ['side', -0.16, 0.42], ['top', 0.29, 0.17], ['top', -0.26, -0.2], ['side', 0.2, 0.3], ['top', 0.27, -0.24]];
 const DOWN = new THREE.Vector3(0, -1, 0), NORTH = new THREE.Vector3(0, 0, -1);
+// A catapult's arm lets its stone go part of the way up (how far it has swung by then, of THROW_END in all, which is
+// where it slams into the bar): there the stone is moving forward and up at about the angle it then flies at.
+const THROW_END = 2.05, THROW_LETS_GO = 1.25, THROW_TIME = 0.1; // (THROW_TIME: the share of the time after the catch is slipped that the arm takes to fly up)
 const sm = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 const TUFTS = 42000, FLOWERS = 6000;
 const GLOW_PX = 8; // pixels per tile in the map of lamplight on the ground
@@ -1739,7 +1742,7 @@ export class View {
       let v = this.bviews.get(b.id);
       if (!v) {
         const model = this.model(b.type, b.team || 0);
-        const baseY = w.heightAt(b.cx, b.cz);
+        const baseY = w.footY(b); // (the ground under the middle of it; a wall tower on a steep bank stands at the foot of the bank, as the wall does)
         v = { model, baseY, done: true, smokeT: Math.random() };
         if (b.state === 'site') {
           v.done = false;
@@ -1811,7 +1814,7 @@ export class View {
     if (this.selFor === b) this.setSelection(null);
     if (!v && b.def.wall) {
       // a piece of the curtain wall: it is not a model of its own, so one is made of it to bring down
-      const o = swap ? null : this.walls.ghost(b);
+      const o = swap || !this.running ? null : this.walls.ghost(b);
       if (o && this.wrecks.length < 40) {
         this.dyn.add(o);
         const dur = this.collapse(o, b, { H: WALL.top, sacked, wood: !!b.def.wood, wall: true });
@@ -1827,7 +1830,7 @@ export class View {
     for (const site of [v.site, v.scSite]) this.dropSite(site);
     if (v.station) this.dyn.remove(v.station);
     this.bviews.delete(b.id);
-    if (v.done && !swap && this.wrecks.length < 40) { this.collapse(v.mesh, b, { H: v.model.height || 2, sacked, fires: v.fire > 0.05 ? v.fires : null, wood: !b.def.cost?.stone }); return; }
+    if (v.done && !swap && this.running && this.wrecks.length < 40) { this.collapse(v.mesh, b, { H: v.model.height || 2, sacked, fires: v.fire > 0.05 ? v.fires : null, wood: !b.def.cost?.stone }); return; }
     // (one that was never finished has little to fall: its timbers are taken away in a cloud of dust)
     this.dyn.remove(v.mesh);
     for (let i = 0; i < 7; i++) this.dust(b.x + Math.random() * b.w, y + 0.1 + Math.random() * 0.5, b.z + Math.random() * b.h, 0.6 + Math.random() * 0.5, '#d9d2b8', 0.34);
@@ -2033,7 +2036,9 @@ export class View {
       group.add(arm);
       group.traverse((o) => { o.userData.sharedGeo = true; if (o.isMesh) o.matrixAutoUpdate = false; });
       this.dyn.add(group);
-      v = { group, arm, dir: u.dir, swing: 0 };
+      v = { group, arm, dir: u.dir, swing: 0, stone: null, loaded: true };
+      // (the stone in a catapult's cup is the one piece of rock on its arm: it is taken out when it has been thrown)
+      if (STATS[u.kind].ranged) { v.stone = arm.children.find((o) => o.material === this.mats.rock) || null; v.stone?.geometry.computeBoundingSphere(); }
       this.eviews.set(u.id, v);
     }
     const y = w.heightAt(u.x, u.z), S = this.unitScale;
@@ -2054,8 +2059,8 @@ export class View {
     if (a >= 0 && st.ranged) {
       // the arm is wound down, let go, flies up against the bar, and is wound down again
       if (a < at) want = -0.1 * (a / at);
-      else { const k = (a - at) / (1 - at); want = k < 0.1 ? (k / 0.1) * 2.05 : 2.05 * Math.max(0, 1 - (k - 0.1) / 0.75) ** 1.6; }
-      v.swing = a >= at && (a - at) / (1 - at) < 0.1 ? want : v.swing + (want - v.swing) * Math.min(1, dt * 9);
+      else { const k = (a - at) / (1 - at); want = k < THROW_TIME ? (k / THROW_TIME) * THROW_END : THROW_END * Math.max(0, 1 - (k - THROW_TIME) / 0.75) ** 1.6; }
+      v.swing = a >= at && (a - at) / (1 - at) < THROW_TIME ? want : v.swing + (want - v.swing) * Math.min(1, dt * 9);
     } else if (a >= 0) {
       // the beam is hauled back, swung into the gate, and swings back
       if (a < at) want = 0.2 * (a / at) ** 0.7;
@@ -2063,6 +2068,32 @@ export class View {
       v.swing = want;
     } else v.swing += (0 - v.swing) * Math.min(1, dt * 3);
     v.arm.rotation.x = v.swing;
+    // the stone rides in the cup until the arm lets it go (from then on it is the one in the air: see syncBattle),
+    // and there is another in the cup once the arm has been wound down again
+    if (v.stone) {
+      const k = a >= at ? (a - at) / (1 - at) : -1;
+      if (k >= (THROW_TIME * THROW_LETS_GO) / THROW_END && k < 0.9) v.loaded = false;
+      else if (v.swing < 0.15) v.loaded = true;
+      v.stone.visible = v.loaded;
+    }
+  }
+
+  // Where a catapult's stone leaves its cup, and how long after the catch is slipped: the shot begins there and then,
+  // not at the foot of the engine. (Worked out once for each stone, from the engine as it stands at that moment.)
+  stoneStart(a) {
+    let s = (this.stoneStarts ||= new WeakMap()).get(a);
+    if (s !== undefined) return s;
+    const u = a.by, v = u && this.eviews?.get(u.id), R = u && STATS[u.kind]?.ranged;
+    s = null;
+    if (v && v.stone && R) {
+      const c = v.stone.geometry.boundingSphere.center;
+      _v.copy(c).applyAxisAngle(_p.set(1, 0, 0), THROW_LETS_GO).add(v.arm.position);
+      v.group.updateMatrixWorld(true);
+      v.group.localToWorld(_v);
+      s = { x: _v.x, y: _v.y, z: _v.z, t: (R.period * (1 - R.at) * THROW_TIME * THROW_LETS_GO) / THROW_END, r: (v.stone.geometry.boundingSphere.radius * v.group.scale.x) / 0.13 };
+    }
+    this.stoneStarts.set(a, s);
+    return s;
   }
 
   syncUnits(dt) {
@@ -2357,7 +2388,17 @@ export class View {
       const t = a.t / a.dur, x = a.x0 + (a.x1 - a.x0) * t, z = a.z0 + (a.z1 - a.z0) * t;
       const y0 = w.heightAt(a.x0, a.z0) + (a.h0 ?? 0.4 * this.unitScale), y1 = w.heightAt(a.x1, a.z1) + 0.15; // (h0: loosed from a tower's top)
       const y = y0 + (y1 - y0) * t + Math.sin(t * Math.PI) * a.arc;
-      if (a.kind === 'stone') { if (ns < 40) { _m.makeRotationX(a.t * 5).setPosition(x, y + (a.prey ? (this.strikeAt(a.prey) - 0.15) * t : 0), z); bt.stones.setMatrixAt(ns++, _m); } continue; }
+      if (a.kind === 'stone') {
+        if (ns >= 40) continue;
+        const lift = a.prey ? this.strikeAt(a.prey) - 0.15 : 0, from = this.stoneStart(a);
+        if (!from) { _m.makeRotationX(a.t * 5).setPosition(x, y + lift * t, z); bt.stones.setMatrixAt(ns++, _m); continue; } // (its engine is gone: as it was reckoned)
+        if (a.t < from.t) continue; // (still in the cup, on its way up)
+        // out of the cup, and from there to where it comes down (the stone in the cup is smaller than one in the air is drawn: it grows as it goes)
+        const f = Math.min(1, (a.t - from.t) / Math.max(0.05, a.dur - from.t)), size = from.r + (1 - from.r) * Math.min(1, f * 5);
+        _m.makeRotationX(a.t * 5).scale(_v2.set(size, size, size)).setPosition(from.x + (a.x1 - from.x) * f, from.y + (y1 + lift - from.y) * f + Math.sin(f * Math.PI) * a.arc, from.z + (a.z1 - from.z) * f);
+        bt.stones.setMatrixAt(ns++, _m);
+        continue;
+      }
       put(x, y, z, -(a.x1 - a.x0), -((y1 - y0) + Math.cos(t * Math.PI) * Math.PI * a.arc), -(a.z1 - a.z0), a.kind === 'bolt');
     }
     for (let i = bt.stuck.length - 1; i >= 0; i--) {
@@ -3438,6 +3479,7 @@ export class View {
   update(dt, cam, realDt = dt) {
     const w = this.world;
     this.camAt = cam;
+    this.running = dt > 0; // (paused, nothing moves: whatever is pulled down then is simply gone, there being no time for it to fall in)
     this.shake = this.shake > 0.004 ? this.shake * Math.exp(-realDt * 6.5) : 0;
     this.sight.now = performance.now() / 1000; // (by the clock on the wall: a model fades into the next as fast whatever the game's pace)
     {

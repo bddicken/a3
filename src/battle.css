@@ -51,8 +51,9 @@ body.battle #drops { right: 150px; } /* beside the roster of squads */
 #bt-orders .fit i { display: block; height: 100%; width: 100%; background: linear-gradient(180deg, #a5e06a, #5aa637); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45); transition: width 0.25s linear; }
 #bt-orders .fit i.mid { background: linear-gradient(180deg, #ffe07a, #e3a52c); }
 #bt-orders .fit i.low { background: linear-gradient(180deg, #f08a70, var(--red)); }
-.bt-done { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 2px; background: var(--mat-stone); color: #33302a; font: 700 15px/1 var(--sans);
+.bt-done { display: flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 2px; background: var(--mat-stone); color: #33302a; font: 700 15px/1 var(--sans);
   cursor: var(--cur-hand, pointer); box-shadow: var(--bevel-stone); }
+.bt-done svg { display: block; width: 10px; height: 10px; }
 .bt-done:hover { background: linear-gradient(180deg, rgba(226, 96, 70, 0.9), rgba(176, 52, 32, 0.94)), var(--mat-stone); color: #fff; text-shadow: none; }
 
 #bt-orders .btns { display: flex; gap: 8px; padding: 7px 20px 7px 22px; }

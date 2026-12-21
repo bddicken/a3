@@ -304,6 +304,7 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
   let lastInfo = '';
 
   let razeArm = null, razeT = 0; // the building whose Demolish button has been pressed once
+  let pressing = false; // a pointer is down on the panel
   function renderInfo() {
     const el = $('info');
     const b = selected;
@@ -311,7 +312,7 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
     if (!b) { lastInfo = ''; return; }
     const d = b.def;
     let frac = null; // how far along the bar is; painted outside the markup so it can move without a rebuild
-    let html = `<div class="wood"><div class="head"><span class="pic">${bIcon(b.type, P)}</span><h2>${d.name}</h2><button class="x" data-act="close" title="Close (Esc)" aria-label="Close">×</button></div><div class="body"><p>${d.desc}</p>`;
+    let html = `<div class="wood"><div class="head"><span class="pic">${bIcon(b.type, P)}</span><h2>${d.name}</h2><button class="x" data-act="close" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 12 12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" d="M2 2l8 8M10 2l-8 8"/></svg></button></div><div class="body"><p>${d.desc}</p>`;
     if (b.cutOff > world.time) html += `<p class="warn">${WARN}<span>Carriers cannot find a way here. Clear the trees or build nearer the village.</span></p>`;
     // the enemy is at it (or has been): how much of it still stands
     if (b.hp !== undefined && b.hp < world.maxHp(b) - 1) html += `<p class="warn">${WARN}<span>${world.time - (b.hitT || 0) < 12 ? 'Under attack' : 'Being mended'}: ${Math.max(0, Math.round((b.hp / world.maxHp(b)) * 100))}% of it stands.${b === world.store ? ' If the storehouse burns, the village is lost.' : ''}</span></p>`;
@@ -391,16 +392,18 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
         else {
           if (b.making) {
             const cost = ENGINES[b.making].cost, short = Object.keys(world.engineLacks(b)).length > 0;
-            frac = b.work / ENGINES[b.making].time;
+            // (the bar is the whole job: the first half of it fills as the planks and iron are brought, the second as the engine is built)
+            const need = Object.values(cost).reduce((a, n) => a + n, 0), got = Object.entries(cost).reduce((a, [r, n]) => a + Math.min(b.inp[r] || 0, n), 0);
+            frac = 0.5 * (got / need) + 0.5 * (b.work / ENGINES[b.making].time);
             html += `<h3>Building a ${ENGINES[b.making].name.toLowerCase()}</h3>` + goods(Object.keys(cost), (r) => Math.min(b.inp[r], cost[r]), (r) => cost[r]) +
               `<div class="bar"><i></i></div><div class="state${short ? ' wait' : ' ok'}">${short ? 'Waiting for planks and iron' : b.staffed ? 'At work on it' : 'Waiting for the carpenter'}</div>`;
           }
           html += '<h3>Siege engines</h3><div class="acts">' + Object.entries(ENGINES).map(([k, e]) => {
-            const kit = Object.entries(e.cost).map(([r, n]) => `<span class="ico" title="${n} ${rName(r).toLowerCase()}">${rIcon(r, P)}</span>`).join('');
-            const note = k === 'catapult' ? 'Hits walls and towers from up to 19 tiles away' : 'Breaks gates and walls at close range';
-            return `<button class="act soldier" data-act="engine" data-arg="${k}" title="${note}" ${b.making ? 'disabled' : ''}>${uIcon(k, P)}<span class="nm"><span>${e.name}</span><span class="stats">${Object.entries(e.cost).map(([r, n]) => `${n} ${rName(r).toLowerCase()}`).join(', ')}</span></span><span class="kit">${kit}</span></button>`;
-          }).join('') + '</div>' + (b.making && !b.work ? '<button class="send" data-act="engine" data-arg="">Call it off</button>' : '') +
-            '<p class="note">Command engines like squads. Guard them with soldiers.</p>';
+            // (what each is for is written on it: there is nothing else in the game to say, and the two are not alike)
+            const kit = Object.entries(e.cost).map(([r, n]) => `<span class="ico" title="${n} ${rName(r).toLowerCase()}"><b>${n}</b>${rIcon(r, P)}</span>`).join('');
+            const use = k === 'catapult' ? 'Knocks down <b>towers and walls</b>.' : 'Bring up to <b>gates and walls</b> to break them.';
+            return `<button class="act soldier engine" data-act="engine" data-arg="${k}" ${b.making ? 'disabled' : ''}>${uIcon(k, P)}<span class="nm"><span>${e.name}</span><span class="use">${use}</span></span><span class="kit">${kit}</span></button>`;
+          }).join('') + '</div>' + (b.making && !b.work ? '<button class="send" data-act="engine" data-arg="">Call it off</button>' : '');
         }
       }
       if (d.trade) {
@@ -417,7 +420,10 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
       html += `<button class="raze${sure ? ' sure' : ''}" data-act="raze" title="${b.state === 'site' ? 'Give up this building site' : 'Pull this building down'}: half its timber and stone come back">${RAZE}${sure ? 'Pull it down?' : 'Demolish'}</button>`;
     }
     html += '</div></div>';
-    if (html !== lastInfo) { // leave the buttons alone unless something changed
+    // leave the buttons alone unless something changed; and while one of them is being pressed, whatever has
+    // changed: a button made anew between the press and the release never hears the click (at the faster speeds
+    // a working building's panel changes several times a second, and Demolish and the rest missed as often as not)
+    if (html !== lastInfo && !(pressing && lastInfo)) {
       lastInfo = html;
       el.innerHTML = html;
     }
@@ -425,6 +431,8 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
     if (fill && frac != null) fill.style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`;
   }
 
+  $('info').addEventListener('pointerdown', () => { pressing = true; });
+  for (const ev of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(ev, () => { pressing = false; }, true);
   $('info').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-act]');
     if (!btn || btn.disabled || !selected) return;

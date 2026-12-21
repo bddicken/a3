@@ -162,9 +162,10 @@ body.level #info { max-height: calc(100vh - var(--lift) - 330px); } /* the goals
 #info .head .pic :is(svg, img) { width: 36px; height: 34px; filter: drop-shadow(0 1px 2px rgba(6, 2, 0, 0.6)); }
 #info h2 { flex: 1; margin: 0; font: 700 16.5px/1.1 var(--serif); color: var(--on-wood-strong); }
 #info .x {
-  flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 2px; background: var(--mat-stone); color: #33302a; font: 700 15px/1 var(--sans); cursor: var(--cur-hand, pointer);
+  display: flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 2px; background: var(--mat-stone); color: #33302a; font: 700 15px/1 var(--sans); cursor: var(--cur-hand, pointer);
   box-shadow: var(--bevel-stone);
 }
+#info .x svg { display: block; width: 10px; height: 10px; }
 #info .x:hover { background: linear-gradient(180deg, rgba(226, 96, 70, 0.9), rgba(176, 52, 32, 0.94)), var(--mat-stone); color: #fff; text-shadow: none; }
 #info .body { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 226, 170, 0.3) transparent; padding: 9px 20px 13px 22px; }
 #info p { margin: 0 0 8px; color: var(--on-wood); font-size: 12.5px; line-height: 1.4; }
@@ -231,6 +232,14 @@ body.level #info { max-height: calc(100vh - var(--lift) - 330px); } /* the goals
 /* how many of them the arms in store would equip, under the kit it is reckoned from */
 #info .act.soldier .can { grid-area: 2 / 3; justify-self: end; font: 700 12px/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--on-wood-gilt); }
 #info .act.soldier .can.none { color: var(--on-wood-soft); opacity: 0.7; }
+/* a siege engine: its name and what it costs, and under them, in words, what it is for */
+#info .act.engine { align-items: start; padding-top: 6px; padding-bottom: 7px; }
+#info .act.engine .kit { gap: 7px; align-items: center; }
+#info .act.engine .kit .ico { display: inline-flex; align-items: center; gap: 2px; }
+#info .act.engine .kit b { font: 700 12px/1 var(--sans); font-variant-numeric: tabular-nums; color: var(--on-wood-gilt); }
+#info .act.engine .use { grid-area: 2 / 2 / 3 / 5; white-space: normal; text-align: left; font: 500 11.5px/1.3 var(--sans); color: var(--on-wood-soft); }
+#info .act.engine .use b { font-weight: 700; color: var(--on-wood); }
+#info .act.engine:disabled .use b { color: inherit; }
 #info .act .stats { display: flex; gap: 8px; font: 700 11px/1 var(--sans); color: var(--on-wood-soft); font-variant-numeric: tabular-nums; }
 #info .act .stat { display: inline-flex; align-items: center; gap: 2.5px; }
 #info .act .stat svg { width: 10px; height: 10px; flex: none; opacity: 0.9; }
@@ -317,7 +326,8 @@ body.level #info { max-height: calc(100vh - var(--lift) - 330px); } /* the goals
 #drops > * { pointer-events: auto; }
 #menubtns { margin-left: 2px; }
 #menubtns button { min-width: 28px; }
-#helpbtn { font: 700 15px var(--serif); }
+/* (the question mark and the close cross are drawn, not set in type: a letter sits wherever its font puts it, which is never quite the middle of the key) */
+#helpbtn svg { width: 14px; height: 14px; }
 #dockbtns { display: flex; gap: 6px; }
 /* short boards to press */
 .dockbtn {

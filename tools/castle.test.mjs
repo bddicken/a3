@@ -281,3 +281,46 @@ test('soldiers sent at a building behind a wall go at the wall first, and at the
   run(w, 400, () => hall.state === 'gone');
   assert.equal(hall.state, 'gone');
 });
+
+test('a wall can be carried right up to a crag and to the water: every tile a man can stand on will take one, and a wall across the whole country leaves no way round its ends', () => {
+  let checked = 0;
+  for (const scenario of ['level11', 'level12', 'level13', 'castle', 'siege']) {
+    const w = make(scenario);
+    // every tile of open ground takes a wall, however steep it is or close to the water
+    for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+      const i = w.idx(x, z);
+      if (w.ground[i] >= 2 || w.bld[i] || w.road[i] || w.rockAt[i] || w.propAt[i] || w.fieldAt[i]) continue;
+      if (w.treeAt[i] && w.trees.get(w.treeAt[i] - 1).reserved) continue;
+      assert.ok(w.canPlace('wall', x, z), `${scenario}: no wall at ${x},${z}`);
+      assert.ok(w.canPlace('walltower', x, z), `${scenario}: no tower at ${x},${z}`);
+    }
+    // a wall from one side of the map to the other, on every tile of a row that can be walked: nobody crosses it
+    // but by breaking it (crags, boulders and water see to the rest)
+    // (the row that has most open ground on it, of those nothing is built on or beside)
+    const land = (z) => { let n = 0; for (let x = 0; x < N; x++) if (w.ground[w.idx(x, z)] < 2) n++; return n; };
+    const row = Array.from({ length: N - 8 }, (_, k) => k + 4).filter((z) => { for (let x = 0; x < N; x++) if (w.bld[w.idx(x, z)] || w.bld[w.idx(x, z - 1)] || w.bld[w.idx(x, z + 1)]) return false; return true; }).sort((p, q) => land(q) - land(p))[0];
+    if (row === undefined) continue;
+    let laid = 0;
+    for (let x = 0; x < N; x++) {
+      const i = w.idx(x, row);
+      if (w.ground[i] >= 2 || w.rockAt[i] || w.propAt[i]) continue;
+      w.road[i] = 0; w.fieldAt[i] = 0;
+      assert.ok(w.canPlace('wall', x, row), `${scenario}: no wall at ${x},${row}`);
+      w.addBuilding('wall', x, row, true);
+      laid++;
+    }
+    assert.ok(laid > 5, scenario);
+    const open = (z) => { for (let x = 4; x < N - 4; x++) if (w.walkable(x, z)) return [x, z]; return null; };
+    let a = null, b = null;
+    for (let z = row - 2; z > 1 && !a; z--) a = open(z);
+    for (let z = row + 2; z < N - 1 && !b; z++) b = open(z);
+    if (!a || !b) continue;
+    w.side = 1;
+    const round = w.findPath(a[0], a[1], b[0], b[1], false, 0), through = w.findPath(a[0], a[1], b[0], b[1], false, 0, true);
+    w.side = 0;
+    checked++;
+    assert.equal(round, null, `${scenario}: a way round the wall along row ${row}, from ${a} to ${b}`);
+    assert.ok(through, `${scenario}: and no way through it either`);
+  }
+  assert.ok(checked >= 3, `only ${checked} of the walls across the map could be tried`);
+});

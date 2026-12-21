@@ -106,7 +106,7 @@ export class Walls {
       if (!OPPOSITE.includes(mask) && !(b.def.wood && mask & 256 && OPPOSITE.includes(mask & 255))) pieces.push(['pier', 0, 0, 0]);
       const site = b.state === 'site';
       building ||= site;
-      this.tiles.push({ b, x: b.cx, z: b.cz, y: w.heightAt(b.cx, b.cz), pieces, site, k: (b.x * 7 + b.z * 13) % VARIANTS, hurt: this.hurt(b) });
+      this.tiles.push({ b, x: b.cx, z: b.cz, y: w.footY(b), pieces, site, k: (b.x * 7 + b.z * 13) % VARIANTS, hurt: this.hurt(b) });
     }
     this.building = building;
   }
@@ -203,7 +203,7 @@ export class Walls {
     for (let t = t0; t < t1; t += 0.07) {
       const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t, b = w.buildingAt(Math.floor(x), Math.floor(z));
       if (!b || !b.def.wall) continue;
-      const base = w.heightAt(b.cx, b.cz);
+      const base = w.footY(b);
       if (y < base - 0.1) return null;
       if (y <= base + WALL.top && Math.abs(x - b.cx) < 0.5 && Math.abs(z - b.cz) < 0.5) return b;
     }
