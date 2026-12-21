@@ -306,8 +306,69 @@ export class Battle {
 
   attack(s, target, storm = false) {
     if (!target || target.team === s.team || !target.units.length) return;
-    s.order = storm ? 'charge' : 'attack'; s.target = target; s.dest = null; s.prey = null;
+    s.order = storm ? 'charge' : 'attack'; s.target = target; s.dest = null; s.prey = null; s.resume = null;
     s.x = s.cx; s.z = s.cz;
+  }
+
+  // Go at a building of the other side's (or a piece of their wall) until it is down.
+  raze(s, b) {
+    if (!b || b.state === 'gone' || (b.team || 0) === s.team) return;
+    s.order = 'raze'; s.prey = b; s.target = null; s.dest = null; s.melee = false; s.resume = null; s.byT = 0;
+    s.x = s.cx; s.z = s.cz;
+  }
+
+  // Where a squad draws up to go at a building: the nearest ground beside it that they can get to (its door may
+  // be on the far side of a wall).
+  standBy(s, b, dt = 0) {
+    if (s.by && s.byFor === b && (s.byT -= dt) > 0) return s.by;
+    const w = this.w;
+    let best = null, bd = Infinity;
+    for (let z = b.z - 1; z <= b.z + b.h; z++)
+      for (let x = b.x - 1; x <= b.x + b.w; x++) {
+        if ((x >= b.x && x < b.x + b.w && z >= b.z && z < b.z + b.h) || !w.walkable(x, z)) continue;
+        const d = Math.hypot(x + 0.5 - s.cx, z + 0.5 - s.cz);
+        if (d < bd && (d < 1.5 || w.findPath(Math.floor(s.cx), Math.floor(s.cz), x, z, false, this.margin))) { bd = d; best = { x: x + 0.5, z: z + 0.5 }; }
+      }
+    s.by = best || { x: b.ex + 0.5, z: b.ez + 0.5 }; s.byFor = b; s.byT = 4;
+    return s.by;
+  }
+
+  // Can a squad walk to a place (or right up beside it)?
+  canReach(s, x, z) {
+    const w = this.w, sx = Math.floor(s.cx), sz = Math.floor(s.cz), tx = Math.floor(x), tz = Math.floor(z);
+    if (!w.walkable(sx, sz)) return true; // (shoved on to bad ground for a moment: no telling)
+    return !!w.findPath(sx, sz, tx, tz, !w.walkable(tx, tz), this.margin) || !!w.findPath(sx, sz, tx, tz, true, this.margin);
+  }
+  // What of the other side's stands between a squad and a place it cannot walk to: the first thing in the way
+  // along the way through that is quickest to break (a gate before a wall, a wall before a tower).
+  inTheWay(s, x, z) {
+    const w = this.w, p = w.findPath(Math.floor(s.cx), Math.floor(s.cz), Math.floor(x), Math.floor(z), true, this.margin, true);
+    if (!p) return null;
+    for (const t of p) { const b = w.buildingAt(Math.floor(t.x), Math.floor(t.z)); if (b && (b.team || 0) !== s.team && !w.walkable(Math.floor(t.x), Math.floor(t.z))) return b; }
+    const b = w.buildingAt(Math.floor(x), Math.floor(z));
+    return b && (b.team || 0) !== s.team ? b : null;
+  }
+  // A squad sent against an enemy it cannot get at (he is behind a wall) goes at the wall instead, and takes up the
+  // chase again when it is through. Looked into every couple of seconds while they are on such an errand; archers
+  // are left to shoot from where they can get to. True if they have turned to breaking in.
+  breakIn(s, dt) {
+    if (STATS[s.kind].ranged || !this.paths || !this.walled()) return false;
+    if ((s.wayT = (s.wayT ?? this.rng() * 2) - dt) > 0) return false;
+    s.wayT = 2 + this.rng();
+    const t = s.target;
+    if (!t || !t.units.length || this.canReach(s, t.cx, t.cz)) return false;
+    const b = this.inTheWay(s, t.cx, t.cz);
+    if (!b) return false;
+    const resume = { order: s.order, target: t };
+    this.raze(s, b);
+    s.resume = resume;
+    return true;
+  }
+  // Are there any walls on the map at all? (Nobody need look for a way round what is not there.)
+  walled() {
+    const w = this.w;
+    if (this._wallRev !== w.fortRev) { this._wallRev = w.fortRev; this._walled = w.buildings.some((b) => b.def.ring); }
+    return this._walled;
   }
 
   halt(s) {
@@ -370,14 +431,18 @@ export class Battle {
     for (const u of live) if (u.foe && !u.foe.dead && u.mode === 'melee') u.foe.attackers++;
     this.live = live;
 
+    // (whose steps are being worked out decides which gates stand open: see World.walkable)
+    const w = this.w;
     for (let i = this.squads.length - 1; i >= 0; i--) {
       const s = this.squads[i];
       if (!s.units.length) { this.squads.splice(i, 1); continue; }
+      w.side = s.team;
       this.updateSquad(s, dt);
     }
-    for (const u of live) this.updateUnit(u, dt);
+    for (const u of live) { w.side = u.team; this.updateUnit(u, dt); }
     this.separate(live, dt);
-    if (this.skirmish) { this.towers(dt); this.rest(dt); }
+    w.side = 0;
+    if (this.skirmish || this.forts) { this.towers(dt); this.rest(dt); }
     this.updateShots(dt);
 
     // the fallen are cleared away almost at once
@@ -421,6 +486,7 @@ export class Battle {
     }
 
     let tx = s.x, tz = s.z, faceTo = null, storm = false;
+    if ((s.order === 'attack' || s.order === 'charge') && this.breakIn(s, dt)) return;
     if (s.order === 'attack' || s.order === 'charge') {
       const t = s.target;
       if (!t || !t.units.length) {
@@ -452,10 +518,15 @@ export class Battle {
       // up to the building's door, and there each man goes at the nearest wall (see batter)
       const b = s.prey;
       s.melee = false;
-      if (!b || b.state === 'gone' || this.w.lost) { s.order = 'hold'; s.prey = null; }
-      else {
+      if (!b || b.state === 'gone' || this.w.lost) {
+        // down it comes (or it is no longer there to burn): on with whatever they were about when it stood in their way
+        const was = s.resume;
+        s.order = 'hold'; s.prey = null; s.resume = null; s.byT = 0;
+        if (was && was.target && was.target.units.length && !this.w.lost) { s.order = was.order; s.target = was.target; }
+        else if (was && was.dest) { s.order = 'move'; s.dest = was.dest; }
+      } else {
         const px = clamp(s.cx, b.x, b.x + b.w), pz = clamp(s.cz, b.z, b.z + b.h);
-        if (Math.hypot(px - s.cx, pz - s.cz) > (st.ranged ? st.ranged.range * 0.45 : 1.7)) { tx = b.ex + 0.5; tz = b.ez + 0.5; }
+        if (Math.hypot(px - s.cx, pz - s.cz) > (st.ranged ? st.ranged.range * 0.45 : 1.7)) { const p = this.standBy(s, b, dt); tx = p.x; tz = p.z; }
         else { s.x = s.cx; s.z = s.cz; tx = s.x; tz = s.z; }
         faceTo = Math.atan2(b.cx - s.cx, b.cz - s.cz);
       }
@@ -565,13 +636,23 @@ export class Battle {
     // what to burn: the nearest building that can be walked to, a tower that is shooting at them before any other
     const sx = clamp(Math.floor(s.cx), 0, 1e9), sz = Math.floor(s.cz);
     const list = [];
+    // (the curtain itself is not what they came for: a wall is gone at only when it stands between them and the rest)
     for (const b of w.buildings) {
+      if ((b.team || 0) === s.team || (b.def.ring && !(b.def.tower && b.state === 'done'))) continue;
       const d = Math.hypot(b.cx - s.cx, b.cz - s.cz);
-      list.push([d - (b.def.tower && b.state === 'done' && d < TOWER.range + 1 ? 7 : 0) + (b === w.store ? 3 : 0), b]);
+      if (b.def.ring && d > (b.def.shoot || TOWER).range * 0.5) continue; // (a tower on the wall only when they are right under it)
+      list.push([d - (b.def.tower && b.state === 'done' && d < (b.def.shoot || TOWER).range + 1 ? 7 : 0) + (b === w.store ? 3 : 0), b]);
     }
     list.sort((a, b) => a[0] - b[0]);
     for (const [, b] of list.slice(0, 4)) {
-      if (!w.walkable(sx, sz) || w.findPath(sx, sz, b.ex, b.ez, !w.walkable(b.ex, b.ez), this.margin)) { s.order = 'raze'; s.prey = b; s.target = null; s.dest = null; s.x = s.cx; s.z = s.cz; return; }
+      const by = b.def.ring ? this.standBy(s, b) : { x: b.ex + 0.5, z: b.ez + 0.5 }, bx = Math.floor(by.x), bz = Math.floor(by.z);
+      if (!w.walkable(sx, sz) || w.findPath(sx, sz, bx, bz, !w.walkable(bx, bz), this.margin)) { this.raze(s, b); return; }
+    }
+    // nothing can be got at: it is all behind walls. Then the walls first, where they are weakest
+    const goal = list.find(([, b]) => !b.def.ring) || list[0];
+    if (goal && this.walled()) {
+      const b = this.inTheWay(s, goal[1].cx, goal[1].cz);
+      if (b) { this.raze(s, b); return; }
     }
     // nothing within reach: on towards the village
     if (Math.hypot(s.raid.x - s.cx, s.raid.z - s.cz) > 3 && s.order !== 'move') this.move(s, s.raid.x, s.raid.z);
@@ -583,7 +664,8 @@ export class Battle {
     const st = STATS[s.kind];
     if (s.order !== 'hold') return;
     const near = st.ranged ? null : this.nearestSquad(s, 5.5);
-    if (near && near.units.some((u) => this.w.seenAt(Math.floor(u.x), Math.floor(u.z)))) {
+    // (and not one who is on the far side of a wall: nobody opens the gate of their own accord)
+    if (near && near.units.some((u) => this.w.seenAt(Math.floor(u.x), Math.floor(u.z))) && (!this.walled() || this.clear(s.cx, s.cz, near.cx, near.cz) || this.pathTo(s.cx, s.cz, near.cx, near.cz).length < 9)) {
       const stand = s.stand || { x: s.x, z: s.z, dir: s.dir };
       this.attack(s, near);
       s.stand = stand;
@@ -622,24 +704,26 @@ export class Battle {
   }
 
   // The watchtowers' archers: each shoots at the nearest of the enemy within its reach.
+  // (and the towers of a castle wall, and its keep, each as its kind is manned: `def.shoot`; the enemy's shoot at us)
   towers(dt) {
     for (const b of this.w.buildings) {
       if (!b.def.tower || b.state !== 'done') continue;
       if ((b.shotT = (b.shotT ?? 1) - dt) > 0) continue;
-      let foe = null, fd = TOWER.range;
+      const T = b.def.shoot || TOWER, mine = b.team || 0;
+      let foe = null, fd = T.range;
       for (const o of this.live) {
-        if (o.team !== 1 || o.dead) continue;
+        if (o.team === mine || o.dead) continue;
         const d = Math.hypot(o.x - b.cx, o.z - b.cz);
         if (d < fd) { fd = d; foe = o; }
       }
       if (!foe) { b.shotT = 0.35; continue; }
-      b.shotT = TOWER.period * (0.85 + this.rng() * 0.3);
-      const dur = fd / TOWER.speed, lead = foe.pace ? foe.pace * dur * 0.8 : 0, err = 0.1 + fd * 0.03;
+      b.shotT = T.period * (0.85 + this.rng() * 0.3);
+      const dur = fd / T.speed, lead = foe.pace ? foe.pace * dur * 0.8 : 0, err = 0.1 + fd * 0.03;
       const g = () => (this.rng() + this.rng() + this.rng() - 1.5) * 0.9;
       this.shots.push({
-        kind: 'arrow', team: 0, by: { x: b.cx, z: b.cz }, x0: b.cx, z0: b.cz, h0: 2.3,
+        kind: 'arrow', team: mine, by: { x: b.cx, z: b.cz }, x0: b.cx, z0: b.cz, h0: T.h || 2.3, high: true,
         x1: foe.x + Math.sin(foe.dir) * lead + g() * err, z1: foe.z + Math.cos(foe.dir) * lead + g() * err,
-        t: 0, dur, arc: fd * 0.09, dist: fd, power: TOWER.power, range: TOWER.range * 1.4,
+        t: 0, dur, arc: fd * 0.09, dist: fd, power: T.power, range: T.range * 1.4,
       });
       this.fx.push({ type: 'loose', x: b.cx, z: b.cz, kind: 'arrow' });
     }
@@ -652,7 +736,9 @@ export class Battle {
     for (const s of this.squads) {
       const easy = s.order === 'hold' && !s.melee && !this.nearestSquad(s, 9);
       // (by the fire of a camp they have taken, ours mend three times as fast: somewhere to fall back to between fights)
-      const warm = s.team === 0 && this.camps.some((c) => c.taken && Math.hypot(s.cx - c.x, s.cz - c.z) < 7.5) ? 3 : 1;
+      // (and within reach of a chapel of their own side)
+      const warm = (s.team === 0 && this.camps.some((c) => c.taken && Math.hypot(s.cx - c.x, s.cz - c.z) < 7.5)) ||
+        this.w.buildings.some((b) => b.def.heal && b.state === 'done' && (b.team || 0) === s.team && Math.hypot(s.cx - b.cx, s.cz - b.cz) < b.def.heal) ? 3 : 1;
       for (const u of s.units) {
         if (!easy || u.hp >= u.maxHp) { u.restT = 0; continue; }
         if ((u.restT = (u.restT || 0) + warm) >= REST[s.team]) { u.restT = 0; u.hp++; }
@@ -838,7 +924,8 @@ export class Battle {
     const bd = this.bounds;
     for (const u of live) { u.x = clamp(u.x, bd.x0 - 1, bd.x1 + 1); u.z = clamp(u.z, bd.z0 - 1, bd.z1 + 1); }
     // nobody is jostled into the river or through a wall
-    if (this.paths) for (const u of live) if (!w.walkable(Math.floor(u.x), Math.floor(u.z)) && w.walkable(Math.floor(u.px), Math.floor(u.pz))) { u.x = u.px; u.z = u.pz; }
+    if (this.paths) for (const u of live) { w.side = u.team; if (!w.walkable(Math.floor(u.x), Math.floor(u.z)) && w.walkable(Math.floor(u.px), Math.floor(u.pz))) { u.x = u.px; u.z = u.pz; } }
+    w.side = 0;
   }
 
   // How exposed the defender is to a blow from where the attacker stands: front, flank or rear.
@@ -853,6 +940,7 @@ export class Battle {
     const st = STATS[u.kind], fs = STATS[foe.kind];
     const d = Math.hypot(foe.x - u.x, foe.z - u.z);
     if (d > this.reach(u, foe) + 0.3) return; // they stepped away
+    if (this.paths && d > 0.8 && this.w.buildingAt(Math.floor((u.x + foe.x) / 2), Math.floor((u.z + foe.z) / 2))?.def.ring) return; // (nor through a wall, however long the pike)
     const fl = this.flank(u, foe);
     let att = st.att + (fs.mounted ? st.vsHorse || 0 : 0);
     let charged = false;
@@ -915,6 +1003,8 @@ export class Battle {
       }
       if (!hit) { this.fx.push({ type: 'stuck', x: a.x1, z: a.z1, kind: a.kind, dir: Math.atan2(a.x1 - a.x0, a.z1 - a.z0) }); continue; }
       const fs = STATS[hit.kind];
+      // somebody close behind a wall of their own is hard to hit from the ground beyond it (from a tower's top, less so)
+      if (this.paths && this.w.cover(hit.x, hit.z, a.x0, a.z0, hit.team) && this.rng() < (a.high ? 0.3 : 0.6)) { this.fx.push({ type: 'stuck', x: a.x1, z: a.z1, kind: a.kind, dir: Math.atan2(a.x1 - a.x0, a.z1 - a.z0), quiet: true }); continue; }
       // a shield only helps against what comes from the front
       const front = Math.abs(angDiff(Math.atan2(a.x0 - hit.x, a.z0 - hit.z), hit.dir)) < 1.2;
       const def = fs.def + (fs.shield && front ? 1 : 0);

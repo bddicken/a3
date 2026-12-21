@@ -1,0 +1,139 @@
+// Castles: walls, gates, towers and the keep. Run with: node --test tools/
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { World, BUILDINGS, N } from '../src/world.js';
+import { saveText, loadText } from '../src/save.js';
+import { war } from '../src/levels/tools.js';
+
+const make = (scenario = 'level1', opts = {}) => new World(11, { scenario, fog: false, ...opts });
+const run = (w, seconds, until = () => false) => { for (let t = 0; t < seconds && !until(); t += 0.05) { w.update(0.05); w.events.length = 0; } };
+// a square of finished wall round (x0..x1, z0..z1), with a gate in the middle of its south side
+function ring(w, x0, z0, x1, z1, team = 0, gate = true) {
+  const gx = (x0 + x1) >> 1;
+  for (let x = x0; x <= x1; x++) for (const z of [z0, z1]) { w.clearTile(x, z); w.road[w.idx(x, z)] = 0; w.addBuilding(gate && z === z1 && x === gx ? 'gate' : 'wall', x, z, true, team); }
+  for (let z = z0 + 1; z < z1; z++) for (const x of [x0, x1]) { w.clearTile(x, z); w.addBuilding('wall', x, z, true, team); }
+  return { gx, gz: z1 };
+}
+
+test('a wall is laid a tile at a time, brought its stone and built, and nobody walks through it', () => {
+  const w = make(), s = w.store;
+  const row = s.ez + 3, x0 = s.ex - 3;
+  for (let x = x0; x < x0 + 6; x++) { assert.ok(w.canPlace('wall', x, row), `no wall at ${x},${row}`); w.addBuilding('wall', x, row); }
+  assert.equal(w.walkable(x0 + 2, row), false);
+  run(w, 400, () => w.buildings.filter((b) => b.type === 'wall').every((b) => b.state === 'done'));
+  assert.ok(w.buildings.filter((b) => b.type === 'wall').every((b) => b.state === 'done'), 'the wall was not finished');
+  assert.equal(w.wallLinks(x0 + 2, row), 0b0011); // east and west
+  assert.equal(w.wallLinks(x0, row), 0b0001);
+  assert.equal(w.findPath(x0 + 2, row - 1, x0 + 2, row + 1).length > 2, true); // round the end of it
+});
+
+test('walls join slantwise only where there is no square way round', () => {
+  const w = make();
+  for (const [x, z] of [[40, 40], [41, 41], [42, 42], [42, 41]]) { w.clearTile(x, z); w.addBuilding('wall', x, z, true); }
+  assert.equal(w.wallLinks(40, 40), 1 << 4); // south-east to (41, 41)
+  assert.equal(w.wallLinks(41, 41), (1 << 0) | (1 << 7)); // east to (42, 41), north-west back to (40, 40); not slantwise to (42, 42)
+  const p = w.findPath(40, 41, 41, 40);
+  assert.ok(!p || p.length > 1, 'somebody stepped through a slantwise wall');
+});
+
+test('a gate lets its own side through and nobody else; a tower or a gate can be set into a standing wall', () => {
+  const w = make();
+  war(w);
+  const { gx, gz } = ring(w, 36, 44, 44, 50);
+  assert.ok(w.findPath(40, 47, 40, 55), 'our own could not get out at the gate');
+  w.side = 1;
+  assert.equal(w.findPath(40, 55, 40, 47), null);
+  w.side = 0;
+  assert.ok(w.canPlace('walltower', 36, 44));
+  assert.equal(w.canPlace('wall', 36, 44), false);
+  const stone = w.stock.stone;
+  const t = w.addBuilding('walltower', 36, 44);
+  assert.equal(w.stock.stone, stone + 1); // half the old wall's stone
+  assert.equal(w.buildingAt(36, 44), t);
+  assert.equal(w.pass[w.idx(gx, gz)], 1);
+  w.demolish(w.buildingAt(gx, gz));
+  assert.equal(w.pass[w.idx(gx, gz)], 0);
+});
+
+test('what a closed ring of walls shuts in is known, and the palace gathers its dues twice as fast inside one', () => {
+  const w = make();
+  w.clearTile(39, 46); w.clearTile(40, 46);
+  for (let z = 45; z <= 49; z++) for (let x = 38; x <= 43; x++) w.clearTile(x, z);
+  const p = w.addBuilding('palace', 38, 45, true);
+  assert.equal(w.enclosed(p), false);
+  ring(w, 36, 43, 44, 50);
+  assert.equal(w.enclosed(p), true);
+  assert.ok(w.walledIn()[w.idx(40, 49)] === 1 && !w.walledIn()[w.idx(40, 52)]);
+  const gold = w.stock.gold;
+  run(w, BUILDINGS.palace.tax / 2 + 2);
+  assert.equal(w.stock.gold, gold + 1);
+  w.demolish(w.buildingAt(36, 46));
+  assert.equal(w.enclosed(p), false);
+});
+
+test('raiders who find the village walled in break down the gate, and a wall tower shoots them as they do', () => {
+  const quiet = [{ at: 5, from: [32.5, 8.5], band: [['axeman', 8, 4]] }];
+  const w = make('level4', { raids: quiet }), s = w.store;
+  // (wall the whole village in: a ring well outside it)
+  const b = w.buildings.reduce((a, o) => ({ x0: Math.min(a.x0, o.x - 2), z0: Math.min(a.z0, o.z - 2), x1: Math.max(a.x1, o.x + o.w + 1), z1: Math.max(a.z1, o.ez + 2) }), { x0: 99, z0: 99, x1: 0, z1: 0 });
+  const laid = [];
+  for (let x = b.x0; x <= b.x1; x++) for (const z of [b.z0, b.z1]) laid.push([x, z]);
+  for (let z = b.z0 + 1; z < b.z1; z++) for (const x of [b.x0, b.x1]) laid.push([x, z]);
+  let gate = null;
+  for (const [x, z] of laid) {
+    if (w.ground[w.idx(x, z)] >= 2) continue;
+    w.clearTile(x, z); w.road[w.idx(x, z)] = 0; w.roadSites.delete(w.idx(x, z));
+    if (w.buildingAt(x, z)) continue;
+    const g = !gate && z === b.z0 && Math.abs(x - s.ex) < 2;
+    const p = w.addBuilding(g ? 'gate' : 'wall', x, z, true);
+    if (g) gate = p;
+  }
+  assert.ok(gate);
+  assert.ok(w.enclosed(s), 'the storehouse is not walled in');
+  run(w, 260, () => gate.state === 'gone');
+  assert.equal(gate.state, 'gone', 'the raiders never broke the gate');
+  assert.ok(w.notes.some((n) => /gate/.test(n.text)));
+  // the same again with a tower either side of the gate: fewer of them live to get through it
+  const v = make('level4', { raids: quiet });
+  for (const [x, z] of laid) {
+    if (v.ground[v.idx(x, z)] >= 2) continue;
+    v.clearTile(x, z); v.road[v.idx(x, z)] = 0; v.roadSites.delete(v.idx(x, z));
+    if (v.buildingAt(x, z)) continue;
+    v.addBuilding(x === gate.x && z === gate.z ? 'gate' : z === gate.z && Math.abs(x - gate.x) === 1 ? 'walltower' : 'wall', x, z, true);
+  }
+  run(v, 260, () => !v.battle.alive(1));
+  assert.ok(v.battle.alive(1) < w.battle.alive(1), `${v.battle.alive(1)} left with towers, ${w.battle.alive(1)} without`);
+});
+
+test("soldiers sent at an enemy behind his own walls go at the wall, and at him when it is down; his towers shoot back", () => {
+  const w = make('level6', { camps: [[], [], []] }), B = w.battle;
+  for (const sq of [...B.squads]) { for (const u of sq.units) { u.dead = true; u.deadT = 99; } sq.units = []; }
+  for (let z = 26; z <= 40; z++) for (let x = 22; x <= 42; x++) { w.clearTile(x, z); w.ground[w.idx(x, z)] = 0; }
+  ring(w, 28, 28, 36, 34, 1);
+  const t = w.addBuilding('walltower', 28, 28, true, 1);
+  assert.equal(t.team, 1);
+  const foe = B.addSquad(1, 'bowman', 4, 32.5, 31.5, 0, 4), mine = B.addSquad(0, 'swordsman', 12, 32.5, 39.5, Math.PI, 4);
+  foe.home = { x: 32.5, z: 31.5, dir: 0 };
+  B.live = w.units.filter((u) => u.squad && !u.dead);
+  assert.equal(B.canReach(mine, foe.cx, foe.cz), false);
+  B.attack(mine, foe);
+  run(w, 8);
+  assert.equal(mine.order, 'raze');
+  assert.ok(mine.prey.def.gate, `they went at a ${mine.prey.type}`);
+  run(w, 400, () => !foe.units.length || !mine.units.length);
+  assert.equal(foe.units.length, 0, 'the bowmen inside were never reached');
+  assert.ok(B.losses[0] > 0, 'nobody was hurt under the tower');
+});
+
+test('a castle half built can be saved and picked up again', () => {
+  const w = make();
+  ring(w, 36, 43, 44, 50);
+  w.addBuilding('wall', 30, 45); w.addBuilding('keep', 38, 45);
+  run(w, 60);
+  const v = make();
+  assert.ok(loadText(v, saveText(w)));
+  assert.equal(v.buildings.length, w.buildings.length);
+  assert.equal(v.buildingAt(36, 43).type, 'wall');
+  assert.equal(v.pass[v.idx(40, 50)], 1);
+  run(v, 30);
+});

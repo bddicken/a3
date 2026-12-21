@@ -21,3 +21,6 @@ for (const def of Object.values(SCENARIOS)) { const own = def.tick; def.tick = (
 // How many times these maps have been redrawn: a game saved on an earlier drawing is not picked up again (save.js),
 // since its ground would no longer be the ground the level paints and plays on.
 for (const def of Object.values(SCENARIOS)) def.rev = 2;
+// The sandboxes that are not levels of the game: places to look round and try things in (?demo=castle, ?demo=siege).
+export const DEMOS = {};
+for (const def of Object.values(DEMOS)) { const own = def.tick; def.tick = (w, dt) => { own?.(w, dt); after(w); }; }

@@ -3,7 +3,7 @@
 
 import { mulberry32, makeNoise, fbm, lerp, clamp, smoothstep } from './noise.js';
 import { Battle } from './battle.js';
-import { SCENARIOS } from './levels.js';
+import { SCENARIOS, DEMOS } from './levels.js';
 
 export const N = 64; // map is N x N tiles, one tile = one world unit
 export const GROUND = { GRASS: 0, SAND: 1, WATER: 2, ROCK: 3 }; // (water and bare rock, 2 and up, cannot be walked or built on)
@@ -180,6 +180,39 @@ export const BUILDINGS = {
     trade: true,
     desc: 'Trade surplus goods: swap ten of one for five of another.',
   },
+  // ---- the castle. `ring`: a piece of the curtain (walls join to these and to the keep, and nobody walks through
+  // them); `gate`: its owner's people pass; `shoot`: its archers' reach, pace and strength (see Battle.towers)
+  wall: {
+    name: 'Stone Wall', short: 'Wall', w: 1, h: 1, cost: { stone: 2 }, buildTime: 7, hp: 320, ring: true, wall: true,
+    desc: 'A curtain wall. Drag to lay a run of it, straight or slantwise: it joins to the walls, towers and gates beside it.',
+  },
+  gate: {
+    name: 'Gatehouse', short: 'Gate', w: 1, h: 1, cost: { plank: 3, stone: 5 }, buildTime: 16, hp: 260, ring: true, gate: true,
+    desc: 'A gate in the wall. Your own people pass through it; an enemy has to break it down. Can be set into a wall already standing.',
+  },
+  walltower: {
+    name: 'Wall Tower', short: 'Tower', w: 1, h: 1, cost: { plank: 2, stone: 6 }, buildTime: 18, hp: 460, ring: true, tower: true,
+    shoot: { range: 9.5, period: 1.25, power: 54, speed: 14, h: 2.5 },
+    desc: 'A tower on the wall. Its archers shoot at any enemy within nine tiles. Can be raised on a wall already standing.',
+  },
+  bastion: {
+    name: 'Great Tower', short: 'Great tower', w: 2, h: 2, cost: { plank: 5, stone: 12 }, buildTime: 30, hp: 780, ring: true, tower: true,
+    shoot: { range: 11, period: 0.9, power: 56, speed: 15, h: 3.2 },
+    desc: 'A great round tower for a corner of the wall: thicker, taller, and its archers shoot further and faster.',
+  },
+  keep: {
+    name: 'Keep', w: 3, h: 3, cost: { plank: 12, stone: 26 }, buildTime: 60, hp: 1300, keep: true, tower: true,
+    shoot: { range: 11.5, period: 0.7, power: 58, speed: 15, h: 4.2 },
+    desc: 'The heart of a castle, and the last of it to fall. Its archers command everything within eleven tiles.',
+  },
+  palace: {
+    name: 'Palace', w: 4, h: 3, cost: { plank: 14, stone: 16, gold: 3 }, buildTime: 60, hp: 520, tax: 60,
+    desc: "The lord's residence. Gathers a gold coin in dues every minute: twice as fast when it stands inside a closed ring of walls.",
+  },
+  chapel: {
+    name: 'Chapel', w: 2, h: 2, cost: { plank: 5, stone: 7 }, buildTime: 26, heal: 7.5,
+    desc: 'Soldiers standing easy within seven tiles of it get over their wounds three times as fast.',
+  },
 };
 export const BUILD_GROUPS = [
   ['Basics', ['woodcutter', 'sawmill', 'quarry', 'farm']],
@@ -187,7 +220,9 @@ export const BUILD_GROUPS = [
   ['Mining', ['coalmine', 'ironmine', 'goldmine', 'smelter', 'mint', 'tannery']],
   ['Workshops', ['weaponshop', 'armorshop', 'weaponsmith', 'armorsmith', 'stables', 'siegeshop']],
   ['Town', ['school', 'barracks', 'watchtower', 'townhall', 'market']],
+  ['Castle', ['wall', 'gate', 'walltower', 'bastion', 'keep', 'palace', 'chapel']],
 ];
+export const CASTLE_GROUP = BUILD_GROUPS[5];
 export const BUILD_MENU = BUILD_GROUPS.flatMap((g) => g[1]);
 
 // What the barracks hands each kind of soldier.
@@ -290,7 +325,7 @@ export class World {
   constructor(seed = 11, opts = {}) {
     this.scenario = opts.scenario || 'town';
     // the later levels are each described in levels.js: their land, what stands on it at the start, what happens as they are played
-    const S = this._def = SCENARIOS[this.scenario] || null;
+    const S = this._def = SCENARIOS[this.scenario] || DEMOS[this.scenario] || null;
     this.centre = S ? S.centre : this.scenario === 'level1' ? LEVEL1 : this.scenario === 'level2' ? LEVEL2 : VILLAGE; // where the settlement stands
     this.biome = S?.biome || null; // the look of the country, where it is not plain green meadow (see view.js)
     this.made = {}; // how much of each good has been produced, for the level's goals
@@ -307,6 +342,10 @@ export class World {
     this.rockAt = new Int32Array(N * N); // rock id + 1
     this.fieldAt = new Int32Array(N * N); // field id + 1
     this.propAt = new Uint8Array(N * N); // 1 where something stands that is not a building: a tent, a fire, a line of stakes
+    this.pass = new Uint8Array(N * N); // a gate that stands open to one side: that side's number + 1 (see walkable)
+    this.side = 0; // whose steps are being worked out just now: ours (0) unless the battle says the enemy's (1)
+    this.fortRev = 1; // goes up whenever a wall, tower, gate or keep is begun, finished or lost (what is walled in is worked out afresh)
+    this.rubble = []; // where a piece of wall was broken down: { x, z }
     this.props = []; // { id, kind, x, z, rot }: what the raiders have put up (see setupLevel2)
     this.mustered = 0; // soldiers the barracks has turned out
     this.inland = S ? !!S.inland : this.scenario === 'level2'; // no sea round this map: the land runs on beyond its edges
@@ -574,10 +613,20 @@ export class World {
   walkable(x, z) {
     if (x < 0 || z < 0 || x >= N || z >= N) return false;
     const i = z * N + x;
-    if (this.ground[i] >= GROUND.WATER || this.bld[i] || this.rockAt[i] || this.propAt[i]) return false;
+    if (this.bld[i]) return this.pass[i] === this.side + 1; // (a gate lets its own side through)
+    if (this.ground[i] >= GROUND.WATER || this.rockAt[i] || this.propAt[i]) return false;
     const t = this.treeAt[i];
     if (t && this.trees.get(t - 1).growth > 0.35) return false;
     return true;
+  }
+  // The building standing on a tile (or being built there), if there is one.
+  buildingAt(x, z) {
+    if (x < 0 || z < 0 || x >= N || z >= N) return null;
+    const id = this.bld[z * N + x];
+    if (!id) return null;
+    let m = this._byId; // (made afresh after a game is loaded: see save.js)
+    if (!m) { m = this._byId = new Map(); for (const b of this.buildings) m.set(b.id, b); }
+    return m.get(id - 1) || null;
   }
 
   // Fog of war (only where a level has it): the land is unknown until one of ours has been near it, and stays
@@ -596,7 +645,7 @@ export class World {
 
   // Everyone and everything of ours looks about: a house sees further than someone on foot, a soldier furthest.
   look() {
-    for (const b of this.buildings) this.reveal(b.x + b.def.w / 2, b.z + b.def.h / 2, b.state === 'done' ? SIGHT.house : SIGHT.site);
+    for (const b of this.buildings) if (!b.team) this.reveal(b.x + b.def.w / 2, b.z + b.def.h / 2, b.state === 'done' ? SIGHT.house : SIGHT.site);
     for (const u of this.units) if (!u.dead && u.team !== 1 && !u.inside) this.reveal(u.x, u.z, u.squad ? SIGHT.soldier : SIGHT.villager);
   }
 
@@ -624,13 +673,15 @@ export class World {
   // -------------------------------------------------------- pathfinding ----
 
   // (`margin`: keep this many tiles in from the edge of the map, as soldiers must: see the battle's bounds)
-  findPath(sx, sz, tx, tz, adjacent = false, margin = 0) {
+  // (`breach`: for soldiers who mean to break in. Whatever of the other side's stands in the way counts as ground
+  // that is slow to cross, the slower the stronger it is: the way found goes through the weakest of it.)
+  findPath(sx, sz, tx, tz, adjacent = false, margin = 0, breach = false) {
     if (!this.inb(sx, sz) || !this.inb(tx, tz)) return null;
     if (adjacent) {
       if (Math.max(Math.abs(sx - tx), Math.abs(sz - tz)) <= 1 && !(sx === tx && sz === tz)) return [];
     } else {
       if (sx === tx && sz === tz) return [];
-      if (!this.walkable(tx, tz)) return null;
+      if (!this.walkable(tx, tz) && !(breach && this.breachCost(tx, tz))) return null;
     }
     const gen = ++this._gen;
     const g = this._g, from = this._from, stamp = this._stamp, closed = this._closed;
@@ -654,7 +705,8 @@ export class World {
       for (let k = 0; k < 8; k++) {
         const dx = DIRS[k][0], dz = DIRS[k][1];
         const nx = cx + dx, nz = cz + dz;
-        if (!this.walkable(nx, nz)) continue;
+        let through = 0;
+        if (!this.walkable(nx, nz) && !(breach && (through = this.breachCost(nx, nz)))) continue;
         if (margin && (nx < margin || nz < margin || nx >= N - margin || nz >= N - margin)) continue;
         // (somebody who has stepped in under a tree to fell it is standing in its tile: he may step out again the way he came,
         // corner or no corner, or a rock beside the trunk would keep him there for good)
@@ -662,7 +714,7 @@ export class World {
         const ni = nz * N + nx;
         if (closed[ni] === gen) continue;
         const base = road[ni] === 2 ? 1 : fieldAt[ni] ? 3 : 2.1;
-        const ng = g[cur] + base * (k >= 4 ? 1.4142 : 1);
+        const ng = g[cur] + base * (k >= 4 ? 1.4142 : 1) + through;
         if (stamp[ni] !== gen || ng < g[ni]) {
           g[ni] = ng; from[ni] = cur; stamp[ni] = gen;
           const hx = Math.abs(nx - tx), hz = Math.abs(nz - tz);
@@ -716,6 +768,7 @@ export class World {
   canPlace(type, x, z) {
     const def = BUILDINGS[type];
     let lo = Infinity, hi = -Infinity;
+    if (def.ring && def.w === 1) return this.canFortify(def, x, z);
     for (let dz = 0; dz < def.h; dz++)
       for (let dx = 0; dx < def.w; dx++) if (!this.isFree(x + dx, z + dz) || !this.seenAt(x + dx, z + dz)) return false;
     for (let dz = 0; dz <= def.h; dz++)
@@ -729,6 +782,120 @@ export class World {
     if (type === 'farm' && this.fieldSpots(x, z, def).length < 3) return false; // a farm needs room for its fields in front
     if (def.seam && this.seams && this.onSeam(def, x, z) < 2) return false; // a mine goes where there is something to dig
     return true;
+  }
+
+  // A piece of the wall takes one tile and needs no doorstep. A gate or a tower may also go where a wall of ours
+  // already runs (it takes the wall's place), and a gate where a road does (the road goes on through it).
+  canFortify(def, x, z) {
+    if (!this.inb(x, z) || !this.seenAt(x, z)) return false;
+    const i = this.idx(x, z), old = this.buildingAt(x, z);
+    if (old) { if (def.wall || !old.def.wall || old.team) return false; }
+    else if (this.ground[i] >= GROUND.WATER || this.rockAt[i] || this.propAt[i] || this.treeAt[i] || this.fieldAt[i]) return false;
+    else if (this.road[i] && (!def.gate || !this.canRemoveRoad(x, z))) return false;
+    let lo = Infinity, hi = -Infinity;
+    for (let dz = 0; dz <= 1; dz++) for (let dx = 0; dx <= 1; dx++) { const h = this.hv[(z + dz) * (N + 1) + x + dx]; lo = Math.min(lo, h); hi = Math.max(hi, h); }
+    return hi - lo <= 1.3 && lo >= 0.1;
+  }
+
+  // ------------------------------------------------------------- castles ----
+
+  // Is there a piece of `team`'s curtain on this tile (wall, tower, gate, or the keep they may run up to)?
+  // (`standing`: only one that is finished)
+  ringAt(x, z, team = 0, standing = false) {
+    const b = this.buildingAt(x, z);
+    return !!b && (b.def.ring || b.def.keep) && (b.team || 0) === team && (!standing || b.state === 'done') ? b : null;
+  }
+  // Which way the wall runs on from a tile of it: a bit for each of the eight neighbours it joins to, in the order
+  // of DIRS (east, west, south, north, then the four slantwise). It joins slantwise only where there is no square
+  // way round to the same piece, so a wall never doubles up at a corner.
+  wallLinks(x, z, team = 0) {
+    let m = 0;
+    for (let k = 0; k < 4; k++) if (this.ringAt(x + DIRS[k][0], z + DIRS[k][1], team)) m |= 1 << k;
+    for (let k = 4; k < 8; k++) {
+      const dx = DIRS[k][0], dz = DIRS[k][1];
+      if (this.ringAt(x + dx, z + dz, team) && !this.ringAt(x + dx, z, team) && !this.ringAt(x, z + dz, team)) m |= 1 << k;
+    }
+    return m;
+  }
+  // Which way a gate's passage runs: north-south (false) unless the wall it is set in runs that way itself (true).
+  gateTurned(b) {
+    const t = b.team || 0, ew = !!this.ringAt(b.x - 1, b.z, t) + !!this.ringAt(b.x + 1, b.z, t), ns = !!this.ringAt(b.x, b.z - 1, t) + !!this.ringAt(b.x, b.z + 1, t);
+    return ns > ew;
+  }
+  // Where the carriers set down the stone for a piece of wall, and the builders stand: a free tile beside it, on
+  // the storehouse's side for choice. (`skip`: not this one again, nobody could get to it.)
+  fortDoor(b, skip = null) {
+    let best = null, bd = Infinity;
+    const s = this.store || { cx: this.centre.x, cz: this.centre.z };
+    for (let k = 0; k < 8; k++) {
+      const x = b.x + DIRS[k][0], z = b.z + DIRS[k][1];
+      if (!this.walkable(x, z) || (skip && skip.x === x && skip.z === z)) continue;
+      if (k >= 4 && this.corner(x, b.z) + this.corner(b.x, z) > 2) continue;
+      const d = Math.hypot(x + 0.5 - s.cx, z + 0.5 - s.cz) + (k >= 4 ? 0.6 : 0);
+      if (d < bd) { bd = d; best = { x, z }; }
+    }
+    if (best) { b.ex = best.x; b.ez = best.z; }
+    return !!best;
+  }
+  // What a soldier breaking in has to get through on a tile, as so many tiles' worth of walking (0: nothing of the
+  // other side's stands there, or nothing at all).
+  breachCost(x, z) {
+    const b = this.buildingAt(x, z);
+    if (!b || (b.team || 0) === this.side) return 0;
+    return 6 + (b.hp ?? this.maxHp(b)) / 9;
+  }
+  // The ground a closed ring of `team`'s walls shuts in: every tile that cannot be walked to from the edge of the
+  // map without going through a wall, a tower, a gate, the keep, deep water or a crag. Kept until the walls change.
+  walledIn(team = 0) {
+    const key = `_in${team}`;
+    let m = this[key];
+    if (m && m.rev === this.fortRev) return m;
+    m = this[key] = new Uint8Array(N * N); m.rev = this.fortRev;
+    const shut = (x, z) => this.shutAt(x, z, team);
+    const open = new Uint8Array(N * N), todo = [];
+    const visit = (x, z) => { const i = z * N + x; if (!open[i] && !shut(x, z)) { open[i] = 1; todo.push(i); } };
+    for (let k = 0; k < N; k++) { visit(k, 0); visit(k, N - 1); visit(0, k); visit(N - 1, k); }
+    while (todo.length) {
+      const i = todo.pop(), x = i % N, z = (i / N) | 0;
+      for (let k = 0; k < 8; k++) {
+        const nx = x + DIRS[k][0], nz = z + DIRS[k][1];
+        if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue;
+        // (nobody squeezes between two pieces of wall that meet corner to corner)
+        if (k >= 4 && shut(nx, z) && shut(x, nz)) continue;
+        visit(nx, nz);
+      }
+    }
+    let n = 0;
+    for (let i = 0; i < N * N; i++) if (!open[i] && !shut(i % N, (i / N) | 0)) { m[i] = 1; n++; }
+    m.count = n;
+    return m;
+  }
+  // (what closes a ring besides the wall itself: a crag, and inland the water of a lake or a river. Round an
+  // island the sea closes nothing: whoever comes, comes over it.)
+  shutAt(x, z, team = 0) {
+    const g = this.ground[z * N + x];
+    return g === GROUND.ROCK || (g === GROUND.WATER && this.inland) || !!this.ringAt(x, z, team, true);
+  }
+  // Does a building stand wholly inside a closed ring of its own side's walls? (The keep counts as its own wall.)
+  enclosed(b) {
+    const t = b.team || 0, m = this.walledIn(t);
+    if (!m.count) return false;
+    for (let dz = -1; dz <= b.h; dz++)
+      for (let dx = -1; dx <= b.w; dx++) {
+        const x = b.x + dx, z = b.z + dz;
+        if (!this.inb(x, z) || this.buildingAt(x, z) === b) continue;
+        if (!m[z * N + x] && !this.shutAt(x, z, t)) return false;
+      }
+    return true;
+  }
+  // Is somebody at (x, z) sheltered by a wall of their own from a shot that comes from (fx, fz)? The wall must be
+  // right in front of them, between them and the bow.
+  cover(x, z, fx, fz, team) {
+    const d = Math.hypot(fx - x, fz - z);
+    if (d < 1.6) return false;
+    const ux = (fx - x) / d, uz = (fz - z) / d;
+    for (const k of [0.75, 1.5]) if (this.ringAt(Math.floor(x + ux * k), Math.floor(z + uz * k), team, true)) return true;
+    return false;
   }
 
   // How many tiles of a mine's footprint at (x, z) lie on the seam it digs.
@@ -761,7 +928,11 @@ export class World {
     if (b.hp > 0) return;
     b.hp = 0;
     if (b === this.store) { this.lose('store', b.cx, b.cz); return; }
-    this.note(`${b.def.short || b.def.name} burnt down`, b.cx, b.cz, 'bad');
+    if (b.def.keep && !b.team && this.rules?.heart) { this.lose('keep', b.cx, b.cz); return; } // (a level may stand or fall with its keep)
+    const what = b.def.short || b.def.name;
+    if (b.team) this.note(b.def.ring ? `Their ${what.toLowerCase()} is down` : `Their ${what.toLowerCase()} has fallen`, b.cx, b.cz, 'good');
+    else if (!b.def.wall) this.note(b.def.ring ? `The ${what.toLowerCase()} has been broken down` : `${what} burnt down`, b.cx, b.cz, 'bad');
+    else if (this.time - (this.breachT ?? -99) > 15) { this.breachT = this.time; this.note('The wall is breached!', b.cx, b.cz, 'bad'); }
     this.demolish(b, true);
   }
   lose(why, x, z) {
@@ -774,8 +945,12 @@ export class World {
   // News for the player, with the place it is about.
   note(text, x, z, kind = 'news') { if (this.notes.length < 12) this.notes.push({ text, x, z, kind }); }
 
-  addBuilding(type, x, z, instant = false) {
-    const def = BUILDINGS[type];
+  // (`team`: 1 for something of the enemy's, which nobody of ours builds, supplies or works in)
+  addBuilding(type, x, z, instant = false, team = 0) {
+    const def = BUILDINGS[type], small = def.ring && def.w === 1;
+    // a gate or a tower set into a wall takes its place (half the wall's stone comes back, as for any pulling down)
+    const old = small ? this.buildingAt(x, z) : null;
+    if (old) this.demolish(old);
     const b = {
       id: this.nextId++, type, def, x, z, w: def.w, h: def.h,
       cx: x + def.w / 2, cz: z + def.h / 2,
@@ -787,26 +962,34 @@ export class World {
     for (const r in def.cost) { b.delivered[r] = instant ? def.cost[r] : 0; b.incoming[r] = 0; }
     for (const r of def.in || def.accept || []) { b.incoming[r] = 0; b.inp[r] = 0; }
     for (const r of [def.out, def.also, ...(def.outs || [])]) if (r) { b.out[r] = 0; b.outRes[r] = 0; }
+    if (team) b.team = team;
 
-    // level the ground under the footprint
-    let sum = 0, cnt = 0;
-    for (let dz = 0; dz <= def.h; dz++)
-      for (let dx = 0; dx <= def.w; dx++) { sum += this.hv[(z + dz) * (N + 1) + x + dx]; cnt++; }
-    const avg = sum / cnt;
-    for (let dz = 0; dz <= def.h; dz++)
-      for (let dx = 0; dx <= def.w; dx++) this.hv[(z + dz) * (N + 1) + x + dx] = avg;
+    // level the ground under the footprint (a wall follows the lie of the land instead)
+    if (!small) {
+      let sum = 0, cnt = 0;
+      for (let dz = 0; dz <= def.h; dz++)
+        for (let dx = 0; dx <= def.w; dx++) { sum += this.hv[(z + dz) * (N + 1) + x + dx]; cnt++; }
+      const avg = sum / cnt;
+      for (let dz = 0; dz <= def.h; dz++)
+        for (let dx = 0; dx <= def.w; dx++) this.hv[(z + dz) * (N + 1) + x + dx] = avg;
+      this.terrainDirty = true;
+    }
 
     for (let dz = 0; dz < def.h; dz++)
       for (let dx = 0; dx < def.w; dx++) this.bld[this.idx(x + dx, z + dz)] = b.id + 1;
 
-    // the doorstep always becomes a road tile
-    const ei = this.idx(b.ex, b.ez);
-    if (instant) this.road[ei] = 2;
-    else this.planRoad(b.ex, b.ez);
+    // the doorstep always becomes a road tile (a piece of wall has none: its stone is set down beside it)
+    if (small) this.fortDoor(b);
+    else if (!team) {
+      const ei = this.idx(b.ex, b.ez);
+      if (instant) this.road[ei] = 2;
+      else this.planRoad(b.ex, b.ez);
+    }
 
     this.buildings.push(b);
+    this._byId?.set(b.id, b);
+    if (def.ring || def.keep) this.fortRev++;
     this.groundDirty = true;
-    this.terrainDirty = true;
     if (instant) this.complete(b, true);
     return b;
   }
@@ -984,8 +1167,10 @@ export class World {
     b.progress = 1;
     b.builders = 0;
     this.groundDirty = true;
+    if (b.def.ring || b.def.keep) this.fortRev++;
+    if (b.def.gate) this.pass[this.idx(b.x, b.z)] = (b.team || 0) + 1;
     if (b.type === 'farm') this.claimFields(b, initial);
-    if (b.def.worker) {
+    if (b.def.worker && !b.team) {
       const s = this.store || b;
       const u = this.spawn(b.def.worker, initial ? b.ex + 0.5 : s.ex + 0.5, initial ? b.ez + 0.5 : s.ez + 0.5);
       u.home = b;
@@ -1031,17 +1216,28 @@ export class World {
     for (const f of b.fields) { this.fields.delete(f.id); this.fieldAt[this.idx(f.x, f.z)] = 0; }
     b.fields.length = 0;
     for (let dz = 0; dz < b.h; dz++)
-      for (let dx = 0; dx < b.w; dx++) this.bld[this.idx(b.x + dx, b.z + dz)] = 0;
+      for (let dx = 0; dx < b.w; dx++) { this.bld[this.idx(b.x + dx, b.z + dz)] = 0; this.pass[this.idx(b.x + dx, b.z + dz)] = 0; }
     this.buildings.splice(this.buildings.indexOf(b), 1);
+    this._byId?.delete(b.id);
     b.state = 'gone'; b.active = false; b.staffed = false;
     this.groundDirty = true;
-    if (sacked) (this.scorch ||= []).push({ x: b.cx, z: b.cz + 0.2, r: Math.max(b.w, b.h) / 2 + 0.7 });
+    if (b.def.ring || b.def.keep) this.fortRev++;
+    // (a broken wall leaves a heap of its stones, which can be walked over; anything else that burns leaves its mark on the ground)
+    if (sacked && b.def.ring && b.w === 1) { if (this.rubble.length < 400) this.rubble.push({ x: b.x, z: b.z }); }
+    else if (sacked) (this.scorch ||= []).push({ x: b.cx, z: b.cz + 0.2, r: Math.max(b.w, b.h) / 2 + 0.7 });
     this.events.push({ type: 'razed', b, sacked });
     return true;
   }
 
   // Tiles around a building site where builders can stand.
   siteSpot(b, k) {
+    if (b.def.ring && b.w === 1) {
+      // (a piece of wall: whichever side of it can be reached, the side its stone is set down on first)
+      const all = [{ x: b.ex, z: b.ez }];
+      for (const [dx, dz] of DIRS) if (b.x + dx !== b.ex || b.z + dz !== b.ez) all.push({ x: b.x + dx, z: b.z + dz });
+      const free = all.filter((s) => this.walkable(s.x, s.z));
+      return free.length ? free[k % Math.min(free.length, 3)] : null;
+    }
     const spots = [{ x: b.ex, z: b.ez }];
     for (let x = b.x - 1; x <= b.x + b.w; x++) if (x !== b.ex) spots.push({ x, z: b.z + b.h });
     for (let z = b.z; z < b.z + b.h; z++) { spots.push({ x: b.x - 1, z }); spots.push({ x: b.x + b.w, z }); }
@@ -1383,7 +1579,7 @@ export class World {
 
     const sought = (this.sought = new Set()); // what the workshops with an order to fill are short of
     for (const b of this.buildings)
-      if (b.state === 'done' && !(b.cutOff > this.time) && this.ordered(b))
+      if (b.state === 'done' && !b.team && !(b.cutOff > this.time) && this.ordered(b))
         for (const res of b.def.in || []) if (b.inp[res] + b.incoming[res] < 3) sought.add(res);
 
     const urgent = [], needs = [];
@@ -1391,6 +1587,9 @@ export class World {
       // (when each wait began is kept on the building, so that whoever has waited longest is seen to first)
       const was = b.stalled || {}, now = (b.stalled = {});
       const since = (key) => (now[key] = was[key] ?? this.time);
+      if (b.team || (b.def.ring && b.state === 'done')) continue; // (the enemy's; and a wall wants nothing once it stands)
+      if (b.def.ring && b.w === 1 && (b.cutOff > this.time || !this.walkable(b.ex, b.ez))) { if (!this.walkable(b.ex, b.ez) || !b.redoor) { b.redoor = true; if (this.fortDoor(b, { x: b.ex, z: b.ez })) b.cutOff = 0; } }
+      else b.redoor = false;
       if (b.cutOff > this.time) continue; // nobody could find a way there just now
       const had = (res) => !!this.findSource(res, b.ex, b.ez, b);
       if (b.state === 'site') {
@@ -1471,7 +1670,7 @@ export class World {
       this.assign(nearest(src.ex, src.ez), src, at(d), d.res);
     }
     // anything left over in a workshop goes back to the storehouse, the fullest door first
-    const doors = this.buildings.filter((b) => b.state === 'done' && !(b.cutOff > this.time)).sort((a, b) => this.outTotal(b) - this.outTotal(a));
+    const doors = this.buildings.filter((b) => b.state === 'done' && !b.team && !b.def.ring && !(b.cutOff > this.time)).sort((a, b) => this.outTotal(b) - this.outTotal(a));
     for (const b of doors)
       for (const res in b.out) {
         if (res === 'horse') continue; // horses stay in their stable
@@ -1560,7 +1759,7 @@ export class World {
       u.task = null; u.nav = 'none'; u.idleT = 2;
     }
   }
-  faceDoor(u, b) { u.dir = Math.atan2(b.ex + 0.5 - u.x, b.ez - 0.6 - u.z); }
+  faceDoor(u, b) { u.dir = b.def.ring && b.w === 1 ? Math.atan2(b.cx - u.x, b.cz - u.z) : Math.atan2(b.ex + 0.5 - u.x, b.ez - 0.6 - u.z); }
   finishDelivery(u, t) {
     {
       const d = t.dst;
@@ -1631,7 +1830,7 @@ export class World {
       if (d < bd) { bd = d; best = { road: r }; }
     }
     for (const b of this.buildings) {
-      if (b.state !== 'site' || b.builders >= 2 || this.deliveredFrac(b) <= b.progress) continue;
+      if (b.state !== 'site' || b.team || b.builders >= (b.def.wall ? 1 : 2) || this.deliveredFrac(b) <= b.progress) continue;
       const d = Math.abs(b.ex - u.x) + Math.abs(b.ez - u.z) - 3;
       if (d < bd) { bd = d; best = { b }; }
     }
@@ -2072,6 +2271,15 @@ export class World {
       if (b.hp !== undefined && b.hp < this.maxHp(b) && this.time - (b.hitT || 0) > 12) b.hp = Math.min(this.maxHp(b), b.hp + dt * 3);
       if (b.state !== 'done') continue;
       const d = b.def;
+      if (d.ring) continue;
+      if (d.tax && !b.team) {
+        // the palace's dues: a coin every so often, twice as often behind closed walls
+        b.walled = this.enclosed(b);
+        b.work += dt * (b.walled ? 2 : 1);
+        b.active = true;
+        if (b.work >= d.tax) { b.work = 0; this.stock.gold++; this.made.gold = (this.made.gold || 0) + 1; this.taxed = (this.taxed || 0) + 1; this.sfx('coin', b.cx, b.cz, { gain: 0.6 }); }
+        continue;
+      }
       if (d.in) {
         if (b.staffed && d.in.every((r) => b.inp[r] > 0) && this.outTotal(b) < FULL) {
           b.active = true;
