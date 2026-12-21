@@ -2,6 +2,8 @@
 // Every one of them has its place kept here, but only those the camera can see, or whose shadow can fall
 // where it sees, are handed to the graphics card each frame. On a big map that is a third of them or less,
 // and they are otherwise drawn twice over: once for the picture and once for the sun's shadows.
+// Those that are drawn are drawn no finer than can be seen: a model may come with plainer ones for further off,
+// and with a plain one that casts its shadow whatever is drawn of it.
 
 import * as THREE from 'three';
 
@@ -13,23 +15,30 @@ export class Sight {
     this.frustum = new THREE.Frustum();
     this.m = new THREE.Matrix4();
     this.sx = 0; this.sz = 0; // which way shadows fall along the ground, times their length per unit of height
+    this.casts = false; // are there shadows at all
+    this.eye = new THREE.Vector3(); // where the camera is
+    this.reach = Infinity; // how far off a thing one unit across is still worth drawing: see `look`
     this.stamp = 0; // goes up whenever any of it changes
     this.on = false; // (nothing is culled until a camera has been looked through)
-    this._last = new Float64Array(18); // (as exact as what it is compared with)
+    this._last = new Float64Array(19); // (as exact as what it is compared with)
   }
   // sun: the unit vector toward the sun (null: nothing casts a shadow)
-  look(camera, sun) {
+  // reach: the distance at which a thing one unit across is as small on the screen as is worth drawing (so a
+  // piece of a model `s` across can be left out beyond `s * reach`: the view works it out from the size of the
+  // picture and the graphics setting)
+  look(camera, sun, reach = Infinity) {
     camera.updateMatrixWorld();
     this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     // a low sun throws shadows a long way; past six times an object's height they are too faint and far to miss
     const k = sun ? Math.min(6, Math.hypot(sun.x, sun.z) / Math.max(0.05, sun.y)) / (Math.hypot(sun.x, sun.z) || 1) : 0;
     const sx = sun ? -sun.x * k : 0, sz = sun ? -sun.z * k : 0;
     const e = this.m.elements, l = this._last;
-    let same = this.on && l[16] === sx && l[17] === sz;
+    let same = this.on && l[16] === sx && l[17] === sz && l[18] === reach && this.casts === !!sun;
     for (let i = 0; same && i < 16; i++) same = l[i] === e[i];
     if (same) return;
-    l.set(e); l[16] = sx; l[17] = sz;
-    this.sx = sx; this.sz = sz;
+    l.set(e); l[16] = sx; l[17] = sz; l[18] = reach;
+    this.sx = sx; this.sz = sz; this.casts = !!sun; this.reach = reach;
+    this.eye.setFromMatrixPosition(camera.matrixWorld);
     this.frustum.setFromProjectionMatrix(this.m);
     this.on = true;
     this.stamp++;
@@ -43,47 +52,80 @@ export class Sight {
     for (let i = 0; i < 6; i++) { const p = P[i], n = p.normal; if (n.x * x + n.y * y + n.z * z + p.constant < -rr) return false; }
     return true;
   }
+  // Is the ball itself in the picture, never mind its shadow?
+  holds(x, y, z, r) {
+    if (!this.on) return true;
+    const P = this.frustum.planes;
+    for (let i = 0; i < 6; i++) { const p = P[i], n = p.normal; if (n.x * x + n.y * y + n.z * z + p.constant < -r) return false; }
+    return true;
+  }
 }
 
 export class Scatter {
   // parts: [{ geometry, material }], drawn together at each place; cap: the most places there can be
-  constructor(parts, cap, { cast = true, receive = true } = {}) {
+  // tiers: plainer models of the same thing, for further and further off: [{ geometries, piece }], with a
+  //   geometry for each part (or null, where that part is left out). One is drawn in place of the full model
+  //   once a piece of it `piece` across is too small to be worth drawing (Sight.reach).
+  // shadow: the geometries, again one for each part or null, that cast the shadow in place of whatever is
+  //   drawn. They go into the shadow map and nowhere else, so what is only there for its shadow, itself out of
+  //   the picture, is not drawn in the picture at all.
+  constructor(parts, cap, { cast = true, receive = true, tiers = [], shadow = null } = {}) {
     this.cap = cap;
     this.n = 0; // places in use (some of them may be empty: nothing of no size is drawn)
     this.share = 1; // how many of them are drawn at all (the first so-many: a thinner scatter for a weaker machine)
     this.mat = new Float32Array(cap * 16);
     this.ball = new Float32Array(cap * 4); // each one's bounding ball, where it stands
+    this.tier = new Uint8Array(cap); // and which of its models it was last drawn from
     this.cols = parts.map(() => null);
     this.dirty = true;
     this.stamp = -1;
-    this.meshes = parts.map((p) => {
-      const im = new THREE.InstancedMesh(p.geometry, p.material, cap);
-      im.castShadow = cast; im.receiveShadow = receive;
-      im.frustumCulled = false; // (it is done here instead, one at a time)
-      im.count = 0; im.visible = false;
-      im.matrixAutoUpdate = false; // (it is the instances that have places, not the mesh)
-      return im;
-    });
-    // the places are the same for every part: one list of them does for all
-    this.places = this.meshes[0].instanceMatrix;
-    this.places.setUsage(THREE.DynamicDrawUsage);
-    for (const im of this.meshes) im.instanceMatrix = this.places;
-    this.setGeometries(parts.map((p) => p.geometry));
+    // a list of what is drawn from each model: one mesh for each part, with the one list of places between them
+    const list = (layer, casts) => {
+      const meshes = parts.map((p) => {
+        const im = new THREE.InstancedMesh(p.geometry, p.material, cap);
+        im.castShadow = casts; im.receiveShadow = receive;
+        im.frustumCulled = false; // (it is done here instead, one at a time)
+        im.count = 0; im.visible = false;
+        im.matrixAutoUpdate = false; // (it is the instances that have places, not the mesh)
+        im.layers.set(layer);
+        return im;
+      });
+      const places = meshes[0].instanceMatrix;
+      places.setUsage(THREE.DynamicDrawUsage);
+      for (const im of meshes) im.instanceMatrix = places;
+      return { meshes, places, has: parts.map(() => true), k: 0 };
+    };
+    const apart = cast && !!shadow;
+    this.lists = [list(0, cast && !apart), ...tiers.map(() => list(0, cast && !apart))];
+    this.shade = apart ? list(1, true) : null; // (layer 1: what only the sun sees, see lighting.js)
+    this.all = this.shade ? [...this.lists, this.shade] : this.lists;
+    this.places = this.lists[0].places;
+    this.meshes = this.all.flatMap((l) => l.meshes);
+    this.setModel(parts.map((p) => p.geometry), tiers, shadow);
   }
 
-  // Another cut of the same models (lighter ones, say), in the same places.
-  setGeometries(geos) {
+  // Another cut of the same models (lighter ones, say), in the same places: as many tiers as it was made with.
+  setModel(geometries, tiers = [], shadow = null) {
+    const all = [geometries, ...tiers.map((t) => t.geometries), ...(this.shade ? [shadow] : [])];
+    this.all.forEach((l, t) => l.meshes.forEach((im, i) => {
+      l.has[i] = !!all[t][i];
+      if (all[t][i]) im.geometry = all[t][i]; else im.visible = false;
+    }));
+    this.pieces = [0, ...tiers.map((t) => t.piece)];
+    // (a tier that is the one before it over again is drawn with it: one thing to draw, not two)
+    this.into = all.slice(0, this.lists.length).map((g, t) => t);
+    for (let t = 1; t < this.lists.length; t++) if (all[t].every((g, i) => g === all[t - 1][i])) this.into[t] = this.into[t - 1];
     const box = new THREE.Box3();
-    geos.forEach((g, i) => {
-      this.meshes[i].geometry = g;
+    for (const geos of all) for (const g of geos) {
+      if (!g) continue;
       if (!g.boundingBox) g.computeBoundingBox();
       box.union(g.boundingBox);
-    });
+    }
     const s = box.getBoundingSphere(new THREE.Sphere());
+    this.dirty = true;
     if (this.c && this.c.distanceTo(s.center) < 1e-4 && Math.abs(this.r - s.radius) < 1e-4) return;
     this.c = s.center.clone(); this.r = s.radius;
     for (let i = 0; i < this.n; i++) this.measure(i);
-    this.dirty = true;
   }
 
   measure(i) {
@@ -106,9 +148,11 @@ export class Scatter {
     let col = this.cols[part];
     if (!col) {
       col = this.cols[part] = new Float32Array(this.cap * 3).fill(1);
-      const im = this.meshes[part];
-      im.setColorAt(0, WHITE); // (makes the mesh its list of colours)
-      im.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      for (const l of this.lists) {
+        const im = l.meshes[part];
+        im.setColorAt(0, WHITE); // (makes the mesh its list of colours)
+        im.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      }
     }
     col[i * 3] = color.r; col[i * 3 + 1] = color.g; col[i * 3 + 2] = color.b;
     this.dirty = true;
@@ -116,31 +160,51 @@ export class Scatter {
 
   setShare(k) { if (k !== this.share) { this.share = k; this.dirty = true; } }
 
-  // Hand over the ones in sight. Nothing is done while neither they nor the view have changed.
+  // Hand over the ones in sight, each to the model it is far enough off for. Nothing is done while neither they
+  // nor the view have changed.
   cull(sight) {
     if (!this.dirty && this.stamp === sight.stamp) return;
     this.dirty = false; this.stamp = sight.stamp;
-    const out = this.places.array, mat = this.mat, ball = this.ball, n = Math.min(this.n, Math.round(this.n * this.share));
-    let k = 0;
+    const mat = this.mat, ball = this.ball, n = Math.min(this.n, Math.round(this.n * this.share));
+    const L = this.lists, shade = sight.casts ? this.shade : null, cols = this.cols, tiers = this.pieces.length, eye = sight.eye, reach = sight.reach;
+    for (const l of L) l.k = 0;
+    if (this.shade) this.shade.k = 0;
     for (let i = 0; i < n; i++) {
-      const b = i * 4, r = ball[b + 3];
-      if (r <= 0 || !sight.sees(ball[b], ball[b + 1], ball[b + 2], r)) continue;
-      const o = i * 16, t = k * 16;
+      const b = i * 4, r = ball[b + 3], x = ball[b], y = ball[b + 1], z = ball[b + 2];
+      if (r <= 0 || !sight.sees(x, y, z, r)) continue;
+      const o = i * 16;
+      if (shade) {
+        const out = shade.places.array, t = shade.k++ * 16;
+        for (let j = 0; j < 16; j++) out[t + j] = mat[o + j];
+        if (!sight.holds(x, y, z, r)) continue; // (its shadow is in the picture; it is not)
+      }
+      let tier = 0;
+      if (tiers > 1) {
+        // (how far off, as it would be for one of them full size; and with a little slack either way, so that one
+        // on the line does not flicker between two models)
+        const d = (Math.hypot(x - eye.x, y - eye.y, z - eye.z) * this.r) / r, was = this.tier[i];
+        while (tier + 1 < tiers && d > this.pieces[tier + 1] * reach * (was > tier ? 0.93 : 1.07)) tier++;
+        this.tier[i] = tier;
+      }
+      const l = L[this.into[tier]], k = l.k++, out = l.places.array, t = k * 16;
       for (let j = 0; j < 16; j++) out[t + j] = mat[o + j];
-      for (let p = 0; p < this.cols.length; p++) {
-        const col = this.cols[p];
+      for (let p = 0; p < cols.length; p++) {
+        const col = cols[p];
         if (!col) continue;
-        const a = this.meshes[p].instanceColor.array;
+        const a = l.meshes[p].instanceColor.array;
         a[k * 3] = col[i * 3]; a[k * 3 + 1] = col[i * 3 + 1]; a[k * 3 + 2] = col[i * 3 + 2];
       }
-      k++;
     }
-    this.shown = k;
-    const send = (attr, size) => { attr.clearUpdateRanges(); attr.addUpdateRange(0, k * size); attr.needsUpdate = true; };
-    if (k) send(this.places, 16);
-    for (const im of this.meshes) {
-      im.count = k; im.visible = k > 0;
-      if (k && im.instanceColor) send(im.instanceColor, 3);
+    const send = (attr, size, k) => { attr.clearUpdateRanges(); attr.addUpdateRange(0, k * size); attr.needsUpdate = true; };
+    this.shown = 0;
+    for (const l of this.all) {
+      const k = l.k;
+      if (l !== this.shade) this.shown += k;
+      if (k) send(l.places, 16, k);
+      l.meshes.forEach((im, p) => {
+        im.count = k; im.visible = k > 0 && l.has[p];
+        if (k && l.has[p] && im.instanceColor) send(im.instanceColor, 3, k);
+      });
     }
   }
 

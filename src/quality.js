@@ -19,11 +19,15 @@ export const RES = { 1: 0.5, 2: 0.625, 3: 0.75, 4: 0.875, 5: 1 };
 //   smoke       chimney smoke
 //   figures     far-off villagers have their limbs moved only every so many frames (they still cross the ground
 //               every frame; close to, every figure is moved every frame whatever this says)
+//   small       a building far enough off is drawn from a plainer model, without its pegs, hinges and other small
+//               pieces (geo.js), and a tree or a bush without its twigs, or further off again with fewer leaves
+//               (nature.js): this is how many pixels across such a piece may be when that happens. The higher,
+//               the nearer the camera must come before the full model is drawn.
 export const TERRAIN = {
-  1: { grass: 0, scrub: 0.4, lightTrees: true, life: false, wind: false, smoke: false, figures: 3 },
-  2: { grass: 0.3, scrub: 0.7, lightTrees: true, life: false, wind: true, smoke: true, figures: 2 },
-  3: { grass: 0.65, scrub: 1, lightTrees: false, life: true, wind: true, smoke: true, figures: 2 },
-  4: { grass: 1, scrub: 1, lightTrees: false, life: true, wind: true, smoke: true, figures: 1 },
+  1: { grass: 0, scrub: 0.4, lightTrees: true, life: false, wind: false, smoke: false, figures: 3, small: 9 },
+  2: { grass: 0.3, scrub: 0.7, lightTrees: true, life: false, wind: true, smoke: true, figures: 2, small: 6 },
+  3: { grass: 0.65, scrub: 1, lightTrees: false, life: true, wind: true, smoke: true, figures: 2, small: 4.5 },
+  4: { grass: 1, scrub: 1, lightTrees: false, life: true, wind: true, smoke: true, figures: 1, small: 3 },
 };
 //   shadow       the size of the sun's shadow map (0: no shadows at all, which is half of everything drawn saved)
 //   shadowEvery  draw the shadows afresh only every so many frames (it is the whole scene drawn again;

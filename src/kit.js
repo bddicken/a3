@@ -56,7 +56,7 @@ export function stoneFace(g, w, h, o = {}) {
         let len = (0.1 + g.rng() * 0.15) * size;
         if (e - x - len < 0.07 * size) len = e - x;
         const proud = 0.007 + g.rng() * 0.026 * Math.min(1.4, size), gap = 0.012;
-        g.box(x + len / 2, y + gap / 2, proud - 0.035, len - gap, ch - gap, 0.07, { tint: STONES[Math.floor(g.rng() * STONES.length)], rz: (g.rng() - 0.5) * 0.045 });
+        g.box(x + len / 2, y + gap / 2, proud - 0.035, len - gap, ch - gap, 0.07, { tint: STONES[Math.floor(g.rng() * STONES.length)], rz: (g.rng() - 0.5) * 0.045, skin: 'z+' });
         x += len;
       }
     }
@@ -118,8 +118,9 @@ export function timberBox(g, cx, y0, cz, w, h, d, o = {}) {
   for (const sz of [-1, 1]) {
     if (o.skip && o.skip.includes(sz > 0 ? 'f' : 'b')) continue;
     const zc = cz + sz * (hz + e - t / 2), n = Math.max(2, Math.round(w / sp));
-    for (let i = 1; i < n; i++) g.box(cx - hx + (i * w) / n, y0 + B, zc, B * 0.75, h - 2 * B, t, { grain: 1 });
-    if (h > 0.4) g.box(cx, mid, zc, w, B * 0.7, t, { grain: 0 });
+    const skin = sz > 0 ? 'z+' : 'z-'; // (they lie on the daub: far off, only their faces are drawn)
+    for (let i = 1; i < n; i++) g.box(cx - hx + (i * w) / n, y0 + B, zc, B * 0.75, h - 2 * B, t, { grain: 1, skin });
+    if (h > 0.4) g.box(cx, mid, zc, w, B * 0.7, t, { grain: 0, skin });
     for (const s of [-1, 1])
       g.beam(V(cx + s * (hx - B), y0 + B, zc), V(cx + s * (hx - w / n), (h > 0.4 ? mid : y0 + h - B), zc), B * 0.7, t);
     // pegged joints
@@ -131,8 +132,9 @@ export function timberBox(g, cx, y0, cz, w, h, d, o = {}) {
   for (const sx of [-1, 1]) {
     if (o.skip && o.skip.includes(sx > 0 ? 'r' : 'l')) continue;
     const xc = cx + sx * (hx + e - t / 2), n = Math.max(2, Math.round(d / sp));
-    for (let i = 1; i < n; i++) g.box(xc, y0 + B, cz - hz + (i * d) / n, t, h - 2 * B, B * 0.75, { grain: 1 });
-    if (h > 0.4) g.box(xc, mid, cz, t, B * 0.7, d, { grain: 2 });
+    const skin = sx > 0 ? 'x+' : 'x-';
+    for (let i = 1; i < n; i++) g.box(xc, y0 + B, cz - hz + (i * d) / n, t, h - 2 * B, B * 0.75, { grain: 1, skin });
+    if (h > 0.4) g.box(xc, mid, cz, t, B * 0.7, d, { grain: 2, skin });
     for (const s of [-1, 1])
       g.beam(V(xc, y0 + B, cz + s * (hz - B)), V(xc, (h > 0.4 ? mid : y0 + h - B), cz + s * (hz - d / n)), t, B * 0.7);
   }
@@ -147,7 +149,7 @@ export function plankBox(g, cx, y0, cz, w, h, d, o = {}) {
     g.push({ x: cx, y: y0, z: cz, ry: FACE[f] });
     const n = Math.max(3, Math.round(fw / 0.075)), bw = fw / n;
     for (let i = 0; i < n; i++)
-      g.mat(key, shade(base, 0.84 + g.rng() * 0.3)).box(-fw / 2 + bw * (i + 0.5), 0, fd / 2 - 0.006 + g.rng() * 0.006, bw - 0.006, h - g.rng() * 0.012, 0.016, { grain: 1 });
+      g.mat(key, shade(base, 0.84 + g.rng() * 0.3)).box(-fw / 2 + bw * (i + 0.5), 0, fd / 2 - 0.006 + g.rng() * 0.006, bw - 0.006, h - g.rng() * 0.012, 0.016, { grain: 1, skin: 'z+' });
     g.pop();
   }
   g.mat('wood', o.timber || OAK);
@@ -208,7 +210,7 @@ export function door(g, x, y, z, face, w = 0.28, h = 0.52, o = {}) {
   const n = Math.max(3, Math.round(w / 0.062)), pw = w / n, base = o.paint || o.tint || '#a8865e';
   for (let i = 0; i < n; i++) {
     const px = -w / 2 + pw * (i + 0.5), ph = Math.min(top(px - pw * 0.42), top(px + pw * 0.42));
-    g.mat(o.paint ? 'paint' : 'planks', shade(base, 0.84 + g.rng() * 0.3)).box(px, 0.004, 0.004 + g.rng() * 0.005, pw - 0.005, ph - 0.004, 0.022, { grain: 1 });
+    g.mat(o.paint ? 'paint' : 'planks', shade(base, 0.84 + g.rng() * 0.3)).box(px, 0.004, 0.004 + g.rng() * 0.005, pw - 0.005, ph - 0.004, 0.022, { grain: 1, skin: 'z+' });
   }
   const leaves = o.double ? [[-w / 2, 1], [w / 2, -1]] : [[-w / 2, 1]], lw = o.double ? w / 2 : w;
   if (o.double) g.mat('wood', '#241d16').box(0, 0, 0.012, 0.008, top(0) - 0.004, 0.022);
@@ -275,14 +277,15 @@ export function windowAt(g, x, y, z, face, w = 0.2, h = 0.22, o = {}) {
   g.box(0, -f, 0.012, w + 2 * f + 0.03, f, 0.055, { grain: 0 });
   g.box(0, h, 0.012, w + 2 * f, f, 0.045, { grain: 0 });
   for (const sx of [-1, 1]) g.box(sx * (w / 2 + f / 2), 0, 0.012, f, h, 0.045, { grain: 1 });
-  g.box(0, 0, 0.012, 0.011, h, 0.02, { grain: 1 });
-  g.box(0, h / 2 - 0.006, 0.012, w, 0.011, 0.02, { grain: 0 });
+  // (the bars across the glass are what make it a window, even from far off: `keep`)
+  g.box(0, 0, 0.012, 0.011, h, 0.02, { grain: 1, keep: true });
+  g.box(0, h / 2 - 0.006, 0.012, w, 0.011, 0.02, { grain: 0, keep: true });
   if (o.shutters !== false) {
     for (const sx of [-1, 1]) {
       // two boards a side, on strap hinges
       for (const k of [0.25, 0.75]) {
         const bx = sx * (w / 2 + f + w * 0.5 * k + 0.004);
-        g.mat(o.shutter ? 'paint' : 'planks', shade(o.shutter || '#9a7c5c', 0.88 + g.rng() * 0.24)).box(bx, 0, 0.012, w * 0.25 - 0.004, h, 0.014, { grain: 1 });
+        g.mat(o.shutter ? 'paint' : 'planks', shade(o.shutter || '#9a7c5c', 0.88 + g.rng() * 0.24)).box(bx, 0, 0.012, w * 0.25 - 0.004, h, 0.014, { grain: 1, skin: 'z+' });
       }
       g.mat('iron', IRON);
       for (const yy of [h * 0.2, h * 0.72]) g.box(sx * (w / 2 + f + w * 0.2), yy, 0.02, w * 0.34, 0.012, 0.004);
@@ -300,7 +303,7 @@ export function flowerBox(g, w, cols) {
   for (let i = 0; i < n; i++) {
     const fx = -bw / 2 + 0.016 + (i * (bw - 0.032)) / (n - 1);
     g.mat('leather', i % 2 ? '#5a9a38' : '#44822c').sphere(fx, -0.03, 0.052 + (g.rng() - 0.5) * 0.014, 0.026, { sy: 0.8, seg: 6 });
-    g.mat('leather', cols[Math.floor(g.rng() * cols.length)]).sphere(fx + (g.rng() - 0.5) * 0.02, -0.004 + g.rng() * 0.014, 0.064 + (g.rng() - 0.5) * 0.024, 0.0135, { seg: 5 });
+    g.mat('leather', cols[Math.floor(g.rng() * cols.length)]).sphere(fx + (g.rng() - 0.5) * 0.02, -0.004 + g.rng() * 0.014, 0.064 + (g.rng() - 0.5) * 0.024, 0.0135, { seg: 5, keep: true }); // (specks of colour that carry a long way)
   }
 }
 
@@ -356,7 +359,7 @@ export function roofSlope(g, W, sLen, key, o = {}) {
       const rag = thatch ? g.rng() * 0.05 : tile ? 0 : g.rng() * 0.018, len = Math.min(cl * 1.3 + rag, sLen - k * cl + (k === nC - 1 ? rag : 0));
       const moss = o.moss && g.rng() < o.moss * (0.25 + 0.75 * (k / nC)) * (0.4 + 0.6 * Math.sin(i * 0.9 + k * 0.5) ** 2);
       const tint = moss ? '#' + _col.set(shade(base, 0.9)).lerp(_c2.set(['#6f8448', '#627a40', '#7c8a4c'][Math.floor(g.rng() * 3)]), 0.4 + g.rng() * 0.3).getHexString() : shade(base, 0.82 + g.rng() * 0.34);
-      g.mat(key, tint).box((x0 + x1) / 2, under * 0.55 + g.rng() * 0.004, k * cl + len / 2, x1 - x0 - (thatch || tile ? 0 : 0.004), t, len, { grain: 2, rx: -tilt });
+      g.mat(key, tint).box((x0 + x1) / 2, under * 0.55 + g.rng() * 0.004, k * cl + len / 2, x1 - x0 - (thatch || tile ? 0 : 0.004), t, len, { grain: 2, rx: -tilt, skin: 'y+z+' });
     }
   }
   if (thatch) g.mat(key, shade(base, 0.8)).box(0, under * 0.2, sLen - 0.012, W + 0.01, under + 0.05, 0.04, { grain: 2 }); // trimmed eave

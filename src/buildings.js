@@ -330,9 +330,14 @@ function stageSpans(parts) {
   }
   return spans.map(([a, b]) => (a > b ? [0, 0] : [a, b]));
 }
-export const buildingModel = (type) => {
-  const m = BUILDERS[type]();
+// `lods`: made for the game as well, where it is drawn near to and far off and never seen from behind (see geo.js):
+// the model then has `far` and `cast` as well as its parts, and each part a `near`.
+export const buildingModel = (type, { lods = false } = {}) => {
+  Geo.lods = lods;
+  let m;
+  try { m = BUILDERS[type](); } finally { Geo.lods = false; }
   m.stageY = stageSpans(m.parts);
+  if (lods) { m.far = m.parts.far; m.cast = m.parts.cast; }
   return m;
 };
 

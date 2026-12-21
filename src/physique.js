@@ -441,7 +441,8 @@ export function mirrorParts(parts) {
 // X: { mk, low, alb, C, L, kind, kindIndex, variant, skin, hairC, bare, apronC, apronKey, dab, shade, blend, FORE }
 export function fitBody(P, X) {
   const { mk, low, C, L, kind, variant, hairC, bare, dab, shade, blend, FORE } = X;
-  const Q = (n) => (low ? Math.max(6, Math.round(n * 0.34)) : n), Qs = (n) => (low ? Math.max(1, Math.round(n * 0.5)) : n);
+  const Q = (n) => (low === 2 ? Math.max(4, Math.round(n * 0.2)) : low ? Math.max(6, Math.round(n * 0.34)) : n), Qs = (n) => (low === 2 ? 1 : low ? Math.max(1, Math.round(n * 0.5)) : n);
+  const far = low === 2, Ql = (n) => (far ? 2 : Q(n)); // (the distant model: a limb is two rings long, and see below what it goes without)
   const put = (g, key, geo) => {
     if (low) { const a = X.alb(key), c = geo.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * a.r, c.getY(i) * a.g, c.getZ(i) * a.b); key = 'figure'; }
     g.raw(key, geo);
@@ -486,12 +487,12 @@ export function fitBody(P, X) {
   if (mail) {
     if (!tabard) for (const y of [0.06, 0.15, 0.24, 0.33]) band(g, 'iron', T, y + 0.007, y - 0.007, 0.0095, '#7c828a', 34); // rows of rings
     // a mail collar over the shoulders, edged with gilt at the throat
-    put(g, 'iron', T.mesh(Q(26), Q(4), (o) => { o.off = (low ? 0.016 : 0.008) + 0.006 * sm(o.v / 0.4); o.c.set(o.v === 1 ? '#7c828a' : '#8f959c'); }, { t0: T.tOf(0.6), t1: T.tOf(0.468), gather: 0.8 }));
+    put(g, 'iron', T.mesh(Q(26), Q(4), (o) => { o.off = (far ? 0.026 : low ? 0.016 : 0.008) + 0.006 * sm(o.v / 0.4); o.c.set(o.v === 1 ? '#7c828a' : '#8f959c'); }, { t0: T.tOf(0.6), t1: T.tOf(0.468), gather: 0.8 }));
     band(g, 'iron', T, 0.606, 0.588, 0.012, '#d2ae4a', 16);
   }
   if (hide) {
     // a boiled-leather cuirass, belted and studded, its straps buckled over the shoulders
-    const body = col('#6e4a2c'), edge = col('#4a3020'), offH = low ? 0.018 : 0.0135;
+    const body = col('#6e4a2c'), edge = col('#4a3020'), offH = far ? 0.034 : low ? 0.018 : 0.0135;
     put(g, 'leather', T.mesh(Q(34), Q(18), (o) => { o.off = o.v === 0 ? offH * 0.5 : offH; o.c.copy(o.v === 0 ? edge : body); }, { top: edgeOf((x, z) => neckline(x, z) - 0.034), gather: 1.2, uv: [3, 2], relief: 1.2 }));
     band(g, 'leather', T, 0.314, 0.288, offH + 0.006, '#4a3020', 34);
     band(g, 'leather', T, 0.084, 0.06, offH + 0.006, '#4a3020', 34);
@@ -507,7 +508,7 @@ export function fitBody(P, X) {
   }
   if (vest) {
     // a leather jerkin (or a cloth waistcoat), open down the front
-    const jc = L.vest || C.jerkin || '#5e3c22', body = col(jc), edge = col(jc, 0.62), offJ = low ? 0.018 : 0.0135;
+    const jc = L.vest || C.jerkin || '#5e3c22', body = col(jc), edge = col(jc, 0.62), offJ = far ? 0.034 : low ? 0.018 : 0.0135;
     put(g, vest, T.mesh(Q(32), Q(16), (o) => { const rim = o.u === 0 || o.u === 1 || o.v === 0; o.off = rim ? offJ * 0.6 : offJ; o.c.copy(rim ? edge : body); }, { t0: T.tOf(0.54), open: (t) => T.thOf(gapX(T.yOf(t)), t, false), uv: [3, 2], relief: 1.5 }));
     if (!low) for (let i = 0; i < 3; i++) { const y = 0.09 + i * 0.085, p = on(gapX(y) + 0.016, y, false, offJ + 0.005); g.mat('wood', '#3a2a1c').sphere(p.x, p.y, p.z, 0.012, { sz: 0.5, seg: 6, rings: 4 }); }
     if (L.fleece) { // turned back with fleece at the neck and down the front
@@ -521,7 +522,7 @@ export function fitBody(P, X) {
   }
   if (tabard) {
     // a tabard in the house colour over the mail, front and back, edged and blazoned in gilt
-    const tc = col(C.tabard), hw = (y) => lerp(0.118, 0.158, sm(y / 0.34)), offT = low ? 0.021 : 0.0155;
+    const tc = col(C.tabard), hw = (y) => lerp(0.118, 0.158, sm(y / 0.34)), offT = far ? 0.04 : low ? 0.021 : 0.0155; // (the coarser what lies under it, the further it has to stand off not to be poked through)
     for (const back of [false, true]) {
       put(g, 'fabric', T.panel(Q(12), Q(16), 0.5, -0.07, hw, (o) => { o.off = offT; o.c.copy(tc); }, { uv: [2, 3], back }));
       if (!low) for (const k of [-1, 1]) {
@@ -550,7 +551,7 @@ export function fitBody(P, X) {
     const ac = col(X.apronC), edge = col(X.apronC, 0.66), hw = (y) => lerp(0.148, 0.08, sm((y + 0.03) / 0.42)), up = vest ? 0.008 : 0;
     put(g, X.apronKey, T.panel(Q(14), Q(18), 0.4, -0.075, hw, (o, x, y) => {
       const e = Math.min(hw(y) - Math.abs(x), 0.4 - y);
-      o.off = up + (low ? 0.014 : 0.0072) + 0.007 * sm(e / 0.007);
+      o.off = up + (far ? 0.03 : low ? 0.014 : 0.0072) + 0.007 * sm(e / 0.007);
       o.c.copy(e < 0.013 ? edge : ac);
     }, { uv: [2, 2] }));
     if (!low) for (const sx of [-1, 1]) {
@@ -569,7 +570,7 @@ export function fitBody(P, X) {
   // a cloth round the neck, knotted in front: its point hangs `drop` down the chest
   const scarf = (color, { drop = 0.075, bulk = 0.012, stripe = null, knot = 0.022, top = 0.61 } = {}) => {
     const c0 = col(color), c1 = stripe ? col(stripe) : c0, rows = Q(5);
-    put(chest, 'fabric', T.mesh(Q(22), rows, (o) => { o.off = (low ? 0.008 : 0.004) + bulk * sm(o.v / 0.4); o.c.copy(Math.round(o.v * rows) % 2 ? c1 : c0); if (o.v === 1) o.c.multiplyScalar(0.8); },
+    put(chest, 'fabric', T.mesh(Q(22), rows, (o) => { o.off = (far ? 0.02 : low ? 0.008 : 0.004) + bulk * sm(o.v / 0.4); o.c.copy(Math.round(o.v * rows) % 2 ? c1 : c0); if (o.v === 1) o.c.multiplyScalar(0.8); },
       { t0: T.tOf(top), bot: (th) => T.tOf(0.552 - drop * Math.pow(Math.max(0, Math.cos(th)), 3)), uv: [2, 1] }));
     if (knot && !low) {
       const p = on(0.004, 0.538, false, bulk + 0.012);
@@ -591,7 +592,7 @@ export function fitBody(P, X) {
     case 'mantle': {
       // a hooded cowl: it lies on the chest and the top of the shoulders, clear of the arms
       const hc = col(C.hood), he = col(C.hood, 0.62);
-      put(g, 'fabric', T.mesh(Q(30), Q(7), (o) => { o.off = (low ? 0.012 : 0.006) + 0.008 * sm(o.v / 0.3); o.c.copy(o.v === 1 ? he : hc); },
+      put(g, 'fabric', T.mesh(Q(30), Q(7), (o) => { o.off = (far ? 0.03 : low ? 0.012 : 0.006) + 0.008 * sm(o.v / 0.3); o.c.copy(o.v === 1 ? he : hc); },
         { t0: T.tOf(0.6), bot: (th) => T.tOf(0.53 - 0.118 * Math.pow(Math.abs(Math.cos(th)), 1.4)), gather: 0.75, uv: [3, 1] }));
       if (bare) g.mat('fabric', C.hood).sphere(0, 0.552, -0.108, 0.082, { sy: 0.7, sz: 0.8 }); // the hood thrown back
       break;
@@ -610,13 +611,14 @@ export function fitBody(P, X) {
   const H = makeHead(variant), hat = bare ? null : L.hat, coif = hat === 'kettle' || hat === 'nasal' || hat === 'sallet';
   const beardStyle = [null, 'full', 'goatee', 'full'][(variant + (X.kindIndex >> 2)) % 4], brows = shade(hairC, 0.5);
   g = P.head = mk(3);
-  put(g, 'skin', headSkin(H, skin, { nu: Q(48), nv: Q(40), stubble: beardStyle ? 0.1 : 0.34, hairC }));
-  if (!coif) put(g, 'leather', hairShell(H, hairC, hat ? 'hat' : HAIR_STYLES[X.kindIndex % 4], { nu: Q(52), nv: Q(22) }));
-  if (beardStyle) { put(g, 'leather', beardShell(H, hairC, beardStyle, { nu: Q(40), nv: Q(10) })); if (!low) put(g, 'leather', tachePatch(H, hairC)); }
+  put(g, 'skin', headSkin(H, skin, { nu: far ? 8 : Q(48), nv: far ? 6 : Q(40), stubble: beardStyle ? 0.1 : 0.34, hairC }));
+  if (!coif) put(g, 'leather', hairShell(H, hairC, hat ? 'hat' : HAIR_STYLES[X.kindIndex % 4], { nu: far ? 8 : Q(52), nv: far ? 3 : Q(22) }));
+  if (beardStyle) { put(g, 'leather', beardShell(H, hairC, beardStyle, { nu: far ? 6 : Q(40), nv: far ? 2 : Q(10) })); if (!low) put(g, 'leather', tachePatch(H, hairC)); }
   const eyeC = ['#3f76b4', '#5a3a22', '#4c7c4c', '#6a4a2c'][(variant + kind.length) % 4];
   const EX = 0.0365, EY = 0.1365, ER = 0.0128, EZ = H.faceZ(EX, EY) - 0.0028;
   for (const sx of [-1, 1]) {
     const x = sx * EX;
+    if (far) { g.mat('leather', blend(eyeC, '#1c1410', 0.8)).add(new THREE.PlaneGeometry(0.032, 0.022), { x: x * 1.06, y: EY + 0.003, z: EZ + ER + 0.004 }); continue; } // (from that far, an eye is a dark mark)
     g.mat('skin', skin).sphere(sx * (H.point(sx, 0, -0.05, _P).x - 0.004), 0.127, -0.008, 0.021, { sx: 0.42, sy: 1.32, sz: 0.82, ry: -sx * 0.38 }); // ear
     dab(g.mat('skin', shade(skin, 0.74)), sx * (_P.x * sx + 0.003), 0.128, -0.002, 0.009, { sx: 0.4, sy: 1.5 });
     g.mat('leather', low ? shade(eyeC, 0.45) : '#a59e92').sphere(x, EY, EZ, ER, { sx: 1.14, seg: 10, rings: 8 }); // the eye (from far off, only its dark)
@@ -651,14 +653,14 @@ export function fitBody(P, X) {
   // --- arms: bare, or in a short sleeve turned back over the muscle, a long one, or mail
   const A = makeUpperArm();
   g = P.upperArm = mk(4);
-  if (sleeve === 'bare') put(g, 'skin', A.mesh(Q(16), Q(20), (o) => { o.c.copy(skinC); }, { relief: 10 }));
+  if (sleeve === 'bare') put(g, 'skin', A.mesh(Q(16), Ql(20), (o) => { o.c.copy(skinC); }, { relief: 10 }));
   else if (sleeve === 'short') {
-    put(g, 'skin', A.mesh(Q(16), Q(12), (o) => { o.c.copy(skinC); }, { t0: A.tOf(-0.1), relief: 10 }));
-    put(g, 'fabric', A.mesh(Q(16), Q(10), (o) => { o.off = low ? 0.009 : 0.0055; o.c.copy(tunicC); }, { t1: A.tOf(-0.142), relief: 4, uv: [2, 1] }));
+    put(g, 'skin', A.mesh(Q(16), Ql(12), (o) => { o.c.copy(skinC); }, { t0: A.tOf(-0.1), relief: 10 }));
+    put(g, 'fabric', A.mesh(Q(16), Ql(10), (o) => { o.off = low ? 0.009 : 0.0055; o.c.copy(tunicC); }, { t1: A.tOf(-0.142), relief: 4, uv: [2, 1] }));
     band(g, 'fabric', A, -0.116, -0.15, 0.0125, shade(C.tunic, 1.22), 16);
   } else {
     const c = mail ? col('#8f959c') : tunicC;
-    put(g, mail ? 'iron' : 'fabric', A.mesh(Q(16), Q(18), (o) => { o.off = low ? 0.007 : 0.0045; o.c.copy(c); }, { relief: mail ? 3 : 5, uv: [2, 2] }));
+    put(g, mail ? 'iron' : 'fabric', A.mesh(Q(16), Ql(18), (o) => { o.off = low ? 0.007 : 0.0045; o.c.copy(c); }, { relief: mail ? 3 : 5, uv: [2, 2] }));
     if (mail) {
       band(g, 'iron', A, -0.135, -0.149, 0.009, '#7c828a', 16);
       band(g, 'iron', A, -0.2, -0.214, 0.009, '#7c828a', 16);
@@ -670,31 +672,31 @@ export function fitBody(P, X) {
   const glove = mail ? '#4a3424' : L.gauntlets || null;
   if (sleeve === 'long' || mail) {
     const c = mail ? col(C.sleeve || '#a4aab2') : tunicC;
-    put(g, 'fabric', B.mesh(Q(14), Q(12), (o) => { o.off = low ? 0.007 : 0.0045; o.c.copy(c); }, { relief: 4, uv: [2, 2] }));
+    put(g, 'fabric', B.mesh(Q(14), Ql(12), (o) => { o.off = low ? 0.007 : 0.0045; o.c.copy(c); }, { relief: 4, uv: [2, 2] }));
     if (!mail) { band(g, 'fabric', B, -0.226, -0.252, 0.0105, shade(C.tunic, 0.62)); band(g, 'fabric', B, -0.208, -0.22, 0.008, blend(C.tunic, '#fff2c8', 0.7)); } // cuff
-  } else put(g, 'skin', B.mesh(Q(14), Q(12), (o) => { o.c.copy(skinC); }, { relief: 7 }));
+  } else put(g, 'skin', B.mesh(Q(14), Ql(12), (o) => { o.c.copy(skinC); }, { relief: 7 }));
   if (mail) {
-    put(g, 'iron', B.mesh(Q(14), Q(6), (o) => { o.off = o.v === 0 || o.v === 1 ? 0.007 : 0.0115; o.c.set('#aeb4bc'); }, { t0: B.tOf(-0.05), t1: B.tOf(-0.236) })); // vambrace
-    g.mat('iron', '#aeb4bc').sphere(0, 0.004, -0.03, 0.058, { sz: 0.9, seg: 9, rings: 6 }); // elbow cop
+    put(g, 'iron', B.mesh(Q(14), Ql(6), (o) => { o.off = o.v === 0 || o.v === 1 ? 0.007 : 0.0115; o.c.set('#aeb4bc'); }, { t0: B.tOf(-0.05), t1: B.tOf(-0.236) })); // vambrace
+    if (!far) g.mat('iron', '#aeb4bc').sphere(0, 0.004, -0.03, 0.058, { sz: 0.9, seg: 9, rings: 6 }); // elbow cop
     dab(g.mat('iron', '#d2ae4a'), 0, 0.004, -0.083, 0.011);
     for (const y of [-0.095, -0.185]) band(g, 'leather', B, y + 0.008, y - 0.008, 0.0155, '#3a2a1c');
-    put(g, 'iron', B.mesh(Q(14), 2, (o) => { o.off = 0.008 + 0.012 * (1 - o.v); o.c.set(o.v === 0 ? '#d2ae4a' : '#aeb4bc'); }, { t0: B.tOf(-0.2), t1: B.tOf(-0.262) })); // the gauntlet's flared cuff
+    if (!far) put(g, 'iron', B.mesh(Q(14), 2, (o) => { o.off = 0.008 + 0.012 * (1 - o.v); o.c.set(o.v === 0 ? '#d2ae4a' : '#aeb4bc'); }, { t0: B.tOf(-0.2), t1: B.tOf(-0.262) })); // the gauntlet's flared cuff
   } else if (hide) {
-    put(g, 'leather', B.mesh(Q(14), Q(5), (o) => { o.off = o.v === 0 || o.v === 1 ? 0.004 : 0.0085; o.c.set('#5e3e24'); }, { t0: B.tOf(-0.06), t1: B.tOf(-0.228) })); // bracer
+    put(g, 'leather', B.mesh(Q(14), Ql(5), (o) => { o.off = o.v === 0 || o.v === 1 ? 0.004 : 0.0085; o.c.set('#5e3e24'); }, { t0: B.tOf(-0.06), t1: B.tOf(-0.228) })); // bracer
     for (const y of [-0.1, -0.19]) band(g, 'leather', B, y + 0.008, y - 0.008, 0.0125, '#3a2a1c');
     if (!low) { const o = {}; for (let i = 0; i < 3; i++) { B.at(PI, B.tOf(-0.1 - i * 0.045), o, 0.011); dab(g.mat('iron', '#c8ccd2'), o.x, o.y, o.z, 0.009, { seg: 5, rings: 4 }); } }
   } else if (glove) {
     // long work gloves to the elbow
-    put(g, 'leather', B.mesh(Q(14), Q(6), (o) => { o.off = o.v === 0 ? 0.013 : 0.008; o.c.set(glove); if (o.v === 0) o.c.multiplyScalar(0.7); }, { t0: B.tOf(-0.062), t1: B.K }));
+    put(g, 'leather', B.mesh(Q(14), Ql(6), (o) => { o.off = o.v === 0 ? 0.013 : 0.008; o.c.set(glove); if (o.v === 0) o.c.multiplyScalar(0.7); }, { t0: B.tOf(-0.062), t1: B.K }));
     band(g, 'leather', B, -0.07, -0.088, 0.014, shade(glove, 0.7));
   } else if (sleeve !== 'long' && !low) for (const [y0, y1] of [[-0.2, -0.224], [-0.23, -0.254]]) put(g, 'leather', B.mesh(14, 2, (o) => { o.off = 0.0055; o.c.set('#6e4e30'); }, { t0: B.tOf(y0), t1: B.tOf(y1) })); // wrist wraps
   const hs = glove ? 1.17 : 1.1, hand = glove || skin, hk = glove ? 'leather' : 'skin';
   g.mat(hk, hand).sphere(0, -FORE, 0.004, 0.052 * hs, { sy: 1.3, sx: 0.74 }); // the fist
-  g.sphere(0, -FORE + 0.014, 0.045 * hs, 0.021 * hs, { sy: 1.3, seg: 8, rings: 6 });
+  if (!far) g.sphere(0, -FORE + 0.014, 0.045 * hs, 0.021 * hs, { sy: 1.3, seg: 8, rings: 6 });
   if (mail) g.mat('iron', '#aeb4bc'); // knuckle plates
   for (let i = 0; i < 4; i++) dab(g, 0, -FORE - (0.05 - (i === 0 || i === 3 ? 0.006 : 0)) * hs, (-0.03 + i * 0.021) * hs, 0.0165 * hs, { sx: 2.1 });
   g.mat(hk, shade(hand, 0.86));
-  for (let i = 0; i < 3; i++) g.box(0, -FORE - 0.052 * hs, (-0.0195 + i * 0.021) * hs, 0.06 * hs, 0.016, 0.003);
+  if (!far) for (let i = 0; i < 3; i++) g.box(0, -FORE - 0.052 * hs, (-0.0195 + i * 0.021) * hs, 0.06 * hs, 0.016, 0.003);
   // What is worn on the point of the shoulder is its own part (origin at the shoulder): it rides on the body
   // and only leans after the arm, so a raised arm does not drive it through the neck. (The left one; see mirrorParts.)
   if (hide || mail) {
@@ -708,10 +710,10 @@ export function fitBody(P, X) {
   const TH = makeThigh(), hoseC = col(C.hose), patched = !L.march && variant % 2 ? col(C.hose, 1.35) : null;
   g = P.thigh = mk(6);
   if (mail) { // mail to the knee
-    put(g, 'iron', TH.mesh(Q(12), Q(12), (o) => { o.off = 0.004; o.c.set('#8f959c'); }));
+    put(g, 'iron', TH.mesh(Q(12), Ql(12), (o) => { o.off = 0.004; o.c.set('#8f959c'); }));
     for (const y of [-0.18, -0.28, -0.37]) band(g, 'iron', TH, y + 0.007, y - 0.007, 0.0085, '#7c828a', 12);
-  } else put(g, 'fabric', TH.mesh(Q(12), Q(12), (o) => { o.c.copy(hoseC); if (patched && o.rz > 0.04 && Math.abs(o.ry + 0.34) < 0.045 && Math.abs(o.rx) < 0.05) o.c.copy(patched); }, { uv: [2, 2] }));
-  if (P.shin) P.shin.mat('fabric', C.hose).sphere(0, -0.105, -0.026, 0.066, { sy: 1.45, sx: 0.98, seg: 10, rings: 7 }); // the calf
+  } else put(g, 'fabric', TH.mesh(Q(12), Ql(12), (o) => { o.c.copy(hoseC); if (patched && o.rz > 0.04 && Math.abs(o.ry + 0.34) < 0.045 && Math.abs(o.rx) < 0.05) o.c.copy(patched); }, { uv: [2, 2] }));
+  if (P.shin && !far) P.shin.mat('fabric', C.hose).sphere(0, -0.105, -0.026, 0.066, { sy: 1.45, sx: 0.98, seg: 10, rings: 7 }); // the calf
   return { H, T, A, B, chest, low, skin, on, stud, scarf, baldric, drape, lay, put, col };
 }
 
@@ -814,7 +816,7 @@ function hank(pts, nu, color, dark = 0.7) {
 // X: { mk, low, alb, coat, mane, cloth, variant, trapper, dab, shade, blend }
 export function fitHorse(H, X) {
   const { mk, low, coat, mane, cloth, variant, trapper, dab, shade, blend } = X;
-  const Q = (n) => (low ? Math.max(6, Math.round(n * 0.4)) : n);
+  const far = low === 2, Q = (n) => (far ? Math.max(4, Math.round(n * 0.22)) : low ? Math.max(6, Math.round(n * 0.4)) : n);
   const put = (g, key, geo) => {
     if (low) { const a = X.alb(key), c = geo.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * a.r, c.getY(i) * a.g, c.getZ(i) * a.b); key = 'figure'; }
     g.raw(key, geo);
@@ -828,17 +830,17 @@ export function fitHorse(H, X) {
   // --- the barrel
   const B = makeBarrel();
   g = H.body = mk(21);
-  put(g, 'leather', swapYZ(B.mesh(Q(30), Q(28), (o) => { o.c.copy(coatC).lerp(under, 0.8 * sm((-o.rz - 0.18) / 0.16)); }, { relief: 4.5 })));
+  put(g, 'leather', swapYZ(B.mesh(Q(30), Q(28), (o) => { if (far && trapper) o.off = -0.03; o.c.copy(coatC).lerp(under, 0.8 * sm((-o.rz - 0.18) / 0.16)); }, { relief: 4.5 }))); // (far off and under a trapper, a little leaner: so coarse a horse would show through so coarse a cloth)
   // a cloth over the back: a blanket under the saddle, or a trapper to the knees
   if (trapper) {
-    const tc = col(cloth), hem = col('#d2ae4a'), t0 = B.tOf(0.712), t1 = B.tOf(-0.86), TH = HP + 0.22, off = low ? 0.04 : 0.03;
+    const tc = col(cloth), hem = col('#d2ae4a'), t0 = B.tOf(0.712), t1 = B.tOf(-0.86), TH = HP + 0.22, off = far ? 0.06 : low ? 0.04 : 0.03;
     // over the back it lies on the horse; below the widest of the barrel it hangs free, to a scalloped hem
     const tp = (u, s, extra, P) => {
       const a = Math.abs(s), sg = Math.sign(s), wave = Math.cos(u * 34), hang = a < 0.6 ? 0 : (a - 0.6) / 0.4 + extra;
       B.at((a < 0.6 ? s / 0.6 : sg) * TH, lerp(t0, t1, u), q, off);
       return P.set(q.x + sg * (hang * 0.035 * (1 + 0.5 * wave) + extra * 0.05), q.z - hang * (0.4 + 0.03 * wave), q.y);
     };
-    put(g, 'fabric', surface(Q(26), Q(20), (u, v, o) => {
+    put(g, 'fabric', surface(far ? 8 : Q(26), far ? 6 : Q(20), (u, v, o) => {
       const k = sm((Math.abs(2 * v - 1) - 0.6) / 0.4);
       tp(u, 2 * v - 1, 0, o.p);
       o.c.copy(tc).multiplyScalar(1 - 0.12 * k * (0.5 + 0.5 * Math.cos(u * 34 + 3.14)));
@@ -848,7 +850,7 @@ export function fitHorse(H, X) {
     const bc = col(cloth), edge = col(cloth, 0.62), t0 = B.tOf(0.24), t1 = B.tOf(-0.32);
     put(g, 'fabric', surface(Q(8), Q(14), (u, v, o) => {
       const e = Math.min(u, 1 - u, v, 1 - v);
-      B.at((2 * v - 1) * 1.42, lerp(t0, t1, u), q, (low ? 0.02 : 0.012) + 0.006 * sm(e / 0.1));
+      B.at((2 * v - 1) * 1.42, lerp(t0, t1, u), q, (far ? 0.04 : low ? 0.02 : 0.012) + 0.006 * sm(e / 0.1));
       o.p.set(q.x, q.z, q.y);
       o.c.copy(e < 0.06 ? edge : bc);
     }, { closed: false, uv: [2, 2] }));
@@ -857,11 +859,11 @@ export function fitHorse(H, X) {
   // --- neck, with the mane along its crest and falling down one side
   const N = makeNeck();
   g = H.neck = mk(22);
-  put(g, 'leather', N.mesh(Q(18), Q(14), (o) => { o.c.copy(coatC); }, { relief: 4 }));
+  put(g, 'leather', N.mesh(Q(18), Q(14), (o) => { if (far && trapper) o.off = -0.015; o.c.copy(coatC); }, { relief: 4 }));
   if (trapper) {
     const tc = col(cloth), hem = col('#d2ae4a');
-    put(g, 'fabric', N.mesh(Q(18), Q(5), (o) => { o.off = low ? 0.03 : 0.02; o.c.copy(tc); }, { t0: N.tOf(0.26), t1: N.tOf(-0.3), uv: [2, 1] }));
-    put(g, 'fabric', N.mesh(Q(18), 1, (o) => { o.off = low ? 0.034 : 0.024; o.c.copy(hem); }, { t0: N.tOf(0.285), t1: N.tOf(0.24) }));
+    put(g, 'fabric', N.mesh(Q(18), Q(5), (o) => { o.off = far ? 0.05 : low ? 0.03 : 0.02; o.c.copy(tc); }, { t0: N.tOf(0.26), t1: N.tOf(-0.3), uv: [2, 1] }));
+    put(g, 'fabric', N.mesh(Q(18), 1, (o) => { o.off = far ? 0.056 : low ? 0.034 : 0.024; o.c.copy(hem); }, { t0: N.tOf(0.285), t1: N.tOf(0.24) }));
   }
   {
     const mc = col(mane), ta = N.tOf(0.6), tb = N.tOf(trapper ? 0.3 : -0.04);
