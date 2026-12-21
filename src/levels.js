@@ -13,6 +13,8 @@ import level8 from './levels/level8.js';
 import level9 from './levels/level9.js';
 import level10 from './levels/level10.js';
 
+import castle from './levels/castle.js';
+
 import { after } from './levels/tools.js';
 
 export const SCENARIOS = { level3, level4, level5, level6, level7, level8, level9, level10 };
@@ -22,5 +24,5 @@ for (const def of Object.values(SCENARIOS)) { const own = def.tick; def.tick = (
 // since its ground would no longer be the ground the level paints and plays on.
 for (const def of Object.values(SCENARIOS)) def.rev = 2;
 // The sandboxes that are not levels of the game: places to look round and try things in (?demo=castle, ?demo=siege).
-export const DEMOS = {};
+export const DEMOS = { castle };
 for (const def of Object.values(DEMOS)) { const own = def.tick; def.tick = (w, dt) => { own?.(w, dt); after(w); }; }

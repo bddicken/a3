@@ -3,7 +3,7 @@
 // (Levels III to X; the first two were written into world.js before there were this many.)
 import { fbm, lerp, smoothstep, clamp } from '../noise.js';
 import { Battle } from '../battle.js';
-import { N, RES, SEAMS, GROUND } from '../world.js';
+import { N, RES, SEAMS, GROUND, BUILDINGS, CASTLE_GROUP } from '../world.js';
 
 export { fbm, lerp, smoothstep, clamp };
 
@@ -69,6 +69,8 @@ export const MENU = {
     ['Workshops', ['tannery', 'weaponshop', 'armorshop', 'weaponsmith', 'armorsmith', 'stables']], ['Town', ['school', 'barracks', 'watchtower', 'market', 'townhall']]],
 };
 export const FOOT = ['militia', 'axeman', 'spearman', 'bowman', 'swordsman', 'pikeman', 'crossbowman'];
+// (and with the castle: walls, gates, towers, the keep, the palace and the chapel)
+Object.defineProperty(MENU, 'castle', { get: () => [...MENU.all, CASTLE_GROUP] }); // (looked up when a level asks: world.js is still being read when this file is)
 
 // What is in the storehouse, what can be built, and which soldiers the barracks knows.
 export function begin(w, { stock, build, goods, soldiers }) {
@@ -121,6 +123,56 @@ export function prop(w, kind, x, z, rot = 0) {
   w.clearTile(x, z);
   w.propAt[w.idx(x, z)] = 1;
   w.props.push({ id: w.nextId++, kind, x, z, rot });
+}
+
+// ------------------------------------------------------------- castles ----
+
+// The tiles from one to another, each a step to one of the eight next door: how a run of wall is laid.
+export function tilesBetween(a, b) {
+  const out = [];
+  let x = a[0], z = a[1];
+  const dx = Math.abs(b[0] - x), dz = Math.abs(b[1] - z), sx = Math.sign(b[0] - x), sz = Math.sign(b[1] - z);
+  let err = dx - dz;
+  for (let guard = 0; guard < 200; guard++) {
+    out.push([x, z]);
+    if (x === b[0] && z === b[1]) break;
+    const e2 = 2 * err;
+    if (e2 > -dz) { err -= dz; x += sx; }
+    if (e2 < dx) { err += dx; z += sz; }
+  }
+  return out;
+}
+// A piece of a castle standing finished at exactly (x, z), ours or (`team` 1) the enemy's: the ground is cleared
+// for it, and nothing is asked about what was there. (Where the tile is water or crag, nothing is put up.)
+export function fort(w, type, x, z, team = 0) {
+  const def = BUILDINGS[type];
+  for (let dz = 0; dz < def.h; dz++)
+    for (let dx = 0; dx < def.w; dx++) {
+      const tx = x + dx, tz = z + dz;
+      if (!w.inb(tx, tz) || w.ground[w.idx(tx, tz)] >= GROUND.WATER || w.bld[w.idx(tx, tz)]) return null;
+    }
+  for (let dz = -1; dz <= def.h; dz++)
+    for (let dx = -1; dx <= def.w; dx++) {
+      const tx = x + dx, tz = z + dz, inside = dx >= 0 && dz >= 0 && dx < def.w && dz < def.h;
+      if (!w.inb(tx, tz)) continue;
+      if (inside || def.w > 1) w.clearTile(tx, tz);
+      if (inside && !def.gate) { w.road[w.idx(tx, tz)] = 0; w.fieldAt[w.idx(tx, tz)] = 0; }
+    }
+  return w.addBuilding(type, x, z, true, team);
+}
+// A curtain wall through `corners` ([x, z] tiles, in order; back to the first again unless `closed` is false),
+// with gates and wall towers at the tiles named. Great towers and the keep are put up first (see `fort`): the wall
+// runs up to whatever already stands in its way and on from the other side.
+export function curtain(w, corners, { team = 0, closed = true, gates = [], towers = [] } = {}) {
+  const at = (list, x, z) => list.some(([gx, gz]) => gx === x && gz === z);
+  const pts = closed ? [...corners, corners[0]] : corners, out = [];
+  for (let i = 0; i + 1 < pts.length; i++)
+    for (const [x, z] of tilesBetween(pts[i], pts[i + 1])) {
+      if (w.buildingAt(x, z)) continue;
+      const b = fort(w, at(gates, x, z) ? 'gate' : at(towers, x, z) ? 'walltower' : 'wall', x, z, team);
+      if (b) out.push(b);
+    }
+  return out;
 }
 
 // The fighting side of a level: our soldiers are the player's to command, the enemy's keep to their camps or come

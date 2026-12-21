@@ -164,6 +164,13 @@ const LIST = [
   ['B-28', { name: 'Watchtower', note: 'Stone tower with a fighting top', build: (c) => obj(buildingModel('watchtower'), c) }],
   ['B-29', { name: 'Town Hall', note: 'The seat of the settlement', build: (c) => obj(buildingModel('townhall'), c) }],
   ['B-30', { name: 'Marketplace', note: 'Stalls for trading goods', build: (c) => obj(buildingModel('market'), c) }],
+  ['B-31', { name: 'Stone Wall', note: 'A run of the curtain wall, as it joins up tile by tile', build: (c) => obj(buildingModel('wall'), c) }],
+  ['B-32', { name: 'Gatehouse', note: 'The gate in the curtain wall', build: (c) => obj(buildingModel('gate'), c) }],
+  ['B-33', { name: 'Wall Tower', note: 'A square tower standing on the wall', build: (c) => obj(buildingModel('walltower'), c) }],
+  ['B-34', { name: 'Great Tower', note: 'A great round tower for a corner of the wall', build: (c) => obj(buildingModel('bastion'), c) }],
+  ['B-35', { name: 'Keep', note: 'The heart of the castle', build: (c) => obj(buildingModel('keep'), c) }],
+  ['B-36', { name: 'Palace', note: "The lord's residence", build: (c) => obj(buildingModel('palace'), c) }],
+  ['B-37', { name: 'Chapel', note: 'Where the wounded are tended', build: (c) => obj(buildingModel('chapel'), c) }],
   // ---- villagers
   ['V-01', villager('carrier', 'Carrier', 'Hooded serf who hauls goods between buildings')],
   ['V-02', villager('builder', 'Builder', 'Straw hat and mallet; lays roads and raises buildings')],

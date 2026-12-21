@@ -9,6 +9,9 @@ import * as food from './bld/food.js';
 import * as mining from './bld/mining.js';
 import * as craft from './bld/craft.js';
 import * as civic from './bld/civic.js';
+import * as castle from './bld/castle.js';
+import * as keeps from './bld/keep.js';
+import * as palaces from './bld/palace.js';
 
 // -------------------------------------------------------------- buildings ----
 
@@ -314,6 +317,8 @@ function farm() {
 export const BUILDERS = {
   storehouse, woodcutter, sawmill, quarry, farm,
   ...food, ...mining, ...craft, ...civic,
+  // the castle (a builder that is not a building of the game's, like the pieces a wall is put together from, has no entry in BUILDINGS)
+  wall: castle.wall, gate: castle.gate, walltower: castle.walltower, keep: keeps.keep, bastion: keeps.bastion, palace: palaces.palace, chapel: palaces.chapel,
 };
 
 // Lowest and highest point of each construction stage, across every part.

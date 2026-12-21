@@ -20,6 +20,7 @@ import { artReady } from './ui-relief.js';
 const QUERY = new URLSearchParams(location.search);
 const DEMO = QUERY.get('demo');
 const BATTLE = DEMO === 'battle';
+const SANDBOX = { castle: 'castle', siege: 'siege' }[DEMO] || null; // the castle sandboxes (levels.js: DEMOS)
 // A level is kept in the browser's storage as it is played and picked up again on the next visit
 // (the demos are not; ?slot=name keeps saves and wins of its own, apart from the player's).
 const SLOT = (QUERY.get('slot') || '').replace(/[^a-z0-9]/gi, '');
@@ -56,7 +57,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(30, 1, 1, 4000);
 const post = createComposer(renderer, scene, camera, { aoRadius: 0.7, aoIntensity: 2.6 });
 
-const makeWorld = () => new World(11, { scenario: BATTLE ? 'battle' : LEVEL ? LEVEL.scenario : 'town' });
+const makeWorld = () => new World(11, { scenario: BATTLE ? 'battle' : SANDBOX ? SANDBOX : LEVEL ? LEVEL.scenario : 'town' });
 const SAVE_KEY = LEVEL ? saveKey(LEVEL) : null;
 const opened = SAVE_KEY ? openGame(SAVE_KEY, makeWorld) : { world: makeWorld(), extra: {}, resumed: false };
 const world = opened.world;
@@ -75,7 +76,7 @@ for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => a
 
 // ---------------------------------------------------------------- camera ----
 
-const cam = BATTLE ? { tx: 32, tz: 33.5, yaw: 0.3, pitch: 0.67, dist: 46 } : MENU ? { ...LEVEL.menuCam } : LEVEL ? { ...(savedCam || LEVEL.cam) } : { tx: 31.5, tz: 35.5, yaw: 0.36, pitch: 0.59, dist: 34 };
+const cam = BATTLE ? { tx: 32, tz: 33.5, yaw: 0.3, pitch: 0.67, dist: 46 } : SANDBOX ? { ...world._def.cam } : MENU ? { ...LEVEL.menuCam } : LEVEL ? { ...(savedCam || LEVEL.cam) } : { tx: 31.5, tz: 35.5, yaw: 0.36, pitch: 0.59, dist: 34 };
 // The view turns an eighth of a turn either way from straight up the map (yaw 0, looking north) and no further, so
 // the map always has the same side up. (The title menu's slow turn is let alone.)
 const YAW_SWING = Math.PI / 4;
@@ -292,10 +293,50 @@ function paintRoad(t) {
   drag.lastTile = t;
 }
 
+// A run of wall from one tile to another: straight along a row or a column, slantwise corner to corner, or a
+// mixture of the two where the run lies between (every step goes to one of the eight tiles next door).
+function wallLine(a, b) {
+  const out = [];
+  let x = a.x, z = a.z;
+  const dx = Math.abs(b.x - a.x), dz = Math.abs(b.z - a.z), sx = Math.sign(b.x - a.x), sz = Math.sign(b.z - a.z);
+  let err = dx - dz;
+  for (let guard = 0; guard < 110; guard++) {
+    out.push({ x, z });
+    if (x === b.x && z === b.z) break;
+    const e2 = 2 * err;
+    if (e2 > -dz) { err -= dz; x += sx; }
+    if (e2 < dx) { err += dx; z += sz; }
+  }
+  return out;
+}
+// What a run being dragged out would do, tile by tile: lay a wall where one can go (or, with Shift, pull down what
+// stands there of ours). Shown as it is dragged, and done when the button comes up.
+function planWall(t) {
+  const line = wallLine(drag.from || t, t);
+  for (const p of line) p.ok = drag.erase ? !!world.ringAt(p.x, p.z)?.def.wall : world.canPlace('wall', p.x, p.z);
+  drag.plan = line;
+  view.setPlan(line);
+  ui.setPlan?.(line.filter((p) => p.ok).length, drag.erase);
+}
+function layWall() {
+  let n = 0;
+  for (const p of drag.plan || []) {
+    if (!p.ok) continue;
+    if (drag.erase) { const b = world.ringAt(p.x, p.z); if (b && b.def.wall && world.demolish(b)) n++; }
+    else if (world.canPlace('wall', p.x, p.z)) { world.addBuilding('wall', p.x, p.z); n++; }
+  }
+  if (n) { const p = drag.plan[drag.plan.length - 1]; audio.play(drag.erase ? 'roadPlan' : 'place', p.x + 0.5, p.z + 0.5); if (!drag.erase) audio.say('yes', p.x + 0.5, p.z + 0.5, { delay: 0.4 }); }
+  else if (drag.plan?.length) audio.play('error');
+  drag.plan = null; drag.from = null;
+  view.clearGhost();
+  ui.setPlan?.(0);
+}
+
 function updateHover(ev) {
   if (!tool) return;
   const t = pickTile(ev);
   if (!t) return view.clearGhost();
+  if (tool === 'wall') return drag.mode === 'wall' ? planWall(t) : view.setHoverTile(t.x, t.z, ev.shiftKey ? !!world.ringAt(t.x, t.z)?.def.wall : world.canPlace('wall', t.x, t.z));
   if (tool === 'road' || tool === 'unroad') return view.setHoverTile(t.x, t.z, (drag.mode === 'road' ? drag.erase : tool === 'unroad' || ev.shiftKey) ? world.canRemoveRoad(t.x, t.z) : roadOk(t.x, t.z));
   const d = BUILDINGS[tool];
   const x = t.x - (d.w >> 1), z = t.z - (d.h >> 1);
@@ -317,6 +358,12 @@ canvas.addEventListener('pointerdown', (ev) => {
     drag.lastTile = null;
     const t = pickTile(ev);
     if (t) paintRoad(t);
+  } else if (tool === 'wall') {
+    // a run of wall: from where the button goes down to where it comes up
+    drag.mode = 'wall';
+    drag.erase = ev.shiftKey;
+    drag.from = pickTile(ev);
+    if (drag.from) planWall(drag.from);
   } else if (tool) {
     drag.mode = 'place';
   } else {
@@ -390,6 +437,7 @@ function trackPointer(ev) { ptr.x = ev.clientX; ptr.y = ev.clientY; ptr.shift = 
 canvas.addEventListener('pointerleave', () => { ptr.on = false; });
 // (a building of ours under the pointer is chosen by a click, squads or no squads: it is not ground to be marched to)
 function buildingAt(ev) { setRay(ev); return view.pickBuilding(raycaster); }
+function foeBuildingAt(ev) { const b = buildingAt(ev); return b && b.team ? b : null; }
 function updateAim() {
   const A = battleUI || armyUI;
   if (!A) return;
@@ -398,9 +446,9 @@ function updateAim() {
   if (!ptr.moved && --ptr.wait > 0) return;
   ptr.moved = false; ptr.wait = 3;
   const ev = { clientX: ptr.x, clientY: ptr.y, shiftKey: ptr.shift };
-  const u = pickSoldier(ev, A.sel);
-  if (!u && (!A.sel.size || (armyUI && buildingAt(ev)))) { A.hover(); return; }
-  A.hover(u ? null : pickPoint(ev), u, ptr);
+  const u = pickSoldier(ev, A.sel), b = u ? null : buildingAt(ev), foe = b && b.team ? b : null;
+  if (!u && (!A.sel.size || (armyUI && b && !foe))) { A.hover(); return; }
+  A.hover(u ? null : pickPoint(ev), u, ptr, foe);
 }
 
 canvas.addEventListener('pointerup', (ev) => {
@@ -409,15 +457,17 @@ canvas.addEventListener('pointerup', (ev) => {
   canvas.classList.remove('grab');
   const click = drag.moved <= 4 && (mode === 'pan' || mode === 'rotate'); // (not a drag)
   ptr.moved = true;
+  if (mode === 'wall') return layWall();
   if (battleUI) {
     // a click on a squad of ours chooses it; with squads chosen, a click of either button sends them
-    if (click) battleUI.click(pickPoint(ev), mode === 'rotate', ev, pickSoldier(ev, battleUI.sel));
+    // (against a wall or a building of the enemy's, if that is what the click is on)
+    if (click) { const u = pickSoldier(ev, battleUI.sel); battleUI.click(pickPoint(ev), mode === 'rotate', ev, u, u ? null : foeBuildingAt(ev)); }
     return;
   }
   if (armyUI && click) {
     // in a level with soldiers the same, except that a click on a building is still the building's
-    const u = pickSoldier(ev, armyUI.sel);
-    if ((u || mode === 'rotate' || !armyUI.sel.size || !buildingAt(ev)) && armyUI.click(pickPoint(ev), mode === 'rotate', ev, u)) return;
+    const u = pickSoldier(ev, armyUI.sel), b = u ? null : buildingAt(ev), foe = b && b.team ? b : null;
+    if ((u || mode === 'rotate' || !armyUI.sel.size || !b || foe) && armyUI.click(pickPoint(ev), mode === 'rotate', ev, u, foe)) return;
   }
   if (mode === 'place') {
     const t = pickTile(ev);
@@ -458,6 +508,7 @@ window.addEventListener('keydown', (ev) => {
   else if (armyUI && !ev.metaKey && !ev.ctrlKey && armyUI.key(k, ev)) keys.delete(k);
   else if (k === ' ') { setSpeed(speed ? 0 : 1); ev.preventDefault(); }
   else if (k === 'r') setTool(tool === 'road' ? null : 'road');
+  else if (k === 'v' && ui.has?.('wall')) setTool(tool === 'wall' ? null : 'wall');
 });
 window.addEventListener('keyup', (ev) => keys.delete(ev.key.toLowerCase()));
 window.addEventListener('blur', () => keys.clear());

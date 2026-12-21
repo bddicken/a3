@@ -234,7 +234,8 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
   // and while Link waits for a squad to join (`linking`), instead of all those:
   //   { type: 'link', squad }     one of ours of the right kind: the chosen would join it
   //   { type: 'nolink', squad }   anything else (`squad`: one of ours that cannot be joined): linking is called off
-  function intent(p, hit, right = false) {
+  //   { type: 'raze', b }         a wall or a building of the enemy's (`bld`), with squads chosen: they would go at it
+  function intent(p, hit, right = false, bld = null) {
     if (B.over) return null;
     let u = hit !== undefined ? hit : p ? unitNear(p) : null;
     if (u && u.team !== me && !known(u.squad)) u = null; // an enemy still in the fog of war cannot be picked out
@@ -242,14 +243,22 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
     if (u && u.team === me && !right) return { type: 'select', squad: u.squad };
     if (!sel.size || B.ai[me]) return null;
     if (u && u.team !== me) return { type: 'attack', squad: u.squad };
+    if (bld && bld.state !== 'gone' && (bld.team || 0) !== me) return { type: 'raze', b: bld };
     return p ? { type: 'move', x: p.x, z: p.z } : null;
   }
 
   // With squads chosen any click is an order (shift: at the run); a click on one of ours chooses it instead.
   // True if the click meant something here.
-  function click(p, right, ev, hit) {
-    const it = intent(p, hit, right);
+  function click(p, right, ev, hit, bld = null) {
+    const it = intent(p, hit, right, bld);
     if (!it) return false;
+    if (it.type === 'raze') {
+      each((s) => B.raze(s, it.b), 'charge');
+      view.battleMark = null;
+      view.orderMark?.(it.b.cx, it.b.cz, true);
+      refresh();
+      return true;
+    }
     if (it.type === 'link') joinWith(it.squad);
     else if (it.type === 'nolink') { linking = false; audio.play('click'); refresh(); }
     else if (it.type === 'select') choose(it.squad, ev.shiftKey);
@@ -261,28 +270,29 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
   // soldier `hit`; or nowhere that matters (no arguments). The view lights what a click would touch (`battleHover`),
   // the pointer takes the shape of the order, and the tag beside it says it in words.
   let aimKey = '', tagW = 0, tagH = 0;
-  function hover(p, hit, at) {
-    let it = at ? intent(p, hit) : null;
+  function hover(p, hit, at, bld = null) {
+    let it = at ? intent(p, hit, false, bld) : null;
     if (it && it.type === 'select' && sel.has(it.squad) && sel.size === 1) it = null; // (already the one chosen: nothing to say)
     if (it && it.type === 'move') { const goal = B.destFor(p.x, p.z); it.x = goal.x; it.z = goal.z; } // (where they would really end up: not in the river)
-    view.battleHover = it && it.type === 'nolink' ? null : it; // (a squad the chosen would join is lit as one that would be chosen is)
+    view.battleHover = it && it.type === 'nolink' ? null : it && it.type === 'raze' ? { type: 'move', x: it.b.cx, z: it.b.cz, raze: true } : it; // (a squad the chosen would join is lit as one that would be chosen is)
     const type = it ? it.type : '', storm = !!at?.shift;
-    const key = !it ? '' : type === 'move' ? 'move' : !it.squad ? type : `${type}:${it.squad.id}:${it.squad.units.length}:${storm}:${sel.has(it.squad)}:${sel.size}`;
+    const key = !it ? '' : type === 'move' ? 'move' : type === 'raze' ? `raze:${it.b.id}` : !it.squad ? type : `${type}:${it.squad.id}:${it.squad.units.length}:${storm}:${sel.has(it.squad)}:${sel.size}`;
     if (key !== aimKey) {
       aimKey = key;
-      const cursor = type === 'link' ? 'select' : type === 'nolink' ? '' : type;
+      const cursor = type === 'link' ? 'select' : type === 'nolink' ? '' : type === 'raze' ? 'attack' : type;
       for (const t of ['attack', 'move', 'select']) field?.classList.toggle(`aim-${t}`, t === cursor);
       tag.hidden = !it;
-      tag.className = type;
+      tag.className = type === 'raze' ? 'attack' : type;
       if (it) {
         const s = it.squad, name = s ? `${named(s.kind, s.units.length)} · ${s.units.length}` : '';
         const want = kindWords(kindsOf(partners()), 'or', 'the same kind');
-        const [head, sub] = type === 'attack' ? [storm ? 'Click to storm' : 'Click to attack', `${name}${storm ? '' : ' <i>· Shift: storm</i>'}`]
+        const [head, sub] = type === 'raze' ? [`Click to attack the ${(it.b.def.short || it.b.def.name).toLowerCase()}`, it.b.def.gate ? '<i>Break it down to get in</i>' : it.b.def.wall ? '<i>A gate is quicker to break than a wall</i>' : '']
+          : type === 'attack' ? [storm ? 'Click to storm' : 'Click to attack', `${name}${storm ? '' : ' <i>· Shift: storm</i>'}`]
           : type === 'move' ? ['Click to march here', '']
           : type === 'link' ? ['Click to link', `${name} <i>· ${s.units.length + [...sel].reduce((n, o) => n + (o.kind === s.kind ? o.units.length : 0), 0)} strong once joined</i>`]
           : type === 'nolink' ? (s ? [`${named(s.kind)} cannot join`, `Click a squad of ${want}`] : [`Click a squad of ${want}`, '<i>A click here calls it off</i>'])
           : [storm ? (sel.has(s) ? 'Click to leave out' : 'Click to add') : 'Click to choose', name];
-        tag.innerHTML = `${svg(ICON[type])}<div><b>${head}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
+        tag.innerHTML = `${svg(ICON[type === 'raze' ? 'attack' : type])}<div><b>${head}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
         tagW = tag.offsetWidth; tagH = tag.offsetHeight;
       }
     }

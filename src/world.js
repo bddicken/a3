@@ -192,17 +192,17 @@ export const BUILDINGS = {
   },
   walltower: {
     name: 'Wall Tower', short: 'Tower', w: 1, h: 1, cost: { plank: 2, stone: 6 }, buildTime: 18, hp: 460, ring: true, tower: true,
-    shoot: { range: 9.5, period: 1.25, power: 54, speed: 14, h: 2.5 },
+    shoot: { range: 9.5, period: 1.25, power: 54, speed: 14, h: 3.1 },
     desc: 'A tower on the wall. Its archers shoot at any enemy within nine tiles. Can be raised on a wall already standing.',
   },
   bastion: {
     name: 'Great Tower', short: 'Great tower', w: 2, h: 2, cost: { plank: 5, stone: 12 }, buildTime: 30, hp: 780, ring: true, tower: true,
-    shoot: { range: 11, period: 0.9, power: 56, speed: 15, h: 3.2 },
+    shoot: { range: 11, period: 0.9, power: 56, speed: 15, h: 3.8 },
     desc: 'A great round tower for a corner of the wall: thicker, taller, and its archers shoot further and faster.',
   },
   keep: {
     name: 'Keep', w: 3, h: 3, cost: { plank: 12, stone: 26 }, buildTime: 60, hp: 1300, keep: true, tower: true,
-    shoot: { range: 11.5, period: 0.7, power: 58, speed: 15, h: 4.2 },
+    shoot: { range: 11.5, period: 0.7, power: 58, speed: 15, h: 5.0 },
     desc: 'The heart of a castle, and the last of it to fall. Its archers command everything within eleven tiles.',
   },
   palace: {
@@ -980,7 +980,7 @@ export class World {
 
     // the doorstep always becomes a road tile (a piece of wall has none: its stone is set down beside it)
     if (small) this.fortDoor(b);
-    else if (!team) {
+    else if (!team && !def.ring) {
       const ei = this.idx(b.ex, b.ez);
       if (instant) this.road[ei] = 2;
       else this.planRoad(b.ex, b.ez);

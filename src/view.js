@@ -17,6 +17,8 @@ import { campModel } from './camp.js';
 import { TEAMS, STATS, FALLEN } from './battle.js';
 import { iconPicture } from './icons.js';
 import { Scatter, Sight } from './cull.js';
+import { Walls } from './walls.js';
+import { setLivery } from './bld/livery.js';
 
 const PX = 24; // ground texture pixels per tile
 const BEYOND = 46; // how many tiles the country runs on past the map's edge, on a level where it does
@@ -296,7 +298,7 @@ export class View {
     const hg = new THREE.PlaneGeometry(0.92, 0.92);
     hg.rotateX(-Math.PI / 2);
     this.his = [];
-    for (let i = 0; i < 28; i++) {
+    for (let i = 0; i < 120; i++) { // (enough for a long run of wall being laid out)
       const h = new THREE.Mesh(hg, this.hiMat);
       h.visible = false;
       h.renderOrder = 10;
@@ -410,6 +412,7 @@ export class View {
     this.buildBeyond();
     this.buildTrees();
     this.buildRocks();
+    (this.walls ||= new Walls(this)).build();
     this.buildProps();
     this.buildDecor();
     this.paintGround();
@@ -1025,6 +1028,8 @@ export class View {
       soft(K, r.x + 0.5, r.z + 0.5, 0.85, 0.85, EARTH, 0.8);
     }
     for (const b of w.buildings) {
+      // (a wall has only the strip of trodden earth it stands on)
+      if (b.def.ring && b.w === 1) { soft(G, b.cx, b.cz, 0.68, 0.68, P.dirt, 0.8); soft(K, b.cx, b.cz, 0.68, 0.68, EARTH, 0.9); continue; }
       soft(G, b.cx, b.cz + 0.3, b.w / 2 + 0.75, b.h / 2 + 0.8, P.dirt, 0.92);
       soft(K, b.cx, b.cz + 0.3, b.w / 2 + 0.75, b.h / 2 + 0.8, EARTH, 1);
     }
@@ -1091,6 +1096,7 @@ export class View {
           }
         }
       for (const b of w.buildings) {
+        if (b.team || (b.def.ring && b.w === 1)) continue; // (no doorstep)
         if ((road[b.ez * N + b.ex] === 2) !== (cls === 2)) continue;
         ctx.moveTo((b.ex + 0.5) * s, (b.ez + 0.5) * s);
         ctx.lineTo((b.ex + 0.5) * s, (b.ez - 0.25) * s);
@@ -1513,13 +1519,16 @@ export class View {
 
   // ---------------------------------------------------------- buildings ----
 
-  model(type) {
-    let m = this.models.get(type);
+  // (`team`: the enemy's castle is the same stone in other colours: see bld/livery.js)
+  model(type, team = 0) {
+    const key = team ? `${type}@${team}` : type;
+    let m = this.models.get(key);
     if (!m) {
-      m = buildingModel(type);
+      setLivery(team);
+      try { m = buildingModel(type); } finally { setLivery(0); }
       weldParts(m.parts);
       for (const sp of m.spin || []) weldParts(sp.parts);
-      this.models.set(type, m);
+      this.models.set(key, m);
     }
     return m;
   }
@@ -1625,9 +1634,10 @@ export class View {
   syncBuildings() {
     const w = this.world;
     for (const b of w.buildings) {
+      if (b.def.wall) continue; // (the curtain wall is drawn all of a piece: walls.js)
       let v = this.bviews.get(b.id);
       if (!v) {
-        const model = this.model(b.type);
+        const model = this.model(b.type, b.team || 0);
         const baseY = w.heightAt(b.cx, b.cz);
         v = { model, baseY, done: true, smokeT: Math.random() };
         if (b.state === 'site') {
@@ -1684,6 +1694,8 @@ export class View {
           v.pop = 0;
         }
       }
+      // a gate stands across the wall it is set in, whichever way that runs
+      if (b.def.gate && v.fortRev !== w.fortRev) { v.fortRev = w.fortRev; const ry = w.gateTurned(b) ? Math.PI / 2 : 0; if (v.mesh.rotation.y !== ry) { v.mesh.rotation.y = ry; v.mesh.updateMatrix(); v.mesh.traverse((o) => { o.matrixWorldNeedsUpdate = true; }); } }
       // the workshop's bench, block or anvil outside its door
       if (v.done && v.station === undefined) v.station = this.stationObject(b);
       if (v.station) v.station.scale.setScalar(this.unitScale / 3.5);
@@ -1693,6 +1705,15 @@ export class View {
   // A building pulled down: its model, scaffolding and bench go, in a cloud of dust.
   razeBuilding(b, sacked = false) {
     const v = this.bviews.get(b.id);
+    if (!v && b.def.wall) {
+      // (a piece of the curtain wall: there is no model of its own to take away, only the dust of its going)
+      const y = this.world.heightAt(b.cx, b.cz);
+      for (let i = 0; i < 4; i++) this.dust(b.x + Math.random(), y + 0.2 + Math.random() * 0.8, b.z + Math.random(), 0.5 + Math.random() * 0.5, '#d9d2b8', 0.36);
+      if (sacked) this.spray(b.cx, y + 0.6, b.cz, 14, FLAKES, { up: 1.6, speed: 1.5, size: 0.05 });
+      if (this.selFor === b) this.setSelection(null);
+      this.sound('crash', b.cx, b.cz);
+      return;
+    }
     if (!v) return;
     this.dyn.remove(v.mesh);
     if (v.scaffold) this.dyn.remove(v.scaffold);
@@ -1723,7 +1744,7 @@ export class View {
     const groups = [];
     for (const v of this.bviews.values()) groups.push(v.mesh);
     const hit = raycaster.intersectObjects(groups, true)[0];
-    if (!hit) return null;
+    if (!hit) return this.walls.pick(raycaster.ray);
     let o = hit.object;
     while (o && !o.userData.building) o = o.parent;
     return o ? o.userData.building : null;
@@ -2941,6 +2962,14 @@ export class View {
     for (let k = 1; k < this.his.length; k++) this.his[k].visible = false;
   }
 
+  // A run of wall being laid out: every tile it would take, lit for whether a wall can go there.
+  setPlan(tiles) {
+    if (this.ghost) this.ghost.visible = false;
+    let k = 0;
+    for (const t of tiles) this.placeHi(k++, t.x, t.z, t.ok ? this.hiMat : this.hiMatBad);
+    for (; k < this.his.length; k++) this.his[k].visible = false;
+  }
+
   clearGhost() {
     if (this.ghost) this.ghost.visible = false;
     for (const h of this.his) h.visible = false;
@@ -3016,6 +3045,7 @@ export class View {
     }
 
     this.syncBuildings();
+    this.walls.update(this.eye);
     this.syncUnits(dt);
     if (w.battle) this.syncBattle(dt, cam);
     if (w.scenario !== 'battle') this.greetings(dt);

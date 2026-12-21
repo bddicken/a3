@@ -979,3 +979,6 @@ export function market() {
   banner(g, -1.32, 0, 1.3, 1.05, { ry: 0.35 });
   return { parts: g.build({ grime: 0.25 }), height: top, smoke: null };
 }
+
+// (the pieces above that the castle's buildings are made of as well: see castle.js, keep.js, palace.js)
+export { onFace, stoneBox, hipSlope, hipRoof, parapet, roundStone, roundCrown, coneRoof, hangingSign, bench, fireBasket, brazier, cresset, bell, weaponRack, planter, shieldOn, boards };
