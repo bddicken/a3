@@ -1,4 +1,5 @@
-// The campaign's levels, in order: what each is called, what it asks of the player, and where the camera starts.
+// The campaign's levels, in order: what each is called, what it asks of the player (`brief`: four to eight lines of
+// verse, one to a line, that still name the work to be done), and where the camera starts.
 // (No pictures or pages here, so that tools/level-sim.mjs can read the same list the game does.)
 // A goal is one of:
 //   { build: type, n }       so many finished buildings of a kind (one, unless it says)
@@ -17,7 +18,7 @@ const RIDERS = ['scout', 'knight'], IRON = ['swordsman', 'pikeman', 'crossbowman
 export const LEVELS = {
   1: {
     id: 1, n: 'I', name: 'The First Hearth', scenario: 'level1',
-    brief: 'Raise a village that feeds itself.',
+    brief: "Fell trees, saw planks, and quarry stone,\nand lay a road to call your own.\nThen farm and mill and bake the bread\nuntil the inn sees all are fed.",
     cam: { tx: 33.5, tz: 36, yaw: 0.36, pitch: 0.59, dist: 30 },
     menuCam: { tx: 31, tz: 37, yaw: 0.7, pitch: 0.42, dist: 46 },
     goals: [
@@ -28,7 +29,7 @@ export const LEVELS = {
   },
   2: {
     id: 2, n: 'II', name: "Raiders' Ford", scenario: 'level2',
-    brief: 'Arm the village and drive the raiders from their camp across the river.',
+    brief: "Raiders camp across the ford,\nand bread alone will turn no sword.\nKeep pigs, tan hides, arm twelve to fight,\nthen cross and break their camp outright.",
     cam: { tx: 30.5, tz: 41.5, yaw: 0.3, pitch: 0.59, dist: 34 },
     menuCam: { tx: 31, tz: 41, yaw: 0.8, pitch: 0.5, dist: 40 }, // (close on the village: the rest of the vale is still in the fog of war)
     goals: [
@@ -38,7 +39,7 @@ export const LEVELS = {
   },
   3: {
     id: 3, n: 'III', name: 'Iron in the Hills', scenario: 'level3',
-    brief: 'Robbers in mail hold the pass, and they will come down to see what your smoke is. Dig coal and iron from the seams in the hillside, forge arms to match theirs, and clear them out.',
+    brief: "Robbers in mail hold the pass up high,\nand smoke will draw them by and by.\nDig coal and iron, smelt, and smith\narms for twelve to rout them with.",
     cam: { tx: 22, tz: 43, yaw: 0.3, pitch: 0.6, dist: 36 },
     menuCam: { tx: 22, tz: 43, yaw: 0.75, pitch: 0.5, dist: 42 },
     goals: [
@@ -48,14 +49,14 @@ export const LEVELS = {
   },
   4: {
     id: 4, n: 'IV', name: 'The Causeways', scenario: 'level4',
-    brief: 'Raiders are coming over the fen, by one causeway and then by both. Build watchtowers, arm the village, and beat off five raids.',
+    brief: "Two causeways cross the fen to you,\nand raiders come by one, then two.\nRaise two watchtowers, arm eight men,\nand beat five raids back to the fen.",
     cam: { tx: 31, tz: 39, yaw: 0.3, pitch: 0.62, dist: 42 },
     menuCam: { tx: 32, tz: 34, yaw: 0.8, pitch: 0.5, dist: 54 },
     goals: [{ build: 'watchtower', n: 2 }, { build: 'barracks' }, { muster: 8 }, { waves: 5 }],
   },
   5: {
     id: 5, n: 'V', name: 'The Dry Marches', scenario: 'level5',
-    brief: 'Bare hills, no water, and horsemen who burn what they can reach. Strike gold, raise riders of your own, and break their camp.',
+    brief: "Horsemen burn what stands alone\nin these dry hills of dust and stone.\nMine gold, mint coin, and stable horse:\nsix riders break their camp by force.",
     cam: { tx: 20, tz: 43, yaw: 0.3, pitch: 0.6, dist: 36 },
     menuCam: { tx: 20, tz: 44, yaw: 0.8, pitch: 0.5, dist: 40 },
     goals: [
@@ -65,35 +66,35 @@ export const LEVELS = {
   },
   6: {
     id: 6, n: 'VI', name: 'The Winter Pass', scenario: 'level6', march: true,
-    brief: 'No village this time: one company, snow, and three positions to carry before the pass is open. Fresh men are a long way behind you.',
+    brief: "No village here, no fresh recruits:\none company in frozen boots.\nThree posts bar the pass: take all three,\nand spend your soldiers sparingly.",
     cam: { tx: 13, tz: 52, yaw: 0.55, pitch: 0.62, dist: 32 },
     menuCam: { tx: 13, tz: 52, yaw: 1.0, pitch: 0.5, dist: 36 },
     goals: [{ camp: 0 }, { camp: 1 }, { camp: 2 }],
   },
   7: {
     id: 7, n: 'VII', name: "The King's Tithe", scenario: 'level7', late: 'The ship has sailed without the tithe',
-    brief: "The king's ship lies off the beach, and his steward calls for the tithe one thing at a time: fish first, then bread, wine, sausages and gold. Have each ready by its hour.",
+    brief: "The king's ship waits upon the tide,\nand his steward will not be denied:\nfirst fish, then bread, wine, sausage, gold,\neach in store by the hour told.",
     cam: { tx: 28, tz: 35, yaw: 0.3, pitch: 0.6, dist: 36 },
     menuCam: { tx: 30, tz: 32, yaw: 0.9, pitch: 0.44, dist: 56 },
     goals: [{ due: 0 }, { due: 1 }, { due: 2 }, { due: 3 }, { due: 4 }], // (what each is, and by when: src/levels/level7.js)
   },
   8: {
     id: 8, n: 'VIII', name: 'Two Banners', scenario: 'level8',
-    brief: 'Two war bands have camped in the crags, and each sends raiders until its camp is broken. Hold the village, and choose which to break first: each holds captives and stores worth having.',
+    brief: "Two banners fly among the crags,\nand raiders march beneath both flags.\nGuard home, and choose which first to break:\nboth camps hold captives and stores to take.",
     cam: { tx: 30, tz: 43, yaw: 0.3, pitch: 0.6, dist: 40 },
     menuCam: { tx: 30, tz: 44, yaw: 0.8, pitch: 0.5, dist: 42 },
     goals: [{ camp: 0 }, { camp: 1 }],
   },
   9: {
     id: 9, n: 'IX', name: 'The Siege of Harrowgate', scenario: 'level9',
-    brief: 'The whole host is coming down on the town, road by road. Hold Harrowgate through eight assaults: the storehouse must not burn. Word has gone to the king.',
+    brief: "Road by road the host comes down\non Harrowgate, the hilltop town.\nThrough eight assaults the storehouse must stand.\nHold on: the king has word in hand.",
     cam: { tx: 32, tz: 35, yaw: 0.3, pitch: 0.64, dist: 48 },
     menuCam: { tx: 32, tz: 35, yaw: 0.8, pitch: 0.46, dist: 60 },
     goals: [{ waves: 8 }],
   },
   10: {
     id: 10, n: 'X', name: "The Warlord's Hold", scenario: 'level10',
-    brief: 'Carry the war to him. Take the ford, scatter his horsemen, and storm the hold on the hill. He raids while you prepare, and he answers every camp you take.',
+    brief: "Carry the war to the warlord's door:\ntake the ford on the farther shore,\nscatter his horse, storm the hold on the hill.\nHe answers each loss, and he raids you still.",
     cam: { tx: 16, tz: 45, yaw: 0.3, pitch: 0.6, dist: 40 },
     menuCam: { tx: 15, tz: 46, yaw: 0.8, pitch: 0.5, dist: 40 },
     goals: [{ camp: 0 }, { camp: 1 }, { camp: 2 }],

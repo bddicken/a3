@@ -2218,16 +2218,20 @@ export class View {
     g.mat('iron', '#d2ae4a').sphere(0, 1.07, 0, 0.026);
     const pole = toObject(g.build(), this.mats);
     const c = new Geo(905 + s.team, { uvMul: 1 / 3.5 });
+    // (the cloth hangs down from its top edge, which is where it is set on the pole: a chosen squad's is made taller
+    // by letting it down, not by lifting it off the pole's head. A box is placed by its foot.)
+    const FH = 0.2, BAND = 0.028, IN = 0.018, MARK = 0.09;
     for (let i = 0; i < 6; i++) {
       const x = 0.0283 + i * 0.0567;
-      c.mat('flag', T.color).box(x, 0.82, 0, 0.058, 0.2, 0.008);
-      c.mat('flag', T.trim).box(x, 0.92, 0, 0.058, 0.03, 0.01);
-      c.box(x, 0.72, 0, 0.058, 0.03, 0.01);
+      c.mat('flag', T.color).box(x, -FH, 0, 0.058, FH, 0.008);
+      c.mat('flag', T.trim).box(x, -IN - BAND, 0, 0.058, BAND, 0.01); // a stripe along the top of the cloth,
+      c.box(x, -FH + IN, 0, 0.058, BAND, 0.01);                       // and one along the foot
     }
     const kindMark = { militia: 1, axeman: 2, swordsman: 3, spearman: 1, pikeman: 2, bowman: 1, crossbowman: 2, scout: 1, knight: 3 }[s.kind] || 1;
-    for (let i = 0; i < kindMark; i++) c.mat('flag', T.trim).box(0.1 + i * 0.07, 0.82, 0, 0.035, 0.09, 0.012, { rz: Math.PI / 4 });
+    for (let i = 0; i < kindMark; i++) c.mat('flag', T.trim).box(0.1 + i * 0.07, -(FH + MARK) / 2, 0, 0.035, MARK, 0.012, { rz: Math.PI / 4 }); // (between the stripes)
     c.fly('flag', 0, 0.34, 0.03);
     const cloth = toObject(c.build(), this.mats);
+    cloth.position.y = 1.02;
     const o = new THREE.Group();
     o.add(pole, cloth);
     o.userData.cloth = cloth;
