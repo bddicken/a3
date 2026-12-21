@@ -20,6 +20,10 @@ export const DUES = [{ res: 'fish', n: 40, by: 480 }, { res: 'bread', n: 50, by:
 
 export default {
   centre: HOME, inland: false, apron: true,
+  // Late in the day: the sun stands low over the sea to the west, the shadows are long and the light is warm
+  // (the ship sails with the tide, and the day is nearly done). Turned as far west as the view goes, the camera
+  // looks into the sun's glare on the water.
+  look: { time: 0.045 },
   height(w, x, z) {
     const u = inland(w, x, z);
     let h = 0.9 + (fbm(w.nH, x * 0.05 + 81, z * 0.05 + 5, 3) - 0.5) * 0.9;
