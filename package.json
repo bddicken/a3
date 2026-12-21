@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --port 5183 --strictPort",
     "build": "vite build",
+    "build:site": "vite build --base=/a3/ --outDir dist/a3 --emptyOutDir",
     "test": "node --test tools/",
     "bake:audio": "node tools/bake-audio.mjs"
   },

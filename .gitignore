@@ -3,3 +3,5 @@ dist
 # local tool settings and working screenshots
 .claude/
 preview/
+.vercel
+.env*
