@@ -12,7 +12,7 @@ const RIVER = [[-6, 19], [8, 21], [15, 28], [14, 40], [20, 50], [32, 54.5], [44,
 const FORD = [32, 54.5];
 const KNOLLS = [[19.5, 23, 8, 3.9], [44.8, 23, 8, 3.9], [6, 52, 6, 3.2], [58, 54, 6, 3.2], [8, 6, 7, 3.4], [57, 7, 7, 3.4]];
 const NORTH = [32.5, 5.5], SOUTH = [32.5, 60.5];
-const CLEAR = [[HOME.x, HOME.z, 10.5], [32, 29, 6], [27, 23, 4], [37, 23, 4], [FORD[0], FORD[1], 4.5], [NORTH[0], NORTH[1], 5], [SOUTH[0], SOUTH[1], 3.5]];
+const CLEAR = [[HOME.x, HOME.z, 10.5], [32, 29, 6], [27, 23, 4], [37, 23, 4], [FORD[0], FORD[1], 4.5], [NORTH[0], NORTH[1], 9], [SOUTH[0], SOUTH[1], 7]];
 const knolls = (w, x, z) => KNOLLS.reduce((m, [cx, cz, r, h]) => m + w.blob(x, z, cx, cz, r) * h, 0);
 const riverAt = (w, x, z) => path(x, z, RIVER) + rag(w, x, z, 0.25) * 0.8;
 
@@ -22,7 +22,7 @@ const RAIDS = [
   { at: 560, from: NORTH, way: 'north', band: [['militia', 10, 5], ['axeman', 6, 3]] },
   { at: 820, from: SOUTH, way: 'ford', band: [['axeman', 10, 5], ['spearman', 6, 3], ['bowman', 6, 3]], say: 'Raiders are wading the ford!' },
   { at: 1100, from: NORTH, way: 'north', band: [['axeman', 12, 4], ['swordsman', 6, 3], ['spearman', 6, 3], ['bowman', 8, 4], ['ram', 1, 1]], say: 'Raiders from the north, and they have brought a ram!' },
-  { at: 1400, from: NORTH, way: 'north', band: [['swordsman', 8, 4], ['axeman', 12, 4], ['bowman', 8, 4], ['ram', 1, 1], ['catapult', 2, 2]], say: 'They are back with catapults, which throw from beyond your towers. Ride out and break them!',
+  { at: 1400, from: NORTH, way: 'north', band: [['swordsman', 8, 4], ['axeman', 12, 4], ['bowman', 8, 4], ['ram', 1, 1], ['catapult', 1, 1]], say: 'They are back with a catapult, which throws from beyond your towers. Sally out and break it!',
     also: [{ from: SOUTH, way: 'ford', band: [['axeman', 10, 5], ['spearman', 8, 4]] }] },
 ];
 
@@ -72,6 +72,12 @@ export default {
     army(w, opts.army || [['bowman', 6, 6, 33.5, 33.5, Math.PI], ['spearman', 6, 6, 33.5, 32.2, Math.PI]]);
     w._raidPlan = opts.raids || RAIDS;
   },
-  tick(w) { raids(w, w._raidPlan); },
+  tick(w) {
+    raids(w, w._raidPlan);
+    // where the walls want to go, pointed out as the level opens (a click on the news turns the camera there)
+    const sc = w.script;
+    if (!sc.neck && w.clock >= 22) { sc.neck = true; w.note('The neck: a wall from crag to crag here, with a gate in it, shuts the north', 32.5, 23.5, 'news'); }
+    if (!sc.ford && w.clock >= 46) { sc.ford = true; w.note('The ford: a short wall along this bank shuts the south. Drag the wall across; a palisade is quicker, stone is stronger', FORD[0], FORD[1] - 3, 'news'); }
+  },
   nextRaid: (w) => nextRaid(w, w._raidPlan),
 };

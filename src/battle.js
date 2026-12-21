@@ -202,6 +202,8 @@ export class Battle {
       const off = (i - (list.length - 1) / 2) * 4.4;
       const p = this.openNear(from.x + rx * off, from.z + rz * off);
       const s = this.addSquad(1, kind, n, p.x, p.z, dir, Math.min(cols, n));
+      // (nobody falls in on the far side of a thicket from the rest of the squad, to be left behind there)
+      for (const u of s.units) if (!this.clear(p.x, p.z, u.x, u.z)) { u.x = p.x + (this.rng() - 0.5) * 0.4; u.z = p.z + (this.rng() - 0.5) * 0.4; }
       s.raid = { x: to.x, z: to.z };
       s.wave = wave.id;
       wave.n += n;

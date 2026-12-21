@@ -317,7 +317,7 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
     if (b.hp !== undefined && b.hp < world.maxHp(b) - 1) html += `<p class="warn">${WARN}<span>${world.time - (b.hitT || 0) < 12 ? 'Under attack' : 'Being mended'}: ${Math.max(0, Math.round((b.hp / world.maxHp(b)) * 100))}% of it stands.${b === world.store ? ' If the storehouse burns, the village is lost.' : ''}</span></p>`;
     if (b.team) {
       html += `<div class="state wait">The enemy's</div>`;
-      if (d.tower) html += kv('Its archers reach', `${Math.round((d.shoot || { range: 9 }).range)} tiles`);
+      if (d.tower) html += kv('Its archers reach', `${Math.floor((d.shoot || { range: 9 }).range)} tiles`);
     } else if (b.state === 'site') {
       frac = b.progress;
       html += `<h3>Under construction</h3><div class="bar"><i></i></div>` + goods(Object.keys(d.cost), (r) => b.delivered[r], (r) => d.cost[r]);
@@ -361,7 +361,7 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
             step(r, 1, '+', 'Ask for one more (Shift: five)', n >= MAX_ORDER) + '</div>';
         }).join('') + '</div><p class="note">Whatever is asked for is made and supplied first.</p>';
       }
-      if (d.tower && d.shoot) html += kv('Its archers reach', `${Math.round(d.shoot.range)} tiles`);
+      if (d.tower && d.shoot) html += kv('Its archers reach', `${Math.floor(d.shoot.range)} tiles`);
       if (d.ring || d.keep) html += kv('Strength', `${Math.round(b.hp ?? world.maxHp(b))} / ${world.maxHp(b)}`);
       if (d.tax) {
         frac = b.work / d.tax;

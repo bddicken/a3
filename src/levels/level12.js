@@ -10,7 +10,7 @@ const HOME = { x: 36.5, z: 28.5, r: 18 };
 const BACK = [[6, 6], [20, 5], [36, 3], [52, 6], [60, 16], [62, 30]]; // the mountain behind and beside the castle
 const SOUTH = [36.5, 60.5], WEST = [3.5, 27.5], EAST = [58.5, 52.5];
 const ROADS = [SOUTH, WEST, EAST];
-const CLEAR = [[HOME.x, HOME.z, 21], [SOUTH[0], SOUTH[1], 5], [WEST[0], WEST[1], 5], [EAST[0], EAST[1], 5], [36, 50, 8]];
+const CLEAR = [[HOME.x, HOME.z, 21], [SOUTH[0], SOUTH[1], 9], [WEST[0], WEST[1], 9], [EAST[0], EAST[1], 8], [36, 50, 8]]; // (room at each road's end for a host to draw up)
 const KNOLLS = [[12, 46, 6, 3.4], [20, 58, 5, 3.0], [52, 60, 5, 3.0], [6, 14, 6, 3.4]];
 const road = (x, z) => Math.max(1 - smoothstep(3, 7.5, seg(x, z, 36.5, 44, SOUTH[0], SOUTH[1])), 1 - smoothstep(3, 7.5, seg(x, z, 16, 27.5, WEST[0], WEST[1])), 1 - smoothstep(3, 7, seg(x, z, 40, 50, EAST[0], EAST[1])));
 const hills = (w, x, z) => ridge(w, x, z, BACK, 9, 7.2) + KNOLLS.reduce((m, [cx, cz, r, h]) => m + w.blob(x, z, cx, cz, r) * h, 0);
@@ -18,18 +18,20 @@ const hills = (w, x, z) => ridge(w, x, z, BACK, 9, 7.2) + KNOLLS.reduce((m, [cx,
 // the curtain: from the crags in the north-west, down the west side, along the south and up the east to the crags again
 export const WALLS = [[18, 11], [18, 36], [24, 42], [48, 42], [54, 36], [54, 21]];
 const WAY = new Map([[SOUTH, 'valley road'], [WEST, 'western ramp'], [EAST, 'east']]);
-// (Set with tools/level-sim.mjs.)
+// (Set with tools/level-sim.mjs: some three hundred and eighty men and a dozen engines in all. A bot that recruits
+// what the castle can arm and sallies at whatever comes within reach holds it three times in four, with a third
+// of its soldiers left; one that recruits nobody is overrun by the fifth assault.)
 const RAIDS = [
   { at: 150, from: SOUTH, band: [['axeman', 12, 4], ['militia', 10, 5], ['bowman', 8, 4]] },
-  { at: 400, from: SOUTH, band: [['axeman', 14, 5], ['spearman', 8, 4], ['bowman', 10, 5], ['ram', 1, 1]], say: 'They are coming up the valley road with a ram!' },
-  { at: 680, from: WEST, band: [['swordsman', 10, 5], ['axeman', 12, 4], ['crossbowman', 8, 4], ['ram', 1, 1]], say: 'The western ramp! Swordsmen, and another ram',
-    also: [{ from: SOUTH, band: [['catapult', 1, 1], ['spearman', 8, 4]] }] },
-  { at: 980, from: SOUTH, band: [['swordsman', 12, 4], ['axeman', 14, 5], ['bowman', 12, 4], ['ram', 2, 2], ['catapult', 2, 2]], say: 'Catapults on the valley road: they will bring the gate towers down unless they are stopped',
-    also: [{ from: EAST, band: [['scout', 8, 4], ['axeman', 10, 5]] }] },
-  { at: 1300, from: WEST, band: [['swordsman', 12, 4], ['pikeman', 10, 5], ['crossbowman', 10, 5], ['ram', 2, 2], ['catapult', 1, 1]],
-    also: [{ from: SOUTH, band: [['axeman', 16, 4], ['spearman', 10, 5], ['bowman', 12, 4], ['ram', 1, 1]] }] },
-  { at: 1660, from: SOUTH, band: [['knight', 4, 4], ['swordsman', 12, 4], ['crossbowman', 12, 4], ['axeman', 14, 5], ['ram', 2, 2], ['catapult', 2, 2]], say: 'The whole host is on the move, by every road!',
-    also: [{ from: WEST, band: [['swordsman', 10, 5], ['pikeman', 8, 4], ['bowman', 10, 5], ['ram', 1, 1]] }, { from: EAST, band: [['scout', 8, 4], ['axeman', 12, 4], ['militia', 10, 5]] }] },
+  { at: 400, from: SOUTH, band: [['axeman', 12, 4], ['spearman', 8, 4], ['bowman', 8, 4], ['ram', 1, 1]], say: 'They are coming up the valley road with a ram!' },
+  { at: 680, from: WEST, band: [['swordsman', 8, 4], ['axeman', 10, 5], ['crossbowman', 6, 3], ['ram', 1, 1]], say: 'The western ramp! Swordsmen, and another ram',
+    also: [{ from: SOUTH, band: [['catapult', 1, 1], ['spearman', 6, 3]] }] },
+  { at: 980, from: SOUTH, band: [['swordsman', 10, 5], ['axeman', 12, 4], ['bowman', 8, 4], ['ram', 1, 1], ['catapult', 2, 2]], say: 'Catapults on the valley road: they will bring the gate towers down unless they are stopped',
+    also: [{ from: EAST, band: [['scout', 6, 3], ['axeman', 8, 4]] }] },
+  { at: 1300, from: WEST, band: [['swordsman', 12, 4], ['pikeman', 8, 4], ['crossbowman', 10, 5], ['ram', 1, 1], ['catapult', 1, 1]],
+    also: [{ from: SOUTH, band: [['axeman', 12, 4], ['spearman', 8, 4], ['bowman', 8, 4], ['ram', 1, 1]] }] },
+  { at: 1660, from: SOUTH, band: [['knight', 4, 4], ['swordsman', 14, 5], ['crossbowman', 10, 5], ['axeman', 14, 5], ['ram', 2, 2], ['catapult', 2, 2]], say: 'The whole host is on the move, by every road!',
+    also: [{ from: WEST, band: [['swordsman', 10, 5], ['pikeman', 6, 3], ['bowman', 8, 4], ['ram', 1, 1]] }, { from: EAST, band: [['scout', 8, 4], ['axeman', 10, 5], ['militia', 8, 4]] }] },
 ];
 for (const r of RAIDS) for (const a of [r, ...(r.also || [])]) a.way = WAY.get(a.from);
 
@@ -93,7 +95,7 @@ export default {
   tick(w) {
     raids(w, w._raidPlan);
     const sc = w.script;
-    if (!sc.relief && w.clock >= 1500) {
+    if (!sc.relief && w.clock >= 1320) {
       sc.relief = true;
       relief(w, [['knight', 8, 4], ['swordsman', 10, 5], ['crossbowman', 8, 4]], 36.5, 38.6, 0);
       w.note("The king's men have come over the mountain by the goat tracks: eight knights, ten swordsmen and eight crossbowmen stand in the lower ward", 36.5, 38.6, 'good');

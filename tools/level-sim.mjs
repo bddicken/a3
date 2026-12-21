@@ -152,7 +152,7 @@ function play(seed) {
     // on its list it draws them all up short of it, goes in together, and comes home again to mend and recruit
     const raiders = B.squads.filter((s) => s.team === 1 && s.raid && s.units.length);
     const mine = B.squads.filter((s) => s.team === 0 && s.units.length);
-    const strength = B.alive(0), threat = raiders.filter((r) => Math.hypot(r.cx - home.x, r.cz - home.z) < 24 || (STATS[r.kind].engine && Math.hypot(r.cx - home.x, r.cz - home.z) < 44)); // (an engine is ridden down where it stands, before it has the towers down)
+    const strength = B.alive(0), threat = raiders.filter((r) => Math.hypot(r.cx - home.x, r.cz - home.z) < 24 || (STATS[r.kind].engine && (opt.hunt || !raiders.some((o) => !STATS[o.kind].engine && Math.hypot(o.cx - r.cx, o.cz - r.cz) < 12)))); // (an engine left without an escort is ridden down wherever it stands)
     const standTo = () => {
       const posts = bot.posts || [[home.x, home.z + 4]];
       mine.forEach((s, i) => { const p = posts[i % posts.length], x = p[0] + ((i / posts.length) | 0) * 2.5 - 2, z = p[1] + ((i / posts.length) | 0) % 2; if (s.order === 'hold' && Math.hypot(s.cx - x, s.cz - z) > 4) B.move(s, x, z, Math.PI); });
@@ -160,8 +160,21 @@ function play(seed) {
     if (phase === 'sack') continue;
     if (threat.length) {
       if (phase !== 'home') { phase = 'home'; B.ai[0] = false; say(t, `called home with ${strength}`); for (const s of mine) B.halt(s); }
+      const walled = bot.hold ? w.walledIn(0) : null;
       for (const s of mine) {
         let near = null, nd = Infinity;
+        if (bot.hold) {
+          // Behind walls: the archers shoot from where they stand, the foot keep to their posts and go only for
+          // whoever is through the wall or right under it, and the riders go out after the engines.
+          const st = STATS[s.kind], at = (r) => Math.hypot(r.cx - s.cx, r.cz - s.cz);
+          if (st.engine) continue;
+          if (st.ranged) { if (s.order === 'attack' || s.order === 'charge') B.halt(s); continue; }
+          const prey = threat.filter((r) => (st.mounted && STATS[r.kind].engine) || walled[Math.floor(r.cz) * 64 + Math.floor(r.cx)] || at(r) < 6);
+          for (const r of prey) { const d = at(r) - (st.mounted && STATS[r.kind].engine ? 30 : 0); if (d < nd) { nd = d; near = r; } }
+          if (near) { if (s.target !== near || (s.order !== 'attack' && s.order !== 'charge')) B.attack(s, near, true); }
+          else if (s.order === 'attack' || s.order === 'charge') B.halt(s);
+          continue;
+        }
         for (const r of threat) { const d = Math.hypot(r.cx - s.cx, r.cz - s.cz); if (d < nd) { nd = d; near = r; } }
         if (near && s.target !== near) B.attack(s, near, !STATS[s.kind].ranged && nd < 7);
       }
