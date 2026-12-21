@@ -2272,10 +2272,6 @@ export class View {
     return g;
   }
 
-  // A sprite of smoke or dust: each fades by itself, so each has a material of its own (kept and used again, see puffMats).
-  puffSprite() {
-    const mat = this.puffMats.pop() || this.mats.puff.clone();
-    mat.color.copy(this.mats.puff.color);
   // The shaders that things fade from one model to another with (fade.js) are made as soon as there is something
   // that may: `warmLater`, given by the game, has the renderer make them without the picture waiting.
   warmFades() {
@@ -2285,6 +2281,10 @@ export class View {
     else w.done();
   }
 
+  // A sprite of smoke or dust: each fades by itself, so each has a material of its own (kept and used again, see puffMats).
+  puffSprite() {
+    const mat = this.puffMats.pop() || this.mats.puff.clone();
+    mat.color.copy(this.mats.puff.color);
     mat.rotation = Math.random() * 6.3;
     mat.opacity = 0;
     return new THREE.Sprite(mat);
@@ -3068,19 +3068,19 @@ export class View {
 
   update(dt, cam, realDt = dt) {
     const w = this.world;
+    this.sight.now = performance.now() / 1000; // (by the clock on the wall: a model fades into the next as fast whatever the game's pace)
     {
       const cp = Math.cos(cam.pitch);
       (this.eye ||= new THREE.Vector3()).set(cam.tx + Math.sin(cam.yaw) * cp * cam.dist, Math.sin(cam.pitch) * cam.dist, cam.tz + Math.cos(cam.yaw) * cp * cam.dist);
     }
-    this.sight.now = performance.now() / 1000; // (by the clock on the wall: a model fades into the next as fast whatever the game's pace)
     // what the camera sees this frame, and how far shadows reach into it (`camera` is set by the game; without one, everything is drawn)
     // and how far off a thing one unit across is `small` pixels in the picture (quality.js): past that, in proportion,
     // the small pieces of buildings, trees and bushes are left out
+    this.warmFades();
     if (this.camera) this.sight.look(this.camera, this.lighting.sun.castShadow ? this.lighting.dir : null,
       (this.renderer.domElement.height * this.camera.projectionMatrix.elements[5]) / (2 * (this.q?.small ?? 3)));
 
     this.updateShroud(realDt);
-    this.warmFades();
 
     if (w.terrainDirty) {
       w.terrainDirty = false;
