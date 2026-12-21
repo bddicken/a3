@@ -35,6 +35,7 @@ npm run dev     # http://localhost:5183
 | --- | --- |
 | `npm run dev` | Dev server on port 5183 |
 | `npm run build` | Production build to `dist/` |
+| `npm run build:site` | The build published at [benjdd.com/a3](https://benjdd.com/a3/): Vercel runs it on every push to `main` |
 | `npm test` | Tests in `tools/` |
 | `npm run bake:audio` | Re-bake the synthesized audio |
 
