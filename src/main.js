@@ -658,6 +658,7 @@ function frame(now) {
 
   updateCamera(dt);
   updateAim();
+  view.allRound = !!campaign?.menu; // (behind the title menu the land turns, and buildings are seen from behind: nowhere else)
   view.update(dt * pace, cam, dt);
   post.render(view.lighting);
   if (peopleIn && drawn >= 2 && !view.unmade) { post.warm(); post.warm(view.warmObjects()); peopleIn(); peopleIn = null; } // (behind the loading screen still)

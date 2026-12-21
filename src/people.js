@@ -61,15 +61,22 @@ const BUILD = [[1.0, 0.98], [1.06, 0.95], [0.97, 1.0], [1.03, 0.97]];
 // The body itself (see physique.js) is modelled at its true size; what is hung on the hips and worn on the legs and head is scaled to it.
 const FIT = { hips: [0.9, 0.76], chest: null, arm: null, fore: null, thigh: null, shin: 1.14, foot: 1.12, head: 1.06 };
 
-// Every figure is built twice: in full, and (LOW) as a lighter model for when
+// Every figure is built three times: in full, and (LOW = 1) as a lighter model for when
 // it is too far away for the small things to show. The light one leaves out
 // studs, laces and thin straps, rounds everything with fewer sides, and goes in
 // a single plain material (ALB gives how dark each real material would look).
-let LOW = false, ALB = null;
+// And once more (LOW = 2) for when it is a few dozen pixels tall and no more: the distant
+// model keeps what gives a figure its outline and its colours (the body, its clothes, its
+// hat, what it holds) and nothing under some centimetres across, in the fewest sides that
+// still look round from there. The shadow is cast from it too, wherever the full model is not showing.
+let LOW = 0, ALB = null;
 const _lc = new THREE.Color();
-const mk = (seed) => {
+// (`held`: what a figure has in its hands, which is how its trade is known from far off: the distant model
+// rounds that off like the rest, and leaves none of it out)
+const mk = (seed, held = false) => {
   const g = new Geo(seed, { jitter: 0.05, uvMul: S });
-  const { torus, mat, sphere, rod, lathe } = g;
+  g.held = held;
+  const { torus, mat, sphere, rod, lathe, cyl, beam } = g;
   if (!LOW) {
     g.torus = (x, y, z, r, tube, o = {}) => torus.call(g, x, y, z, r, tube, { tubeSeg: tube <= 0.012 ? 4 : 5, ...o }); // straps and rings need few sides at this size
     return g;
@@ -88,8 +95,28 @@ const mk = (seed) => {
   g.rod = (a, b, r0, r1 = r0, o = {}) => (Math.max(r0, r1) <= 0.011 ? g : rod.call(g, a, b, r0, r1, { ...o, seg: Math.min(o.seg || 8, 5) }));
   g.lathe = (x, y, z, pts, o = {}) => lathe.call(g, x, y, z, pts, { ...o, seg: Math.min(o.seg || 12, 8) });
   g.box = (x, y, z, w, h, d, o = {}) => (Math.max(w, h, d) < 0.035 ? g : box.call(g, x, y, z, w, h, d, o));
+  if (LOW < 2) return g;
+  const lo = { torus: g.torus, rod: g.rod, box: g.box };
+  g.torus = (x, y, z, r, tube, o = {}) => (held ? lo.torus(x, y, z, r, tube, o) : tube <= DISTANT_THIN ? g : torus.call(g, x, y, z, r, tube, { ...o, tubeSeg: 3, seg: Math.min(o.seg || 16, 6) }));
+  g.sphere = (x, y, z, r, o = {}) => {
+    const size = r * Math.max(o.sx || 1, o.sy || 1, o.sz || 1);
+    if (size < DISTANT_SMALL / 2 && !held) return g;
+    const small = size < 0.08, part = o.t0 || o.t1; // (a cap or a bowl needs its rings: they are shared out over the whole ball)
+    // (round a thing off in six sides and its flats lie well inside the round: what is worn over something, a hat or a boot, is made that much bigger)
+    return sphere.call(g, x, y, z, part ? r * DISTANT_OVER : r, { ...o, seg: Math.min(o.seg || 12, small ? 5 : 6), rings: Math.min(o.rings || 8, part ? 4 : small ? 3 : 4) });
+  };
+  // (a long thin thing, a spear's shaft or a bow, still shows as a line: a short one does not)
+  g.rod = (a, b, r0, r1 = r0, o = {}) => { const r = Math.max(r0, r1); return r <= 0.011 || (!held && r < DISTANT_SMALL / 2 && a.distanceTo(b) < 0.2) ? g : rod.call(g, a, b, r0, r1, { ...o, seg: r < 0.03 ? 3 : 4 }); };
+  g.lathe = (x, y, z, pts, o = {}) => lathe.call(g, x, y, z, pts.map(([r, h]) => [r * DISTANT_OVER, h]), { ...o, seg: Math.min(o.seg || 12, 6) });
+  g.cyl = (x, y, z, rTop, rBot, h, o = {}) => cyl.call(g, x, y, z, rTop * DISTANT_OVER, rBot * DISTANT_OVER, h, { ...o, seg: Math.min(o.seg || 10, 6) });
+  g.box = (x, y, z, w, h, d, o = {}) => (held ? lo.box(x, y, z, w, h, d, o) : Math.max(w, h, d) < DISTANT_SMALL ? g : box.call(g, x, y, z, w, h, d, o));
+  g.beam = (a, b, w, d, o = {}) => (Math.max(w, d) < DISTANT_SMALL / 2 && !held ? g : beam.call(g, a, b, w, d, o));
   return g;
 };
+// What the distant model leaves out, in metres on the figure: anything under DISTANT_SMALL across, and straps
+// and rings thinner than DISTANT_THIN. (The view brings it in where that much is a few pixels: DISTANT_FIGURE.)
+const DISTANT_SMALL = 0.06, DISTANT_THIN = 0.02, DISTANT_OVER = 1.08;
+export const DISTANT_FIGURE = DISTANT_SMALL;
 
 // How a material tints what is drawn in it: its own colour times the average of its texture.
 const albedoCache = new WeakMap();
@@ -128,14 +155,14 @@ function tabEdge(g, y0, y1, r0, r1, sq, arc) {
 
 // A curved cloth panel hanging over the front (or back) of the body.
 function panel(g, y0, y1, rTop, rBot, squash, arc, back) {
-  const geo = new THREE.CylinderGeometry(rTop, rBot, y1 - y0, 8, LOW ? 2 : Math.max(1, Math.round((y1 - y0) / 0.09)), true, (back ? Math.PI : 0) - arc, arc * 2);
+  const geo = new THREE.CylinderGeometry(rTop, rBot, y1 - y0, LOW === 2 ? 3 : 8, LOW === 2 ? 1 : LOW ? 2 : Math.max(1, Math.round((y1 - y0) / 0.09)), true, (back ? Math.PI : 0) - arc, arc * 2);
   g.add(geo, { x: 0, y: (y0 + y1) / 2, z: 0, sz: squash });
 }
 
 // A cloak down the back: narrow at the shoulders, so it hangs between the arms, spreading and falling
 // into folds towards the hem. (y0 hem, y1 top; half-angle arcTop at the shoulders, arcBot at the hem.)
 function cloak(g, y0, y1, rTop, rBot, squash, arcTop, arcBot, folds = 5, k0 = 0, out = 0) {
-  const cols = LOW ? 6 : 14, rows = k0 ? 1 : LOW ? 3 : 6, geo = new THREE.PlaneGeometry(1, 1, cols, rows), a = geo.attributes.position;
+  const cols = LOW === 2 ? 4 : LOW ? 6 : 14, rows = k0 ? 1 : LOW === 2 ? 2 : LOW ? 3 : 6, geo = new THREE.PlaneGeometry(1, 1, cols, rows), a = geo.attributes.position;
   for (let i = 0; i < a.count; i++) {
     const u = a.getX(i) * 2, k = k0 + (0.5 - a.getY(i)) * (1 - k0); // u: -1..1 across; k: 0 at the top, 1 at the hem (k0: only the strip below it)
     const th = u * (arcTop + (arcBot - arcTop) * k), r = out + rTop + (rBot - rTop) * k + Math.cos(u * folds * Math.PI) * 0.012 * k;
@@ -146,7 +173,7 @@ function cloak(g, y0, y1, rTop, rBot, squash, arcTop, arcBot, folds = 5, k0 = 0,
 }
 
 // Small low-poly blob for locks, tufts, studs and the like.
-const dab = (g, x, y, z, r, o = {}) => (LOW && r * Math.max(o.sx || 1, o.sy || 1, o.sz || 1) < 0.04 ? g : g.sphere(x, y, z, r, { seg: 6, rings: 4, ...o }));
+const dab = (g, x, y, z, r, o = {}) => (LOW && r * Math.max(o.sx || 1, o.sy || 1, o.sz || 1) < (LOW === 2 && !g.held ? DISTANT_SMALL : 0.04) ? g : g.sphere(x, y, z, r, { seg: 6, rings: 4, ...o }));
 
 // A strap from ear to ear under the chin.
 function chinStrap(g) {
@@ -419,7 +446,7 @@ function buildParts(kind, variant, pal, team) {
   const rolled = !!L.rolled;
   const apronC = C.apron || '#74502e', emblem = C.tabard || C.tunic;
   const apronKey = L.apron === 'cloth' ? 'fabric' : 'leather'; // linen aprons for the food trades, hide for the rest
-  const P = {};
+  const P = {}, far = LOW === 2; // (far: the distant model, which goes without what is marked `!far` below)
   let g;
 
   // --- pelvis, belt and the skirt of the tunic
@@ -428,14 +455,14 @@ function buildParts(kind, variant, pal, team) {
   g.mat('fabric', C.tunic).lathe(0, 0, 0, [[0.212, 0.08], [0.23, -0.07], [0.25, -0.175], [0.257, -0.21]], { sz: 0.84, seg: 16 });
   g.mat('fabric', trim).lathe(0, 0, 0, [[0.254, -0.18], [0.263, -0.22]], { sz: 0.84, seg: 16 });
   g.mat('leather', '#3a2a1c').cyl(0, 0.02, 0, 0.222, 0.228, 0.062, { sz: 0.83, seg: 16 });
-  g.mat('iron', '#c8a850').box(0, 0.022, 0.186, 0.06, 0.058, 0.014);
+  if (!far) g.mat('iron', '#c8a850').box(0, 0.022, 0.186, 0.06, 0.058, 0.014);
   g.mat('leather', '#2a1d14').box(0, 0.034, 0.19, 0.032, 0.034, 0.012); // the buckle's frame
   g.mat('iron', '#c8a850').box(0.004, 0.047, 0.194, 0.04, 0.008, 0.008); // and its tongue
-  g.mat('leather', '#3a2a1c').box(0.05, -0.085, 0.192, 0.032, 0.11, 0.01, { rz: 0.14 }); // the belt's tail hangs down
+  if (!far) g.mat('leather', '#3a2a1c').box(0.05, -0.085, 0.192, 0.032, 0.11, 0.01, { rz: 0.14 }); // the belt's tail hangs down
   g.mat('iron', '#c8a850').box(0.058, -0.1, 0.193, 0.034, 0.022, 0.012, { rz: 0.14 });
   for (let i = 0; i < 9; i++) { const a = 0.75 + (i * (TAU - 1.5)) / 8, q = hipPt(a, 0.229, 0.05); dab(g, q.x, q.y, q.z, 0.0085, { seg: 5, rings: 4 }); } // studs
   // the skirt falls in folds, with a stitched pattern along the hem
-  if (!guard) {
+  if (!guard && !far) {
     g.mat('fabric', shade(C.tunic, 0.9));
     for (let i = 0; i < 11; i++) { const a = 0.3 + (i * TAU) / 11 + (i % 3) * 0.07; g.rod(hipPt(a, 0.247, -0.2), hipPt(a, 0.214, 0.03), 0.024, 0.008, { seg: 5 }); }
     g.mat('fabric', blend(C.tunic, '#fff2c8', 0.7));
@@ -443,9 +470,9 @@ function buildParts(kind, variant, pal, team) {
   }
   // belt pouch on the right
   g.mat('leather', '#7a5430').box(-0.15, -0.105, 0.165, 0.09, 0.11, 0.06, { ry: -0.5 });
-  g.mat('leather', '#5a3c22').box(-0.15, -0.035, 0.168, 0.096, 0.045, 0.066, { ry: -0.5 });
+  if (!far) g.mat('leather', '#5a3c22').box(-0.15, -0.035, 0.168, 0.096, 0.045, 0.066, { ry: -0.5 });
   dab(g.mat('iron', '#c8a850'), -0.167, -0.036, 0.198, 0.011); // its brass button
-  g.mat('leather', '#3a2a1c').box(-0.15, 0.0, 0.166, 0.03, 0.04, 0.07, { ry: -0.5 }); // belt loop
+  if (!far) g.mat('leather', '#3a2a1c').box(-0.15, 0.0, 0.166, 0.03, 0.04, 0.07, { ry: -0.5 }); // belt loop
   if (L.belt === 'mallet') {
     // spare mallet hung from the belt
     g.mat('wood', '#b9a07a').rod(V(0.18, 0.03, 0.14), V(0.215, -0.25, 0.165), 0.014);
@@ -564,7 +591,7 @@ function buildParts(kind, variant, pal, team) {
   g.mat('fabric', C.hose).lathe(0, 0, 0, [[0.068, -0.2], [0.083, -0.1], [0.074, 0.0]], { seg: 10, sz: 1.08 });
   g.mat('leather', '#4a3424').lathe(0, 0, 0, [[0.06, -0.385], [0.063, -0.3], [0.076, -0.17]], { seg: 10 });
   g.mat('leather', '#6e4e30').torus(0, -0.172, 0, 0.074, 0.014, { rx: HP, seg: 10 });
-  g.mat('leather', '#8a6238').lathe(0, 0, 0, [[0.076, -0.215], [0.087, -0.185], [0.081, -0.16]], { seg: 10 }); // the boot top folded down
+  if (!far) g.mat('leather', '#8a6238').lathe(0, 0, 0, [[0.076, -0.215], [0.087, -0.185], [0.081, -0.16]], { seg: 10 }); // the boot top folded down
   if (!mail) {
     g.mat('leather', '#6e4e30').torus(0, -0.035, 0, 0.0775, 0.006, { rx: HP, seg: 10, sy: 1.08 }); // garter below the knee
     g.mat('fabric', '#d8c8a0');
@@ -572,10 +599,10 @@ function buildParts(kind, variant, pal, team) {
   }
   g.torus(0, -0.3, 0, 0.064, 0.009, { rx: HP, seg: 10 }); // ankle strap
   g.mat('iron', '#c8a850').box(0, -0.308, 0.06, 0.022, 0.02, 0.01);
-  g.mat('leather', '#6e4e30').sphere(0, -SHIN, 0, 0.058);
+  if (!far) g.mat('leather', '#6e4e30').sphere(0, -SHIN, 0, 0.058);
   if (mail) {
     g.mat('iron', '#aeb4bc').lathe(0, 0, 0, [[0.066, -0.36], [0.07, -0.3], [0.086, -0.17], [0.082, -0.04]], { seg: 10 }); // greave
-    g.sphere(0, 0.0, 0.03, 0.068, { sz: 0.8 }); // knee cop
+    if (!far) g.sphere(0, 0.0, 0.03, 0.068, { sz: 0.8 }); // knee cop
     for (const k of [-1, 1]) dab(g, k * 0.066, 0.0, 0.01, 0.03, { sx: 0.35 }); // its wings
     dab(g.mat('iron', '#d2ae4a'), 0, 0.0, 0.086, 0.012);
     g.mat('iron', '#c8ccd2').box(0, -0.35, 0.074, 0.012, 0.3, 0.012, { rx: -0.05 }); // the ridge down the greave
@@ -583,12 +610,14 @@ function buildParts(kind, variant, pal, team) {
   }
   g = P.foot = mk(10);
   g.mat('leather', '#4a3424').sphere(0, -0.032, 0.065, 0.064, { sx: 0.95, sy: 0.72, sz: 2.05 });
-  g.mat('leather', '#33261c').sphere(0, -0.066, 0.064, 0.062, { sx: 0.98, sy: 0.24, sz: 2.2 });
-  g.box(0, -0.081, -0.035, 0.1, 0.026, 0.066); // heel
-  g.mat('leather', '#3d2b1e').sphere(0, -0.03, 0.148, 0.05, { sy: 0.68, seg: 10, rings: 6 }); // toe cap
-  g.mat('leather', '#6e4e30').box(0, -0.012, 0.062, 0.122, 0.03, 0.03); // strap over the instep
-  dab(g.mat('iron', '#c8a850'), 0, 0.02, 0.062, 0.011);
-  if (mail) { // plated over the toes
+  if (!far) {
+    g.mat('leather', '#33261c').sphere(0, -0.066, 0.064, 0.062, { sx: 0.98, sy: 0.24, sz: 2.2 });
+    g.box(0, -0.081, -0.035, 0.1, 0.026, 0.066); // heel
+    g.mat('leather', '#3d2b1e').sphere(0, -0.03, 0.148, 0.05, { sy: 0.68, seg: 10, rings: 6 }); // toe cap
+    g.mat('leather', '#6e4e30').box(0, -0.012, 0.062, 0.122, 0.03, 0.03); // strap over the instep
+    dab(g.mat('iron', '#c8a850'), 0, 0.02, 0.062, 0.011);
+  }
+  if (mail && !far) { // plated over the toes
     g.mat('iron', '#aeb4bc').sphere(0, -0.022, 0.112, 0.066, { sy: 0.72, sz: 1.5, seg: 10, rings: 6 });
     g.mat('iron', '#8f959c'); for (const z of [0.07, 0.12, 0.165]) g.torus(0, -0.028, z, 0.062 - (z - 0.07) * 0.2, 0.005, { sy: 0.74, seg: 9 });
   }
@@ -597,7 +626,7 @@ function buildParts(kind, variant, pal, team) {
   kit(kind, P, { C, L, bare, apronC, F });
 
   // --- what they hold (origin in the right fist; handles run along +z, the spear along +y)
-  g = P.tool = mk(8);
+  g = P.tool = mk(8, true);
   const WOODH = '#b9a07a', STEEL = '#c8ccd2', DARK = '#8a8d92';
   const hand = (g, tool) => {
   switch (tool) {
@@ -736,7 +765,7 @@ function buildParts(kind, variant, pal, team) {
   if (L.alt) hand((P.alt = mk(9)), L.alt);
   if (L.shield) {
     // strapped to the left forearm, face outwards
-    g = P.shield = mk(9);
+    g = P.shield = mk(9, true);
     g.push({ x: 0.1, y: -0.14, z: 0, rz: -HP });
     if (L.shield === 'heater') {
       // flat-topped iron-bound shield with the settlement's cross
@@ -790,6 +819,7 @@ function skinParts(pieces, which) {
     const geo = new THREE.BufferGeometry(), first = list[0].g.attributes;
     for (const name of Object.keys(first)) {
       if (!list.every((e) => e.g.attributes[name])) continue;
+      if (name === 'uv' && key === 'figure') continue; // (drawn in plain colour: and corners that differ only in where a picture would lie can then be one)
       const a0 = first[name], arr = new a0.array.constructor(n * a0.itemSize);
       let at = 0;
       for (const e of list) { arr.set(e.g.attributes[name].array, at); at += e.g.attributes[name].array.length; }
@@ -819,7 +849,7 @@ function skinParts(pieces, which) {
 
 export function clearPeopleCache() {
   peopleEpoch++;
-  for (const sk of skinCache.values()) for (const list of [sk.hi, sk.lo]) for (const part of list) part.geometry.dispose();
+  for (const sk of skinCache.values()) for (const list of [sk.hi, sk.lo, sk.dist]) for (const part of list) part.geometry.dispose();
   skinCache.clear();
   // part lists can be nested one level (a rider's entry holds the horse's parts too)
   const drop = (x) => { if (Array.isArray(x)) for (const p of x) p.geometry?.dispose(); else for (const y of Object.values(x)) drop(y); };
@@ -899,7 +929,7 @@ export function packFigure(kind, variant, pal, team, albedo) {
   const skin = (list) => list.map((part) => ({ key: part.key, geometry: packGeometry(part.geometry, buffers) }));
   const data = {
     parts: eachPart(P, (part) => ({ ...part, geometry: part.geometry ? packGeometry(part.geometry, buffers) : null })),
-    hi: skin(sk.hi), lo: skin(sk.lo), box: [...sk.box.min.toArray(), ...sk.box.max.toArray()], sphere: [...sk.sphere.center.toArray(), sk.sphere.radius],
+    hi: skin(sk.hi), lo: skin(sk.lo), dist: skin(sk.dist), box: [...sk.box.min.toArray(), ...sk.box.max.toArray()], sphere: [...sk.sphere.center.toArray(), sk.sphere.radius],
   };
   partCache.delete(key); skinCache.delete(key); // (its numbers go with the post: nothing is left here to keep)
   return { data, transfer: [...buffers] };
@@ -915,7 +945,7 @@ export function unpackFigure(key, data) {
   const b = data.box, s = data.sphere;
   const box = new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5])), sphere = new THREE.Sphere(new THREE.Vector3(s[0], s[1], s[2]), s[3]);
   const skin = (list) => list.map((part) => { const g = unpackGeometry(part.geometry); g.boundingBox = box; g.boundingSphere = sphere; return { key: part.key, geometry: g }; });
-  skinCache.set(key, { hi: skin(data.hi), lo: skin(data.lo), box, sphere });
+  skinCache.set(key, { hi: skin(data.hi), lo: skin(data.lo), dist: skin(data.dist), box, sphere });
 }
 
 // `team` (optional): { color, dark, trim } to dress a soldier in an army's colours.
@@ -926,13 +956,16 @@ export function makeVillager(kind, variant, mats, pal, team) {
   mats.figure ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, side: THREE.DoubleSide, fog: false }); // (no haze on the land: see makeMaterials)
   if (!P) {
     P = buildParts(kind, vi, pal, team);
-    LOW = true; ALB = (k) => albedoOf(mats, k);
-    try { P.lo = buildParts(kind, vi, pal, team); } finally { LOW = false; ALB = null; }
+    ALB = (k) => albedoOf(mats, k);
+    try { LOW = 1; P.lo = buildParts(kind, vi, pal, team); LOW = 2; P.dist = buildParts(kind, vi, pal, team); } finally { LOW = 0; ALB = null; }
     partCache.set(key, P);
   }
-  const L = P.lo, near = [], far = [], pieces = [], BULK = FIT;
+  const L = P.lo, near = [], far = [], dist = [], pieces = [], BULK = FIT;
+  // (each part of the far model has its like in the distant one, under the same name)
+  const distant = new Map();
+  { const pair = (a, b) => { for (const k of Object.keys(a)) { if (Array.isArray(a[k])) distant.set(a[k], b?.[k] || []); else if (a[k] && typeof a[k] === 'object') pair(a[k], b?.[k]); } }; pair(L, P.dist); }
   // `bulk` fattens a part's mesh sideways without moving the joints hung from it;
-  // `lo` is the same part in its lighter form, which also casts the shadow for both.
+  // `lo` is the same part in its lighter form (and with it goes its like in the distant model).
   // Parts are not drawn one by one: each is skinned to its holder (see skinParts);
   // `loose` parts, which come and go on their own, stay as ordinary meshes.
   const node = (parent, x, y, z, parts, bulk, lo, loose) => {
@@ -941,7 +974,7 @@ export function makeVillager(kind, variant, mats, pal, team) {
     if (parts && parts.length) {
       const o = new THREE.Group();
       if (loose) { const hi = toObject(parts, mats, { shadow: false }); o.add(hi); near.push(hi); }
-      else pieces.push({ o, hi: parts, lo });
+      else pieces.push({ o, hi: parts, lo, dist: (lo && distant.get(lo)) || [] });
       if (bulk) o.scale.set(bulk[0] ?? bulk, 1, bulk[1] ?? bulk);
       g.add(o);
     }
@@ -957,7 +990,7 @@ export function makeVillager(kind, variant, mats, pal, team) {
     if (bulk) o.scale.set(bulk[0] ?? bulk, 1, bulk[1] ?? bulk);
     o.matrixAutoUpdate = false; o.updateMatrix(); // (it never moves within its hinge)
     g.add(o); parent.add(g);
-    g.userData.bone = pieces.push({ o, hi: [], lo: [] }) - 1;
+    g.userData.bone = pieces.push({ o, hi: [], lo: [], dist: [] }) - 1;
     return g;
   };
   const group = new THREE.Group();
@@ -1016,7 +1049,7 @@ export function makeVillager(kind, variant, mats, pal, team) {
   const carrySlot = node(spine, 0, 0, 0);
   const seed = Math.random();
   const v = {
-    group, frame, root, kind, carrySlot, carryRes: null, carryObj: null, toolMain, toolAlt, near, far, low: false,
+    group, frame, root, kind, carrySlot, carryRes: null, carryObj: null, toolMain, toolAlt, near, far, dist, low: 0,
     hat, lids, shout, cape, shield, drape, lift, pads, shieldA: 0, hatGain: bareHead(kind, vi) ? 0 : HAT_SWAY[LOOK[kind].hat] || 0, hatS: { x: 0, vx: 0, z: 0, vz: 0 }, capeS: { x: 0, v: 0 }, blink: 1 + Math.random() * 4,
     phase: Math.random() * 6, clock: Math.random() * 20, seed, amp: 0.9 + seed * 0.25,
     build: BUILD[vi], fidget: null, fidgetIn: 2 + Math.random() * 5,
@@ -1039,7 +1072,7 @@ export function makeVillager(kind, variant, mats, pal, team) {
   }
   // (a part never moves within the joint that holds it: its place there is worked out once, not every frame)
   for (const pc of pieces) { pc.o.updateMatrix(); pc.o.matrixAutoUpdate = false; }
-  // --- the body itself: one mesh per material up close, one for far off and for the shadow
+  // --- the body itself: one mesh per material up close, one for far off, one for further off still (see setVillagerDetail)
   applyPose(v);
   let sk = skinCache.get(key);
   if (!sk) {
@@ -1048,12 +1081,12 @@ export function makeVillager(kind, variant, mats, pal, team) {
     for (const pc of pieces) for (const part of pc.hi) box.union(b.copy(part.geometry.boundingBox).applyMatrix4(pc.o.matrixWorld));
     const sphere = box.getBoundingSphere(new THREE.Sphere());
     sphere.radius = sphere.radius * 1.5 + 0.2; // room for a swung weapon, a leap or a fall
-    skinCache.set(key, (sk = { hi: skinParts(pieces, 'hi'), lo: skinParts(pieces, 'lo'), box, sphere }));
-    for (const list of [sk.hi, sk.lo]) for (const part of list) {
+    skinCache.set(key, (sk = { hi: skinParts(pieces, 'hi'), lo: skinParts(pieces, 'lo'), dist: skinParts(pieces, 'dist'), box, sphere }));
+    for (const list of [sk.hi, sk.lo, sk.dist]) for (const part of list) {
       part.geometry.boundingBox = box; part.geometry.boundingSphere = sphere;
     }
     // the separate parts it was made from are finished with
-    for (const pc of pieces) for (const list of [pc.hi, pc.lo]) for (const part of list || []) if (part.geometry) { part.geometry.dispose(); part.geometry = null; }
+    for (const pc of pieces) for (const list of [pc.hi, pc.lo, pc.dist]) for (const part of list || []) if (part.geometry) { part.geometry.dispose(); part.geometry = null; }
   }
   const skeleton = (v.skeleton = new THREE.Skeleton(pieces.map((pc) => pc.o), pieces.map(() => new THREE.Matrix4())));
   const skinned = (part, mat) => {
@@ -1066,6 +1099,7 @@ export function makeVillager(kind, variant, mats, pal, team) {
   };
   for (const part of sk.hi) near.push(skinned(part, mats[part.key]));
   for (const part of sk.lo) { const m = skinned(part, SHADOW_ONLY); m.castShadow = true; m.userData.far = mats[part.key]; far.push(m); }
+  for (const part of sk.dist) { const m = skinned(part, mats[part.key]); m.castShadow = true; m.visible = false; m.userData.far = mats[part.key]; dist.push(m); }
   return v;
 }
 const _ident = new THREE.Matrix4(), _pose = {};
@@ -1077,12 +1111,15 @@ export function disposeVillager(v) { v.skeleton?.dispose(); }
 const HAT_SWAY = { straw: 1, toque: 1.25, hood: 0.8, cap: 0.6, coif: 0.4, bandana: 0.4, leathercap: 0.35, kettle: 0.3, nasal: 0.22, sallet: 0.22 };
 const bareHead = (kind, vi) => LOOK[kind].hat === 'none' || (!LOOK[kind].march && vi === 3);
 
-// Show a figure in full (near) or as its lighter self (far).
+// Show a figure in full (0), as its lighter self (1: far) or as its plainest (2: distant). In full, the far model
+// is there for the shadow alone; far off, the distant one is, and only the sun is shown it (layer 1: see Lighting).
 export function setVillagerDetail(v, low) {
+  low = +low;
   if (v.low === low) return;
   v.low = low;
-  for (const o of v.near) o.visible = !low;
-  for (const m of v.far) m.material = low ? m.userData.far : SHADOW_ONLY;
+  for (const o of v.near) o.visible = low === 0;
+  for (const m of v.far) { m.visible = low < 2; m.material = low ? m.userData.far : SHADOW_ONLY; m.castShadow = low === 0; }
+  for (const m of v.dist) { m.visible = low > 0; m.layers.set(low === 2 ? 0 : 1); }
 }
 
 // A rider and their horse: the horse walks, trots, fidgets and stamps; the rider

@@ -45,7 +45,7 @@ function coneRoof(g, cx, y0, cz, r, h, key, tint, courses = 7) {
     for (let i = 0; i < n; i++) {
       const th = ((i + (k % 2) * 0.5) / n) * TAU;
       g.push({ x: cx + Math.sin(th) * rr, y: yy, z: cz + Math.cos(th) * rr, ry: th });
-      g.mat(key, shade(tint, 0.8 + g.rng() * 0.36)).box(0, (len / 2) * Math.sin(a) + 0.004, -(len / 2) * Math.cos(a), pw * 1.04, 0.014, len, { rx: a, grain: 2 });
+      g.mat(key, shade(tint, 0.8 + g.rng() * 0.36)).box(0, (len / 2) * Math.sin(a) + 0.004, -(len / 2) * Math.cos(a), pw * 1.04, 0.014, len, { rx: a, grain: 2, skin: 'y+z+' });
       g.pop();
     }
   }

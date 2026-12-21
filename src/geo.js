@@ -42,8 +42,143 @@ function capTint(tint, cap) {
   return out;
 }
 
+// A building is made three times over from the one description (Geo.lods; see build):
+//   in full   every piece of it, as the kit lays it: for the asset library, the pictures on the buttons, a plot
+//             being built, and wherever the camera may go all the way round
+//   near      what the game's own camera can see of that, and nothing changed that it can. It looks up the map from
+//             the south, turned an eighth of a turn either way at most, and never from under the ground: so a face
+//             that lies on the ground, or leans over towards the north, or is sunk inside a wall, is never in the
+//             picture, and is not drawn
+//   far       for a building far enough off that a peg or a hinge is less than a few pixels: the small pieces left
+//             out, round things made of fewer flats, stones, boards and shingles drawn as the one face of them that
+//             shows, and the back of the building plain: what is behind it is left out, and so is every small face
+//             that looks north. (The back can be seen after all, edge-on, from the foot of a picture taken steeply
+//             down with the camera turned as far as it goes: the walls are there, without their dressing.)
+// and once more, plainest of all, as the sun sees it, for its shadow.
+const FULL = 1, FAR = 2;
+export const FAR_PIECE = 0.035; // (the view decides how far off "far" is from this: see View.lodBuildings)
+const FAR_MIN = FAR_PIECE, FAR_THIN = 0.02; // a piece smaller than this (the square it would fill; its second-longest side) is left off far away
+const BIG = 0.3; // a piece this much across both ways is part of the building's shell, and keeps every face
+const NORTH_COT = 0.0875; // "looks north", far off: within five degrees of it
+// Every way the game's camera can look at a thing: the directions from the thing to the camera, for the corners of
+// the picture, over all the camera may tilt (main.js: 0.2 to 1.25) and turn (an eighth of a turn each way), through
+// its lens of 30 degrees, in a window up to three times as wide as it is high.
+const VIEWS = [];
+for (const tilt of [0.2, 0.35, 0.5, 0.65, 0.8, 0.95, 1.1, 1.18, 1.25])
+  for (const turn of [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1])
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const t = Math.tan(Math.PI / 12), xs = sx * t * 3, ys = sy * t, a = (turn * Math.PI) / 4;
+      const x = -xs, y = Math.sin(tilt) - ys * Math.cos(tilt), z = Math.cos(tilt) + ys * Math.sin(tilt), k = 1 / Math.hypot(x, y, z);
+      VIEWS.push([(x * Math.cos(a) + z * Math.sin(a)) * k, y * k, (-x * Math.sin(a) + z * Math.cos(a)) * k]);
+    }
+// Does a face with this normal look away from all of them? (Most faces look one of a few ways: the answers are kept.)
+const awayKept = new Map();
+function looksAway(nx, ny, nz) {
+  const key = Math.round(nx * 500) * 1e6 + Math.round(ny * 500) * 1e3 + Math.round(nz * 500);
+  let out = awayKept.get(key);
+  if (out === undefined) {
+    out = true;
+    for (const v of VIEWS) if (nx * v[0] + ny * v[1] + nz * v[2] > -0.003) { out = false; break; }
+    awayKept.set(key, out);
+  }
+  return out;
+}
+const THIN_AIR = new Set(['glass', 'glow', 'flag']); // pieces that hide nothing behind them, and cast no shadow worth drawing
+const FACES = { 'x+': 1, 'x-': 2, 'y+': 4, 'y-': 8, 'z+': 16, 'z-': 32 }; // a box's faces, in the order its triangles come
+const faceMask = (s) => { let m = 0; for (let i = 0; i < s.length; i += 2) m |= FACES[s.slice(i, i + 2)]; return m; };
+// Fewer flats round something round, for far away: by how big it is.
+const farSeg = (r, seg) => Math.min(seg, r < 0.012 ? 3 : r < 0.03 ? 4 : r < 0.07 ? 5 : r < 0.15 ? 6 : r < 0.3 ? 8 : 12);
+// Where the camera can be, as seen from a building: a spread of directions towards it (see Geo.sight).
+const SIGHT = [];
+for (const el of [6, 30, 58]) for (const az of [-75, -45, -15, 15, 45, 75]) { const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180; SIGHT.push([Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)]); }
+SIGHT.push([0, Math.sin(1.48), Math.cos(1.48)]);
+
+// Is the point (x, y, z) inside the box `b` ({ inv, h })? `grow` < 0: well inside.
+function inBox(b, x, y, z, grow) {
+  const e = b.inv, h = b.h;
+  return Math.abs(e[0] * x + e[4] * y + e[8] * z + e[12]) <= h[0] + grow && Math.abs(e[1] * x + e[5] * y + e[9] * z + e[13]) <= h[1] + grow && Math.abs(e[2] * x + e[6] * y + e[10] * z + e[14]) <= h[2] + grow;
+}
+// Does the ray from (x, y, z) along d run into the box?
+function rayHits(b, x, y, z, d) {
+  const e = b.inv, h = b.h;
+  let t0 = 1e-4, t1 = Infinity;
+  for (let k = 0; k < 3; k++) {
+    const o = e[k] * x + e[k + 4] * y + e[k + 8] * z + e[k + 12], v = e[k] * d[0] + e[k + 4] * d[1] + e[k + 8] * d[2], hk = h[k] - 1e-4;
+    if (Math.abs(v) < 1e-9) { if (Math.abs(o) > hk) return false; continue; }
+    let a = (-hk - o) / v, c = (hk - o) / v;
+    if (a > c) { const s = a; a = c; c = s; }
+    if (a > t0) t0 = a;
+    if (c < t1) t1 = c;
+    if (t0 > t1) return false;
+  }
+  return true;
+}
+// The box round a piece as it stands in the model: [x0, y0, z0, x1, y1, z1].
+function spanOf(g) {
+  const P = g.attributes.position.array, s = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) { const v = P[i + k]; if (v < s[k]) s[k] = v; if (v > s[k + 3]) s[k + 3] = v; }
+  return s;
+}
+// Which of a piece's triangles are drawn (1) and which can be left out (0), near to or far off.
+function shown(g, far, solids) {
+  const u = g.userData, P = g.attributes.position.array, T = P.length / 9, keep = new Uint8Array(T).fill(1);
+  // (a facing, far off: only the faces of it that are not laid against something)
+  if (far && u.skin && T === 12) for (let t = 0; t < 12; t++) if (!((u.skin >> (t >> 1)) & 1)) keep[t] = 0;
+  const small = u.closed && u.size[1] < BIG, s = u.span;
+  const boxes = solids.filter((b) => b.piece !== g && !(s[0] > b.span[3] || s[3] < b.span[0] || s[1] > b.span[4] || s[4] < b.span[1] || s[2] > b.span[5] || s[5] < b.span[2]));
+  if (!small && !boxes.length) return keep;
+  for (let t = 0; t < T; t++) {
+    if (!keep[t]) continue;
+    const o = t * 9;
+    if (small) {
+      // a face of something solid that looks away from everywhere the camera can be: the faces that look towards it are in front
+      const ux = P[o + 3] - P[o], uy = P[o + 4] - P[o + 1], uz = P[o + 5] - P[o + 2], vx = P[o + 6] - P[o], vy = P[o + 7] - P[o + 1], vz = P[o + 8] - P[o + 2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const len = Math.hypot(nx, ny, nz);
+      if (len > 1e-12) {
+        nx /= len; ny /= len; nz /= len;
+        // far off: one that looks north, or down. Near to: one no view of the camera's can catch, or that lies on the ground.
+        if (far ? ny <= 1e-3 && nz <= 1e-3 && Math.abs(nx) <= -nz * NORTH_COT + 1e-3
+          : (ny < -0.999 && Math.max(P[o + 1], P[o + 4], P[o + 7]) < 0.02) || looksAway(nx, ny, nz)) { keep[t] = 0; continue; }
+      }
+    }
+    // a face sunk whole inside a wall or a block
+    for (const b of boxes) if (inBox(b, P[o], P[o + 1], P[o + 2], -2e-4) && inBox(b, P[o + 3], P[o + 4], P[o + 5], -2e-4) && inBox(b, P[o + 6], P[o + 7], P[o + 8], -2e-4)) { keep[t] = 0; break; }
+  }
+  return keep;
+}
+// The triangles of `list` that `keeps` says are drawn, as one geometry (`names`: which attributes of them).
+function gather(list, keeps, names) {
+  let n = 0;
+  for (const k of keeps) for (let t = 0; t < k.length; t++) n += k[t];
+  if (!n) return null;
+  const out = new THREE.BufferGeometry();
+  for (const name of names) {
+    const sz = list[0].attributes[name].itemSize, arr = new Float32Array(n * 3 * sz);
+    let at = 0;
+    list.forEach((g, i) => {
+      const from = g.attributes[name].array, k = keeps[i], w = 3 * sz;
+      for (let t = 0; t < k.length; t++) if (k[t]) { for (let j = 0; j < w; j++) arr[at + j] = from[t * w + j]; at += w; }
+    });
+    out.setAttribute(name, new THREE.BufferAttribute(arr, sz));
+  }
+  return out;
+}
+const grimed = (g, grime) => {
+  const p = g.attributes.position, c = g.attributes.color;
+  for (let i = 0; i < p.count; i++) {
+    const t = Math.min(1, Math.max(0, p.getY(i) / grime));
+    const k = 0.66 + 0.34 * t * t * (3 - 2 * t);
+    c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k);
+  }
+};
+
 export class Geo {
+  // Whether models made from here on are made near and far as well as in full (buildings.js turns it on for a building).
+  static lods = false;
+
   constructor(seed = 1, { jitter = 0.1, uvMul = 1 } = {}) {
+    this.lods = Geo.lods;
     this.buckets = {};
     this.rng = mulberry32(seed);
     this.jitter = jitter;
@@ -69,14 +204,37 @@ export class Geo {
   pop() { this.stack.pop(); return this; }
 
   // t: { x,y,z, rx,ry,rz, sx,sy,sz, matrix, tint, key, grain:0|1|2, uv:[su,sv] }
-  add(g, t = {}) {
-    if (g.index) g = g.toNonIndexed();
+  // and, for a model that is made near and far as well (Geo.lods): `closed` = it is a solid with no way in,
+  // `solid` = it is a plain block, `skin` = the faces of a block that show when it is laid against something
+  // ('z+', 'y+z+', ...), `keep` = never left out however small. `far`: the same thing made of fewer triangles,
+  // which stands in for it far off.
+  add(g, t = {}, far = null) {
     const key = t.key || this.key;
+    const ou = this.rng() * 7, ov = this.rng() * 7;
+    _c.set(t.tint || this.tint).multiplyScalar(1 + (this.rng() - 0.5) * (t.jitter ?? this.jitter));
+    const r = _c.r, gr = _c.g, b = _c.b;
+    g = this.put(g, t, key, ou, ov, r, gr, b);
+    if (far && this.lods) {
+      g.userData.lod = FULL;
+      this.put(far, t, key, ou, ov, r, gr, b).userData.lod = FAR;
+    }
+    return this;
+  }
+
+  // One geometry given its texture coordinates, its place and its colour, and put in its bucket.
+  put(g, t, key, ou, ov, r, gr, b) {
+    if (g.index) g = g.toNonIndexed();
     if (t.sx !== undefined || t.sy !== undefined || t.sz !== undefined)
       g.applyMatrix4(_m.makeScale(t.sx ?? 1, t.sy ?? 1, t.sz ?? 1));
     const pos = g.attributes.position, n = pos.count;
     const rep = (REP[key] ?? 1) * this.uvMul;
-    const ou = this.rng() * 7, ov = this.rng() * 7;
+    let size = null;
+    if (this.lods) {
+      // how big it is, before it is turned to where it goes: its three sides, longest first
+      const s = spanOf(g), k = Math.cbrt(Math.abs(this.stack[this.stack.length - 1].determinant()));
+      size = [(s[3] - s[0]) * k, (s[4] - s[1]) * k, (s[5] - s[2]) * k];
+      g.userData.half = [(s[3] - s[0]) / 2, (s[4] - s[1]) / 2, (s[5] - s[2]) / 2];
+    }
     if (t.uv && g.attributes.uv) {
       const uv = g.attributes.uv.array;
       for (let i = 0; i < n; i++) { uv[i * 2] = uv[i * 2] * t.uv[0] + ou; uv[i * 2 + 1] = uv[i * 2 + 1] * t.uv[1] + ov; }
@@ -98,20 +256,31 @@ export class Geo {
       g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     }
     if (!g.attributes.normal) g.computeVertexNormals();
-    if (t.matrix) g.applyMatrix4(t.matrix);
+    const place = new THREE.Matrix4();
+    if (t.matrix) place.copy(t.matrix);
     else {
       _q.setFromEuler(_e.set(t.rx || 0, t.ry || 0, t.rz || 0));
-      g.applyMatrix4(_m.compose(_p.set(t.x || 0, t.y || 0, t.z || 0), _q, _s.set(1, 1, 1)));
+      place.compose(_p.set(t.x || 0, t.y || 0, t.z || 0), _q, _s.set(1, 1, 1));
     }
+    g.applyMatrix4(place);
     g.applyMatrix4(this.stack[this.stack.length - 1]);
     const arr = new Float32Array(n * 3);
-    _c.set(t.tint || this.tint).multiplyScalar(1 + (this.rng() - 0.5) * (t.jitter ?? this.jitter));
-    for (let i = 0; i < n; i++) { arr[i * 3] = _c.r; arr[i * 3 + 1] = _c.g; arr[i * 3 + 2] = _c.b; }
+    for (let i = 0; i < n; i++) { arr[i * 3] = r; arr[i * 3 + 1] = gr; arr[i * 3 + 2] = b; }
     g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
     for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(name)) g.deleteAttribute(name);
     g.userData.stage = this.stageId;
+    if (size) {
+      const u = g.userData;
+      u.closed = !!t.closed;
+      u.keep = !!t.keep || key === 'glow';
+      if (t.skin) u.skin = faceMask(t.skin);
+      // (a block broad enough to hide things, and to have things sunk in it: where it stands, for asking what is behind or inside it)
+      if (t.solid && !t.skin && !THIN_AIR.has(key) && size.slice().sort((x, y) => y - x)[1] >= 0.2)
+        u.box = { piece: g, inv: place.premultiply(this.stack[this.stack.length - 1]).invert().elements.slice(), h: u.half };
+      u.size = size.sort((x, y) => y - x);
+    }
     (this.buckets[key] || (this.buckets[key] = [])).push(g);
-    return this;
+    return g;
   }
 
   // How many pieces `key` holds so far (see fly).
@@ -153,7 +322,7 @@ export class Geo {
   box(x, y, z, w, h, d, o = {}) {
     let grain = o.grain;
     if (grain === undefined && GRAINY.has(o.key || this.key)) grain = w >= h && w >= d ? 0 : h >= d ? 1 : 2;
-    return this.add(new THREE.BoxGeometry(w, h, d), { x, y: y + h / 2, z, ...o, grain });
+    return this.add(new THREE.BoxGeometry(w, h, d), { x, y: y + h / 2, z, ...o, grain, closed: true, solid: true });
   }
 
   // Box of cross-section (w x d) running from point a to point b.
@@ -161,7 +330,7 @@ export class Geo {
     const dir = _d.subVectors(b, a), len = dir.length();
     _q.setFromUnitVectors(Y, dir.normalize());
     const m = new THREE.Matrix4().compose(_p.addVectors(a, b).multiplyScalar(0.5), _q, _s.set(1, 1, 1));
-    return this.add(new THREE.BoxGeometry(w, len, d), { ...o, matrix: m, grain: 1 });
+    return this.add(new THREE.BoxGeometry(w, len, d), { ...o, matrix: m, grain: 1, closed: true, solid: true });
   }
 
   // Round pole from a to b (r0 at a, r1 at b).
@@ -170,42 +339,59 @@ export class Geo {
     _q.setFromUnitVectors(Y, dir.normalize());
     const m = new THREE.Matrix4().compose(_p.addVectors(a, b).multiplyScalar(0.5), _q, _s.set(1, 1, 1));
     const rep = (REP[o.key || this.key] ?? 1) * this.uvMul;
-    return this.add(new THREE.CylinderGeometry(r1, r0, len, o.seg || 8, 1, !!o.open),
-      { ...o, matrix: m, uv: [Math.max(1, Math.round(Math.PI * (r0 + r1) * rep)), len * rep] });
+    const seg = o.seg || 8, few = this.lods ? farSeg(Math.max(r0, r1), seg) : seg;
+    return this.add(new THREE.CylinderGeometry(r1, r0, len, seg, 1, !!o.open),
+      { ...o, matrix: m, uv: [Math.max(1, Math.round(Math.PI * (r0 + r1) * rep)), len * rep], closed: !o.open },
+      few < seg ? new THREE.CylinderGeometry(r1, r0, len, few, 1, !!o.open) : null);
   }
 
   cyl(x, y, z, rTop, rBot, h, o = {}) {
     const rep = (REP[o.key || this.key] ?? 1) * this.uvMul;
-    return this.add(new THREE.CylinderGeometry(rTop, rBot, h, o.seg || 10, 1, !!o.open),
-      { x, y: y + h / 2, z, ...o, uv: [Math.max(1, Math.round(Math.PI * (rTop + rBot) * rep)), h * rep] });
+    const seg = o.seg || 10, few = this.lods ? farSeg(Math.max(rTop, rBot), seg) : seg;
+    return this.add(new THREE.CylinderGeometry(rTop, rBot, h, seg, 1, !!o.open),
+      { x, y: y + h / 2, z, ...o, uv: [Math.max(1, Math.round(Math.PI * (rTop + rBot) * rep)), h * rep], closed: !o.open },
+      few < seg ? new THREE.CylinderGeometry(rTop, rBot, h, few, 1, !!o.open) : null);
   }
 
   cone(x, y, z, r, h, o = {}) { return this.cyl(x, y, z, 0.0001, r, h, o); }
 
   sphere(x, y, z, r, o = {}) {
-    return this.add(new THREE.SphereGeometry(r, o.seg || 12, o.rings || 8, 0, Math.PI * 2, o.t0 || 0, o.t1 || Math.PI), { x, y, z, ...o });
+    const seg = o.seg || 12, rings = o.rings || 8, whole = !o.t0 && !o.t1;
+    // (far off, a ball is a pair of pyramids base to base, or little more)
+    const fs = Math.min(seg, r < 0.06 ? 4 : r < 0.15 ? 6 : 8), fr = Math.min(rings, r < 0.06 ? 2 : r < 0.15 ? 3 : 5);
+    return this.add(new THREE.SphereGeometry(r, seg, rings, 0, Math.PI * 2, o.t0 || 0, o.t1 || Math.PI), { x, y, z, ...o, closed: whole },
+      this.lods && (fs < seg || fr < rings) ? new THREE.SphereGeometry(r, fs, fr, 0, Math.PI * 2, o.t0 || 0, o.t1 || Math.PI) : null);
   }
 
   blob(x, y, z, r, o = {}) {
-    return this.add(new THREE.IcosahedronGeometry(r, o.detail ?? 1), { x, y, z, ...o });
+    const detail = o.detail ?? 1;
+    return this.add(new THREE.IcosahedronGeometry(r, detail), { x, y, z, ...o, closed: true },
+      this.lods && detail > 0 && r < 0.3 ? new THREE.IcosahedronGeometry(r, 0) : null);
   }
 
   capsule(x, y, z, r, len, o = {}) {
     const rep = (REP[o.key || this.key] ?? 1) * this.uvMul;
-    return this.add(new THREE.CapsuleGeometry(r, len, 4, o.seg || 10),
-      { x, y, z, ...o, uv: [Math.max(1, Math.round(2 * Math.PI * r * rep)), (len + 2 * r) * rep] });
+    const seg = o.seg || 10, few = this.lods ? farSeg(r, seg) : seg;
+    return this.add(new THREE.CapsuleGeometry(r, len, 4, seg),
+      { x, y, z, ...o, uv: [Math.max(1, Math.round(2 * Math.PI * r * rep)), (len + 2 * r) * rep], closed: true },
+      few < seg ? new THREE.CapsuleGeometry(r, len, 2, few) : null);
   }
 
   // Surface of revolution from [[radius, height], ...] profile points.
   lathe(x, y, z, pts, o = {}) {
-    const g = new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), o.seg || 12);
+    const seg = o.seg || 12, line = pts.map(([r, h]) => new THREE.Vector2(r, h));
+    const g = new THREE.LatheGeometry(line, seg);
     const rep = (REP[o.key || this.key] ?? 1) * this.uvMul;
     const rMax = Math.max(...pts.map((p) => p[0])), hSpan = pts[pts.length - 1][1] - pts[0][1];
-    return this.add(g, { x, y, z, ...o, uv: o.uvRep || [Math.max(1, Math.round(2 * Math.PI * rMax * rep)), Math.abs(hSpan) * rep] });
+    const few = this.lods ? Math.max(5, farSeg(rMax, seg)) : seg;
+    return this.add(g, { x, y, z, ...o, uv: o.uvRep || [Math.max(1, Math.round(2 * Math.PI * rMax * rep)), Math.abs(hSpan) * rep] },
+      few < seg ? new THREE.LatheGeometry(line, few) : null);
   }
 
   torus(x, y, z, r, tube, o = {}) {
-    return this.add(new THREE.TorusGeometry(r, tube, o.tubeSeg || 6, o.seg || 16), { x, y, z, ...o, uv: [Math.max(1, Math.round(2 * Math.PI * r * (REP[o.key || this.key] ?? 1) * this.uvMul)), 1] });
+    const tubeSeg = o.tubeSeg || 6, seg = o.seg || 16, fs = Math.min(seg, r < 0.05 ? 5 : r < 0.15 ? 8 : 12);
+    return this.add(new THREE.TorusGeometry(r, tube, tubeSeg, seg), { x, y, z, ...o, uv: [Math.max(1, Math.round(2 * Math.PI * r * (REP[o.key || this.key] ?? 1) * this.uvMul)), 1], closed: true },
+      this.lods && (fs < seg || tubeSeg > 3) ? new THREE.TorusGeometry(r, tube, 3, fs) : null);
   }
 
   // Flat polygon from corner points (triangle fan), double-sided look comes
@@ -219,30 +405,83 @@ export class Geo {
     return this.add(g, o);
   }
 
+  // What of the model is out of sight from everywhere the game's camera can be (Geo.lods): each piece is looked
+  // for from a spread of places, and one that has a wall or a roof between it and every one of them is marked
+  // (`hid`) to be left out far off. -> the blocks that do the hiding.
+  sight() {
+    const solids = [], pieces = [];
+    for (const key of Object.keys(this.buckets)) for (const g of this.buckets[key]) {
+      const u = g.userData;
+      u.span = spanOf(g);
+      if (u.box) { u.box.span = u.span; solids.push(u.box); }
+      else if (u.size && u.lod !== FULL) pieces.push(g);
+    }
+    for (const g of pieces) {
+      const s = g.userData.span, len = [s[3] - s[0], s[4] - s[1], s[5] - s[2]], ax = len[0] >= len[1] && len[0] >= len[2] ? 0 : len[1] >= len[2] ? 1 : 2;
+      const near = solids.filter((b) => !(s[1] > b.span[4])); // (nothing wholly below a piece hides it from above or beside)
+      // its corners, and as many places along its length as keep them a quarter of a tile apart
+      const n = Math.max(1, Math.ceil(len[ax] / 0.25)), p = [0, 0, 0];
+      let hid = near.length > 0;
+      for (let i = 0; i <= n && hid; i++)
+        for (let c = 0; c < 4 && hid; c++) {
+          const b1 = (ax + 1) % 3, b2 = (ax + 2) % 3;
+          p[ax] = s[ax] + (len[ax] * i) / n; p[b1] = s[b1 + (c & 1 ? 3 : 0)]; p[b2] = s[b2 + (c & 2 ? 3 : 0)];
+          for (const d of SIGHT) {
+            let behind = false;
+            for (const b of near) if (rayHits(b, p[0], p[1], p[2], d)) { behind = true; break; }
+            if (!behind) { hid = false; break; }
+          }
+        }
+      g.userData.hid = hid;
+    }
+    return solids;
+  }
+
   // grime: height (world units) over which surfaces darken toward the ground.
+  // A model made near and far as well (Geo.lods) comes back with more to it: each part says which of its
+  // triangles the game's camera can see (`seen`: 1 or 0 for each), and the list of parts has the far model
+  // (`far`: parts of its own) and the model as the sun sees it (`cast`: parts with nothing but where their corners are).
   build({ grime = 0 } = {}) {
     const out = [];
+    const solids = this.lods ? this.sight() : null;
+    if (solids) { out.far = []; out.cast = []; }
     for (const key of Object.keys(this.buckets)) {
-      const list = this.buckets[key].slice().sort((a, b) => a.userData.stage - b.userData.stage);
+      const all = this.buckets[key].slice().sort((a, b) => a.userData.stage - b.userData.stage);
       // cloth that was never told to fly hangs still
-      if (key === 'flag') for (const f of list) if (!f.attributes.aWave) f.setAttribute('aWave', new THREE.BufferAttribute(new Float32Array(f.attributes.position.count * 4), 4));
+      if (key === 'flag') for (const f of all) if (!f.attributes.aWave) f.setAttribute('aWave', new THREE.BufferAttribute(new Float32Array(f.attributes.position.count * 4), 4));
+      const list = solids ? all.filter((g) => g.userData.lod !== FAR) : all;
       const g = mergeGeometries(list, false);
       const stageEnds = [];
       for (let s = 0, i = 0, n = 0; s < STAGES; s++) {
         while (i < list.length && list[i].userData.stage <= s) n += list[i++].attributes.position.count;
         stageEnds.push(n);
       }
-      if (grime) {
-        const p = g.attributes.position, c = g.attributes.color;
-        for (let i = 0; i < p.count; i++) {
-          const t = Math.min(1, Math.max(0, p.getY(i) / grime));
-          const k = 0.66 + 0.34 * t * t * (3 - 2 * t);
-          c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k);
-        }
-      }
+      if (grime) grimed(g, grime);
       g.computeBoundingBox();
       g.computeBoundingSphere();
-      out.push({ key, geometry: g, stageEnds });
+      const part = { key, geometry: g, stageEnds };
+      out.push(part);
+      if (!solids) continue;
+      // near: the same corners, fewer of the triangles between them
+      const near = new Uint8Array(g.attributes.position.count / 3);
+      let at = 0;
+      for (const piece of list) { const k = piece.userData.size ? shown(piece, false, solids) : null, T = piece.attributes.position.count / 3; if (k) near.set(k, at); else near.fill(1, at, at + T); at += T; }
+      part.seen = near;
+      // far: its own pieces
+      const big = (u) => u.box || u.keep || (Math.sqrt(u.size[0] * u.size[1]) >= FAR_MIN && u.size[1] >= FAR_THIN);
+      const names = Object.keys(g.attributes);
+      const far = all.filter((p) => { const u = p.userData; return !u.size || (u.lod !== FULL && !u.hid && big(u)); });
+      const fg = far.length ? gather(far, far.map((p) => (p.userData.size ? shown(p, true, solids) : new Uint8Array(p.attributes.position.count / 3).fill(1))), names) : null;
+      if (fg) {
+        if (grime) grimed(fg, grime);
+        fg.boundingBox = g.boundingBox; fg.boundingSphere = g.boundingSphere;
+        out.far.push({ key, geometry: fg });
+      }
+      // the sun's: the far pieces whole, but for the facings (what they are laid on throws the shadow)
+      if (THIN_AIR.has(key)) continue;
+      const cast = all.filter((p) => { const u = p.userData; return !u.size || (u.lod !== FULL && !u.skin && big(u)); });
+      const cg = cast.length ? gather(cast, cast.map((p) => new Uint8Array(p.attributes.position.count / 3).fill(1)), ['position']) : null;
+      if (cg) out.cast.push({ key, geometry: cg });
     }
     return out;
   }
@@ -302,6 +541,30 @@ export function weldParts(parts) {
     p.geometry = g;
   }
   return parts;
+}
+
+// A building made near and far as well as in full (Geo.lods), welded. Its near model is the full one's corners
+// over again with fewer triangles drawn between them (each part's `near`: a geometry, or nothing if none of it shows);
+// its far model is parts of its own.
+export function weldLods(m) {
+  weldParts(m.parts);
+  for (const p of m.parts) {
+    const seen = p.seen, from = p.geometry.index.array;
+    if (!seen) { p.near = p.geometry; continue; }
+    let n = 0;
+    for (let t = 0; t < seen.length; t++) n += seen[t];
+    p.seen = null;
+    if (n === seen.length) { p.near = p.geometry; continue; }
+    if (!n) { p.near = null; continue; }
+    const index = new from.constructor(n * 3);
+    for (let t = 0, at = 0; t < seen.length; t++) if (seen[t]) { index[at++] = from[t * 3]; index[at++] = from[t * 3 + 1]; index[at++] = from[t * 3 + 2]; }
+    const g = (p.near = new THREE.BufferGeometry());
+    for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]);
+    g.setIndex(new THREE.BufferAttribute(index, 1));
+    g.boundingBox = p.geometry.boundingBox; g.boundingSphere = p.geometry.boundingSphere;
+  }
+  weldParts(m.far);
+  return m;
 }
 
 // A whole model as the sun sees it: every part in one piece, and nothing kept but where its corners are. Drawing a

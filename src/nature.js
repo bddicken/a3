@@ -2,7 +2,7 @@
 // conifers, fractured boulders, grass tufts and wheat.
 
 import * as THREE from 'three';
-import { Geo, REP, V } from './geo.js';
+import { Geo, REP, V, FAR_PIECE, weldParts } from './geo.js';
 import { mulberry32 } from './noise.js';
 
 const TAU = Math.PI * 2;
@@ -98,11 +98,46 @@ class Cards {
 
 // ----------------------------------------------------------------- trees ----
 
+// A tree is made four times over from the one growing of it, leaf for leaf in the same places:
+//   parts    the whole of it, to be seen close to
+//   far      for further off: limbs too thin to make out at that distance are left out (twigs, mostly, which the
+//            crown all but hides anyway) and the rest are made of fewer pieces. The leaves are the same ones.
+//   distant  for a long way off, and for weaker machines: the trunk alone, and every other clump of leaves, each a
+//            little bigger so that the crown stays as full. (A conifer has none: with half its boughs gone it is
+//            plainly a thinner tree, so it stays as it is far off.)
+//   shadow   what casts its shadow, at any distance: the trunk and every other clump or bough, which is all the
+//            same to the sun
+// `tiers` says how small a thing has to be on the screen for each plainer model to do (see Scatter in cull.js):
+// the far one where a twig can no longer be seen, the distant one where a leaf cannot.
+export const DISTANT_PIECE = FAR_PIECE * 4;
+const FAR_LIMB = FAR_PIECE / 2, DISTANT_LIMB = 0.04; // (how thick a limb is still drawn, as its radius where it starts)
+const lodsOf = (parts, far, distant, shadow, height) => ({ parts, tiers: [{ parts: far, piece: FAR_PIECE }, { parts: distant, piece: DISTANT_PIECE }], shadow, height });
+const woodOf = (W, key) => (W.idx.length ? [{ key, geometry: W.geometry() }] : []); // (a bush far off has no wood to speak of)
+
+// Every other card (of `group` together), each grown about its own middle.
+function thinned(L, grow = 1.3, group = 1) {
+  const C = new Cards();
+  for (let q = 0, n = L.pos.length / 12; q < n; q++) {
+    if (Math.floor(q / group) % 2) continue;
+    const a = q * 4, base = C.pos.length / 3;
+    let cx = 0, cy = 0, cz = 0;
+    for (let i = a; i < a + 4; i++) { cx += L.pos[i * 3] / 4; cy += L.pos[i * 3 + 1] / 4; cz += L.pos[i * 3 + 2] / 4; }
+    for (let i = a; i < a + 4; i++) {
+      C.pos.push(cx + (L.pos[i * 3] - cx) * grow, cy + (L.pos[i * 3 + 1] - cy) * grow, cz + (L.pos[i * 3 + 2] - cz) * grow);
+      C.nrm.push(L.nrm[i * 3], L.nrm[i * 3 + 1], L.nrm[i * 3 + 2]);
+      C.uv.push(L.uv[i * 2], L.uv[i * 2 + 1]);
+      C.col.push(L.col[i * 3], L.col[i * 3 + 1], L.col[i * 3 + 2]);
+    }
+    C.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  return C.geometry();
+}
+
 // `light`: the same tree, branch for branch and leaf for leaf, with its wood in fewer pieces (a third of the
 // triangles: most of a tree's are in boughs and twigs that the crown all but hides). For weaker machines.
 function broadleaf(seed, o, light = false) {
   const rnd = mulberry32(seed);
-  const W = new Tubes(), L = new Cards();
+  const W = new Tubes(), Wf = new Tubes(), Wd = new Tubes(), L = new Cards();
   const u = new THREE.Vector3(), v = new THREE.Vector3(), n = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
 
   const leafCard = (c, size) => {
@@ -138,6 +173,15 @@ function broadleaf(seed, o, light = false) {
       const keep = depth === 0 ? [0, 1, 2, 4, 6] : depth === 1 ? [0, 2, 4] : [0, 2];
       W.limb(keep.map((i) => pts[i]), keep.map((i) => rad[i]), depth === 0 ? 6 : depth === 1 ? 4 : 3, depth === 0 ? 1 : 0.9);
     } else W.limb(pts, rad, k, depth === 0 ? 1 : 0.9);
+    // the same limb for further off, if it is thick enough to be seen from there
+    if (r >= FAR_LIMB) {
+      const keep = depth === 0 ? [0, 1, 2, 4, 6] : depth === 1 ? [0, 2, 4] : [0, 2];
+      Wf.limb(keep.map((i) => pts[i]), keep.map((i) => rad[i]), depth === 0 ? 5 : r >= 0.03 ? 4 : 3, depth === 0 ? 1 : 0.9);
+    }
+    if (r >= DISTANT_LIMB) {
+      const keep = depth === 0 ? [0, 1, 3, 6] : [0, segs];
+      Wd.limb(keep.map((i) => pts[i]), keep.map((i) => rad[i]), 4, depth === 0 ? 1 : 0.9);
+    }
     const at = (t) => {
       const f = Math.min(segs - 1e-4, t * segs), i = Math.floor(f);
       return { p: pts[i].clone().lerp(pts[i + 1], f - i), r: rad[i] + (rad[i + 1] - rad[i]) * (f - i) };
@@ -177,12 +221,15 @@ function broadleaf(seed, o, light = false) {
   L.shadeAsCrown(rnd, (r) => { const k = 0.9 + r() * 0.22; return [k * (0.95 + r() * 0.14), k, k * (0.92 + r() * 0.1)]; });
   let top = 0;
   for (let i = 1; i < L.pos.length; i += 3) top = Math.max(top, L.pos[i]);
-  return { parts: [{ key: 'treeBark', geometry: W.geometry() }, { key: 'leaves', geometry: L.geometry() }], height: top };
+  const leaves = { key: 'leaves', geometry: L.geometry() };
+  const distant = [...woodOf(Wd, 'treeBark'), { key: 'leaves', geometry: thinned(L) }];
+  return lodsOf([{ key: 'treeBark', geometry: W.geometry() }, leaves], [...woodOf(Wf, 'treeBark'), leaves], distant, distant, top);
 }
 
 function conifer(seed, o, light = false) {
   const rnd = mulberry32(seed);
-  const W = new Tubes(), L = new Cards();
+  // (the light tree is what the whole one is seen as from further off: a light one has no far model of its own)
+  const W = new Tubes(), Wf = light ? W : new Tubes(), Wd = new Tubes(), L = new Cards(), Lf = light ? L : new Cards(), Ld = new Cards();
   const H = o.height, lean = V((rnd() - 0.5) * 0.06, 1, (rnd() - 0.5) * 0.06).normalize();
   const pts = [], rad = [];
   for (let i = 0; i <= 9; i++) {
@@ -190,10 +237,11 @@ function conifer(seed, o, light = false) {
     pts.push(V(lean.x * H * t, -0.06 + H * t, lean.z * H * t));
     rad.push(o.trunkR * (1 - t * 0.93) * (1 + 0.7 * Math.exp(-t * 14)));
   }
-  if (light) { const keep = [0, 1, 3, 6, 9]; W.limb(keep.map((i) => pts[i]), keep.map((i) => rad[i]), 5); }
-  else W.limb(pts, rad, 8);
+  if (!light) W.limb(pts, rad, 8);
+  for (const [T, keep, k] of [[Wf, [0, 1, 3, 6, 9], 5], [Wd, [0, 1, 5, 9], 4]]) T.limb(keep.map((i) => pts[i]), keep.map((i) => rad[i]), k);
   const up = V(0, 1, 0), dir = new THREE.Vector3(), d2 = new THREE.Vector3(), side = new THREE.Vector3(), vert = new THREE.Vector3(), nrm = new THREE.Vector3();
   const levels = o.levels;
+  let boughs = 0;
   const bough = (pb, az, pitch, len, w, shade) => {
     dir.set(Math.cos(az) * Math.cos(pitch), Math.sin(pitch), Math.sin(az) * Math.cos(pitch));
     d2.set(Math.cos(az) * Math.cos(pitch - 0.38), Math.sin(pitch - 0.38), Math.sin(az) * Math.cos(pitch - 0.38));
@@ -201,14 +249,15 @@ function conifer(seed, o, light = false) {
     side.set(-Math.sin(az), 0, Math.cos(az)).multiplyScalar(w);
     vert.crossVectors(side, dir).normalize().multiplyScalar(w * 0.5);
     nrm.set(Math.cos(az) * 0.6, 0.75, Math.sin(az) * 0.6).normalize();
+    const every = boughs++ % 2 === 0; // (for the shadow, every other bough, each half as wide again)
     for (const ax of [side, vert]) {
       const n = nrm.clone();
-      if (light) {
-        // one card from the trunk to the tip, where the full bough has two with a bend between them
-        L.quad(pb.clone().sub(ax), pb.clone().add(ax), pt.clone().add(ax), pt.clone().sub(ax),
-          [0, 1, 1, 1, 1, 0, 0, 0], n, [shade * 0.42, shade * 0.42, shade * 1.1, shade * 1.1]);
-        continue;
-      }
+      // one card from the trunk to the tip, where the full bough has two with a bend between them
+      const flat = (C, x = ax) => C.quad(pb.clone().sub(x), pb.clone().add(x), pt.clone().add(x), pt.clone().sub(x),
+        [0, 1, 1, 1, 1, 0, 0, 0], n, [shade * 0.42, shade * 0.42, shade * 1.1, shade * 1.1]);
+      flat(Lf);
+      if (every) flat(Ld, ax.clone().multiplyScalar(1.5));
+      if (light) continue;
       L.quad(pb.clone().sub(ax), pb.clone().add(ax), pm.clone().add(ax), pm.clone().sub(ax),
         [0, 1, 1, 1, 1, 0.5, 0, 0.5], n, [shade * 0.42, shade * 0.42, shade * 0.8, shade * 0.8]);
       L.quad(pm.clone().sub(ax), pm.clone().add(ax), pt.clone().add(ax), pt.clone().sub(ax),
@@ -234,9 +283,11 @@ function conifer(seed, o, light = false) {
   const tip = V(lean.x * H, H, lean.z * H);
   for (const ax of [V(0.11, 0, 0), V(0, 0, 0.11)]) {
     const base = tip.clone().addScaledVector(up, -0.45), top = tip.clone().addScaledVector(up, 0.12);
-    L.quad(base.clone().sub(ax), base.clone().add(ax), top.clone().add(ax), top.clone().sub(ax), [0, 1, 1, 1, 1, 0, 0, 0], up, 1);
+    for (const C of new Set([L, Lf, Ld])) C.quad(base.clone().sub(ax), base.clone().add(ax), top.clone().add(ax), top.clone().sub(ax), [0, 1, 1, 1, 1, 0, 0, 0], up, 1);
   }
-  return { parts: [{ key: 'pineBark', geometry: W.geometry() }, { key: 'pine', geometry: L.geometry() }], height: H + 0.1 };
+  const parts = [{ key: 'pineBark', geometry: W.geometry() }, { key: 'pine', geometry: L.geometry() }];
+  const far = light ? parts : [{ key: 'pineBark', geometry: Wf.geometry() }, { key: 'pine', geometry: Lf.geometry() }];
+  return lodsOf(parts, far, far, [{ key: 'pineBark', geometry: Wd.geometry() }, { key: 'pine', geometry: Ld.geometry() }], H + 0.1);
 }
 
 export const TREE_VARIANTS = {
@@ -299,8 +350,8 @@ export function treeModel(type, variant, light = false) {
 
 // A boulder is a sphere cut by random planes, which gives the flat faces and
 // sharp arrises of fractured stone.
-function boulder(g, rnd, x, y, z, r, squash) {
-  const geo = new THREE.IcosahedronGeometry(1, r > 0.22 ? 3 : 2);
+function boulder(g, rnd, x, y, z, r, squash, detail = r > 0.22 ? 3 : 2) {
+  const geo = new THREE.IcosahedronGeometry(1, detail);
   const planes = [];
   const count = 7 + ((rnd() * 5) | 0);
   for (let i = 0; i < count; i++) {
@@ -364,11 +415,16 @@ export function rockModel(variant) {
 }
 
 // A single dressed/rough stone, used for scattered field stones and props.
+// (From further off the same stone, broken along the same planes, in fewer faces; and that one casts the shadow.)
 export function stoneModel(seed, r = 0.1) {
-  const g = new Geo(seed, { jitter: 0.1 });
-  g.mat('rock');
-  boulder(g, g.rng, 0, r * 0.4, 0, r, 0.7);
-  return { parts: g.build(), height: r };
+  const make = (detail) => {
+    const g = new Geo(seed, { jitter: 0.1 });
+    g.mat('rock');
+    boulder(g, g.rng, 0, r * 0.4, 0, r, 0.7, detail);
+    return weldParts(g.build());
+  };
+  const far = make(1);
+  return { parts: make(), tiers: [{ parts: far, piece: FAR_PIECE }], shadow: far, height: r };
 }
 
 // ------------------------------------------------------- ground cover ----

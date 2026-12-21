@@ -61,7 +61,7 @@ function hipSlope(g, W0, W1, sLen, key, o = {}) {
       x0 = Math.max(x0, -Wk / 2); x1 = Math.min(x1, Wk / 2);
       if (x1 - x0 < 0.02) continue;
       const rag = thatch ? g.rng() * 0.05 : tile ? 0 : g.rng() * 0.016, len = Math.min(cl * 1.3 + rag, sLen - k * cl);
-      g.mat(key, shade(base, 0.82 + g.rng() * 0.34)).box((x0 + x1) / 2, under * 0.55 + g.rng() * 0.004, k * cl + len / 2, x1 - x0, t, len, { grain: 2, rx: -tilt });
+      g.mat(key, shade(base, 0.82 + g.rng() * 0.34)).box((x0 + x1) / 2, under * 0.55 + g.rng() * 0.004, k * cl + len / 2, x1 - x0, t, len, { grain: 2, rx: -tilt, skin: 'y+z+' });
     }
   }
 }
@@ -151,7 +151,7 @@ function roundStone(g, cx, y0, cz, r, h, o = {}) {
       for (const [s, e] of spans) {
         const am = (s + e) / 2, len = 2 * rr * Math.sin((e - s) / 2), proud = 0.004 + g.rng() * 0.024 * Math.min(1.4, size);
         const rc = rr * Math.cos((e - s) / 2) + proud - 0.035;
-        g.mat('rock', STONES[Math.floor(g.rng() * STONES.length)]).box(cx + Math.sin(am) * rc, y0 + y + 0.006, cz + Math.cos(am) * rc, len - 0.01, ch - 0.012, 0.07, { ry: am });
+        g.mat('rock', STONES[Math.floor(g.rng() * STONES.length)]).box(cx + Math.sin(am) * rc, y0 + y + 0.006, cz + Math.cos(am) * rc, len - 0.01, ch - 0.012, 0.07, { ry: am, skin: 'z+' });
       }
     }
     y += ch;
@@ -903,7 +903,7 @@ export function market() {
   const n = 9, s = 2.8 / n;
   for (let i = 0; i < n; i++)
     for (let j = 0; j < n; j++)
-      g.mat('rock', STONES[Math.floor(g.rng() * STONES.length)]).box(-1.4 + (i + 0.5) * s + (g.rng() - 0.5) * 0.02, 0, -1.4 + (j + 0.5) * s + (g.rng() - 0.5) * 0.02, s - 0.018, 0.02 + g.rng() * 0.008, s - 0.018, { ry: (g.rng() - 0.5) * 0.04 });
+      g.mat('rock', STONES[Math.floor(g.rng() * STONES.length)]).box(-1.4 + (i + 0.5) * s + (g.rng() - 0.5) * 0.02, 0, -1.4 + (j + 0.5) * s + (g.rng() - 0.5) * 0.02, s - 0.018, 0.02 + g.rng() * 0.008, s - 0.018, { ry: (g.rng() - 0.5) * 0.04, skin: 'y+' });
   // the market cross: stepped plinth, four stone pillars, a shingled roof
   const mx = 0, mz = -0.2, pr = 0.31;
   g.mat('rock', DRESSED).cyl(mx, 0.02, mz, 0.56, 0.6, 0.075, { seg: 8, ry: TAU / 16 });

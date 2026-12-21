@@ -6,10 +6,10 @@ import { N, GROUND } from './world.js';
 import { STYLES } from './styles.js';
 import { Lighting, SHROUD } from './lighting.js';
 import { makeMaterials, disposeMaterials, makeTerrainMaterial, makeWaterMaterial, applyGlow } from './materials.js';
-import { Geo, toObject, weldParts, casterGeometry } from './geo.js';
+import { Geo, toObject, weldParts, weldLods, casterGeometry, FAR_PIECE } from './geo.js';
 import { treeModel, rockModel, shrubModel, stoneModel, grassGeometry, cropGeometry, TREE_VARIANTS, TREE_TINT, ROCK_VARIANTS, SHRUB_VARIANTS } from './nature.js';
 import { buildingModel, scaffoldModel } from './buildings.js';
-import { makeVillager, animateVillager, clearPeopleCache, goodsObject, setVillagerDetail, disposeVillager } from './people.js';
+import { makeVillager, animateVillager, clearPeopleCache, goodsObject, setVillagerDetail, disposeVillager, S as FIGURE_SCALE, DISTANT_FIGURE } from './people.js';
 import { wantFigure } from './figures.js';
 import { mulberry32, makeNoise, fbm, smoothstep } from './noise.js';
 import { stationModel } from './stations.js';
@@ -116,6 +116,7 @@ function figureWorld(force) {
   this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
   this.matrixWorldNeedsUpdate = false;
   for (const m of v.far) m.matrixWorld.copy(this.matrixWorld); // (the body: the card keeps the joints it was last sent, and is told only where the whole of it is now)
+  for (const m of v.dist) m.matrixWorld.copy(this.matrixWorld);
   if (v.bubble) v.bubble.updateMatrixWorld(true);
   const alt = v.toolAlt && v.toolAlt.visible;
   if (v.carryObj || alt) {
@@ -131,6 +132,13 @@ function figureBones() { const v = this.figure; if (!v.boned) { v.boned = true; 
 const still = (o) => { o.updateMatrix(); o.matrixAutoUpdate = false; return o; };
 // A building's stand-in for casting its shadow is drawn in these: never seen (it is on a layer of its own),
 // only whether a face is taken from one side or both matters.
+// A tree, bush or stone as a Scatter wants it: its plainer models for further off and the one that casts its shadow
+// (nature.js), each as a geometry for every part of the full model, or nothing where that part is left out.
+function scatterLods(model) {
+  if (!model.tiers) return {};
+  const pick = (list) => model.parts.map((p) => list.find((f) => f.key === p.key)?.geometry || null);
+  return { tiers: model.tiers.map((t) => ({ geometries: pick(t.parts), piece: t.piece })), shadow: model.shadow ? pick(model.shadow) : null };
+}
 const CASTER = [new THREE.MeshBasicMaterial({ side: THREE.FrontSide }), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })];
 
 function hexRgb(hex) {
@@ -378,7 +386,9 @@ export class View {
     for (const o of kill) o.geometry.dispose();
     this.dyn.clear();
     for (const m of this.models.values()) {
-      for (const p of m.parts) p.geometry.dispose();
+      for (const p of m.parts) { p.geometry.dispose(); if (p.near && p.near !== p.geometry) p.near.dispose(); }
+      for (const p of m.far) p.geometry.dispose();
+      if (m.caster) m.caster.dispose();
       if (m.scaffold) for (const p of m.scaffold.parts) p.geometry.dispose();
     }
     this.models.clear();
@@ -1194,7 +1204,7 @@ export class View {
   setLightTrees(light) {
     if (!this.treeSets || light === this.lightTrees) return;
     this.lightTrees = light;
-    const swap = (sc, model) => { const old = sc.meshes.map((m) => m.geometry); sc.setGeometries(model.parts.map((p) => p.geometry)); for (const g of old) g.dispose(); };
+    const swap = (sc, model) => { const old = new Set(sc.meshes.map((m) => m.geometry)), to = scatterLods(model); sc.setModel(model.parts.map((p) => p.geometry), to.tiers, to.shadow); for (const g of old) g.dispose(); };
     for (const sets of Object.values(this.treeSets)) for (const set of sets) swap(set.sc, treeModel(set.type, set.vi, light));
     for (const s of this.scrub || []) if (s.shrub != null) swap(s.sc, shrubModel(s.shrub, light));
   }
@@ -1213,8 +1223,9 @@ export class View {
     for (const type of Object.keys(TREE_VARIANTS)) {
       this.treeSets[type] = TREE_VARIANTS[type].map((_, vi) => {
         const model = treeModel(type, vi, this.lightTrees);
-        // (each kind of tree is one model drawn many times; only those in sight are drawn at all: cull.js)
-        const sc = new Scatter(model.parts.map((p) => ({ geometry: p.geometry, material: this.mats[p.key] })), TREE_CAP);
+        // (each kind of tree is one model drawn many times; only those in sight are drawn at all: cull.js;
+        // and each from the model that its distance calls for, with a plain one to cast its shadow: nature.js)
+        const sc = new Scatter(model.parts.map((p) => ({ geometry: p.geometry, material: this.mats[p.key] })), TREE_CAP, scatterLods(model));
         this.dyn.add(...sc.meshes);
         return { sc, type, vi, next: 0, free: [] };
       });
@@ -1237,7 +1248,7 @@ export class View {
       const sn = Math.min(1, this.world.snowAt(t.x + 0.5, t.z + 0.5, t.y) * 1.3);
       if (sn > 0.02) { _c.r *= 1 + sn * 1.5; _c.g *= 1 + sn * 1.05; _c.b *= 1 + sn * 2.1; }
     }
-    set.sc.meshes.forEach((_, part) => set.sc.setColorAt(part, t._slot, part === 0 ? _c2 : _c)); // (bark first, then the leaves)
+    for (let part = 0; part < 2; part++) set.sc.setColorAt(part, t._slot, part === 0 ? _c2 : _c); // (bark first, then the leaves)
     this.setTreeMatrix(t, 0);
   }
 
@@ -1339,10 +1350,12 @@ export class View {
 
     // --- shrubs along the forest edge, loose field stones, reeds at the water
     // (each a model drawn many times over, and only where it is in sight: cull.js. `tag` says what it is, for the
-    // graphics setting: { thin } may be drawn more sparsely, { shrub } has a lighter model)
+    // graphics setting: { thin } may be drawn more sparsely, { shrub } has a lighter model. `parts` may be a whole
+    // model, with its plainer ones for further off: see scatterLods)
     this.scrub = [];
-    const scatterOf = (parts, count, cast, tag) => {
-      const set = new Scatter(parts.map((p) => ({ geometry: p.geometry, material: p.mat || this.mats[p.key] })), count, { cast });
+    const scatterOf = (model, count, cast, tag) => {
+      const parts = model.parts || model;
+      const set = new Scatter(parts.map((p) => ({ geometry: p.geometry, material: p.mat || this.mats[p.key] })), count, { cast, ...scatterLods(model) });
       this.dyn.add(...set.meshes);
       this.scrub.push({ sc: set, ...tag });
       return set;
@@ -1350,8 +1363,8 @@ export class View {
     // (`pick` is asked about a spot, the kind of ground it is and whether a tree stands on it, and answers with
     // what is to stand there, or with nothing)
     const strewn = []; // each of them as it was scattered, to be carried on beyond the map
-    const scatter = (parts, count, cast, tag, pick) => {
-      const set = scatterOf(parts, count, cast, tag);
+    const scatter = (model, count, cast, tag, pick) => {
+      const set = scatterOf(model, count, cast, tag), parts = model.parts || model;
       let tried = 0;
       for (let i = 0; i < count; i++) {
         let d = null;
@@ -1365,12 +1378,12 @@ export class View {
         }
         if (d) { this.decor.push(d); this.setDecor(d, false); }
       }
-      strewn.push({ parts, cast, tag, pick, tried });
+      strewn.push({ model, cast, tag, pick, tried });
     };
     const camps = w.battle?.camps || [];
     const fb = w.scenario === 'battle' ? w.battle.bounds : null, onField = (x, z) => !!fb && x > fb.x0 - 1 && x < fb.x1 + 1 && z > fb.z0 - 1 && z < fb.z1 + 1;
     for (let v = 0; v < SHRUB_VARIANTS; v++) {
-      scatter(shrubModel(v, this.lightTrees).parts, 110, true, { thin: true, shrub: v }, (x, z, g, tree) => {
+      scatter(shrubModel(v, this.lightTrees), 110, true, { thin: true, shrub: v }, (x, z, g, tree) => {
         if (g !== GROUND.GRASS || tree) return null;
         if (onField(x, z) && rng() > 0.012) return null; // the battlefield is open ground
         if (camps.some((c) => Math.hypot(x - c.x, z - c.z) < 8.5)) return null; // and a camp is kept clear of scrub
@@ -1384,8 +1397,7 @@ export class View {
       });
     }
     for (let v = 0; v < 3; v++) {
-      const parts = stoneModel(900 + v * 13, 0.1).parts;
-      scatter(parts, 90, true, { thin: true }, (x, z, g, tree) => {
+      scatter(stoneModel(900 + v * 13, 0.1), 90, true, { thin: true }, (x, z, g, tree) => {
         if (g === GROUND.WATER || tree) return null;
         const crag = g === GROUND.ROCK;
         const hilly = w._def ? Math.min(1, w.rockyAt(x, z, this.groundH(x, z)) * 2.2) : w.blob(x, z, 12, 13, 16), sand = g === GROUND.SAND;
@@ -1398,7 +1410,7 @@ export class View {
     if (w.seams) {
       const tiles = [];
       for (let i = 0; i < N * N; i++) if (w.oreAt[i]) tiles.push(i);
-      const lumps = stoneModel(977, 0.1).parts, set = scatterOf(lumps, Math.max(1, tiles.length * 2), true, {}); // (the lumps say where to dig: all of them, always)
+      const lump = stoneModel(977, 0.1), lumps = lump.parts, set = scatterOf(lump, Math.max(1, tiles.length * 2), true, {}); // (the lumps say where to dig: all of them, always)
       tiles.forEach((ti, n) => {
         const T = ORE_LUMP[w.oreAt[ti]];
         for (let j = 0; j < 2; j++) {
@@ -1458,8 +1470,8 @@ export class View {
     });
     // bushes, loose stones and reeds: each kind picked as it is on the map
     const trees = new Set((this.beyondTrees || []).map((t) => t.x + ',' + t.z));
-    for (const { parts, cast, tag, pick, tried } of strewn) {
-      const found = [];
+    for (const { model, cast, tag, pick, tried } of strewn) {
+      const found = [], parts = model.parts || model;
       for (let n = Math.round(tried * more); n > 0; n--) {
         const at = spot(0.5);
         if (!at) continue;
@@ -1467,7 +1479,7 @@ export class View {
         if (o) found.push({ x: at[0], z: at[1], rot: rng() * 6.3, ...o });
       }
       if (!found.length) continue;
-      const set = scatterOf(parts, found.length, cast, { ...tag, beyond: true });
+      const set = scatterOf(model, found.length, cast, { ...tag, beyond: true });
       found.forEach((d, i) => {
         for (let k = 0; k < parts.length; k++) set.setColorAt(k, i, _c.setRGB(...(k === parts.length - 1 ? d.tint : [1, 1, 1])));
         _s.setScalar(d.sc);
@@ -1525,10 +1537,11 @@ export class View {
     const key = team ? `${type}@${team}` : type;
     let m = this.models.get(key);
     if (!m) {
+      // (in full, and as the game's camera sees it near to and far off: see geo.js)
       setLivery(team);
-      try { m = buildingModel(type); } finally { setLivery(0); }
+      try { m = buildingModel(type, { lods: true }); } finally { setLivery(0); }
       // (a building of the enemy's that was not made with a livery in mind: what is blue on it goes red, and blue slates dark)
-      if (team) for (const part of [...m.parts, ...(m.spin || []).flatMap((sp) => sp.parts)]) {
+      if (team) for (const part of [...m.parts, ...m.far, ...(m.spin || []).flatMap((sp) => sp.parts)]) {
         const c = part.geometry.attributes.color;
         for (let i = 0; i < c.count; i++) {
           const r = c.getX(i), g = c.getY(i), bl = c.getZ(i);
@@ -1536,7 +1549,7 @@ export class View {
           if (part.key === 'shingle') { const l = (r + g + bl) / 3; c.setXYZ(i, l * 0.62, l * 0.5, l * 0.58); } else c.setXYZ(i, bl * 0.92, g * 0.4, r * 0.6);
         }
       }
-      weldParts(m.parts);
+      weldLods(m);
       for (const sp of m.spin || []) weldParts(sp.parts);
       this.models.set(key, m);
     }
@@ -1550,10 +1563,13 @@ export class View {
   }
 
   // A finished building: its parts, which no longer cast shadows one by one, and a single plain copy of the
-  // whole of it that does (drawn into the shadow map and nowhere else).
+  // whole of it that does (drawn into the shadow map and nowhere else). Each part can be drawn in full, or as
+  // the camera sees it near to, or far off (see lodBuildings): it begins in full.
   finishedObject(model) {
     const g = toObject(model.parts, this.mats, { shadow: false });
-    model.caster ||= casterGeometry(model.parts, (key) => this.mats[key].side === THREE.FrontSide);
+    const far = new Map(model.far.map((p) => [p.key, p.geometry]));
+    model.parts.forEach((p, i) => { g.children[i].userData.lods = [p.geometry, p.near, far.get(p.key) || null]; });
+    if (!model.caster) { model.caster = casterGeometry(model.cast, (key) => this.mats[key].side === THREE.FrontSide); model.cast = null; } // (the pieces it was made from are done with)
     const c = new THREE.Mesh(model.caster, CASTER);
     c.castShadow = true;
     c.layers.set(1);
@@ -1561,6 +1577,31 @@ export class View {
     g.add(c);
     g.traverse((o) => { o.userData.sharedGeo = true; });
     return g;
+  }
+
+  // Which of its models each finished building is drawn in. Far off (how far is a matter of how many pixels
+  // the picture has, and of the graphics setting), the far one: by then what it leaves out is `px` pixels across at
+  // most. Nearer, the near one. And in full wherever the camera is free to go round the back (`allRound`: the
+  // title menu, where the land turns).
+  lodBuildings() {
+    const cam = this.camera;
+    if (!cam) return;
+    const D = FAR_PIECE * this.sight.reach, c = cam.position;
+    for (const v of this.bviews.values()) {
+      if (!v.done) continue;
+      let k = 0;
+      // (a gate turned to stand across a wall that runs north and south shows the camera a side the lighter models leave out)
+      if (!this.allRound && !v.mesh.rotation.y) {
+        const p = v.mesh.position, d = Math.hypot(p.x - c.x, p.y + v.model.height * 0.4 - c.y, p.z - c.z);
+        k = d > D * (v.lod === 2 ? 0.93 : 1.07) ? 2 : 1; // (a little slack, so one on the line does not flicker between the two)
+      }
+      if (k === v.lod && v.lodOf === v.mesh) continue;
+      v.lod = k; v.lodOf = v.mesh;
+      for (const m of v.mesh.children) {
+        const g = m.userData.lods?.[k];
+        if (m.userData.lods) { m.visible = !!g; if (g) m.geometry = g; }
+      }
+    }
   }
 
   // Turning parts (windmill sails, water wheels) ride on the finished building.
@@ -1910,9 +1951,11 @@ export class View {
       // out of the picture, shadow and all, it is not drawn (it goes on with its work all the same: that can be heard)
       const seen = (v.group.visible = this.sight.sees(x, y + 0.35 * this.unitScale, z, this.unitScale, this.unitScale));
       {
-        // full detail near the camera, the lighter model beyond (with a little slack so it does not flicker)
-        const ex = x - this.eye.x, ez = z - this.eye.z, lim = this.unitScale * (v.low ? 7 : 8);
-        setVillagerDetail(v, ex * ex + ez * ez + this.eye.y * this.eye.y > lim * lim);
+        // full detail near the camera, the lighter model beyond (with a little slack so it does not flicker), and
+        // the distant one from where what that leaves out is a few pixels across and no more (see Sight.reach)
+        const ex = x - this.eye.x, ez = z - this.eye.z, d2 = ex * ex + ez * ez + this.eye.y * this.eye.y, lim = this.unitScale * (v.low ? 7 : 8);
+        const far = DISTANT_FIGURE * FIGURE_SCALE * this.unitScale * this.sight.reach * (v.low === 2 ? 0.93 : 1.07);
+        setVillagerDetail(v, d2 > lim * lim ? (d2 > far * far ? 2 : 1) : 0);
       }
       // Its pose is worked out afresh every frame close to. Far off, where a figure is a few dozen pixels tall, the
       // graphics settings may say every second or third frame; and out of the picture it is every fourth (it has to
@@ -3072,7 +3115,10 @@ export class View {
       (this.eye ||= new THREE.Vector3()).set(cam.tx + Math.sin(cam.yaw) * cp * cam.dist, Math.sin(cam.pitch) * cam.dist, cam.tz + Math.cos(cam.yaw) * cp * cam.dist);
     }
     // what the camera sees this frame, and how far shadows reach into it (`camera` is set by the game; without one, everything is drawn)
-    if (this.camera) this.sight.look(this.camera, this.lighting.sun.castShadow ? this.lighting.dir : null);
+    // and how far off a thing one unit across is `small` pixels in the picture (quality.js): past that, in proportion,
+    // the small pieces of buildings, trees and bushes are left out
+    if (this.camera) this.sight.look(this.camera, this.lighting.sun.castShadow ? this.lighting.dir : null,
+      (this.renderer.domElement.height * this.camera.projectionMatrix.elements[5]) / (2 * (this.q?.small ?? 3)));
 
     this.updateShroud(realDt);
 
@@ -3116,6 +3162,7 @@ export class View {
 
     this.syncBuildings();
     this.walls.update(this.eye);
+    this.lodBuildings();
     this.syncUnits(dt);
     if (w.battle) this.syncBattle(dt, cam);
     if (w.scenario !== 'battle') this.greetings(dt);

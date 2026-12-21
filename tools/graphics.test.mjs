@@ -3,8 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { PRESETS, BEST, RES, TERRAIN, LIGHT, AA, SLIDERS, fromPreset, tidy, resolve } from '../src/quality.js';
-import { weld, casterGeometry } from '../src/geo.js';
+import { Geo, weld, weldLods, casterGeometry } from '../src/geo.js';
+import { BUILDERS, buildingModel } from '../src/buildings.js';
 import { Scatter, Sight } from '../src/cull.js';
+import { treeModel, shrubModel, stoneModel, TREE_VARIANTS, SHRUB_VARIANTS } from '../src/nature.js';
 
 test('every preset lands on a step of every slider, on any screen', () => {
   const tables = { res: RES, terrain: TERRAIN, light: LIGHT, aa: AA };
@@ -103,7 +105,7 @@ test('a figure modelled on another thread is the figure that would have been mod
   const mats = () => new Proxy({}, { get: (t, k) => t[k] || one, set: (t, k, v) => { t[k] = v; return true; } });
   const pal = Object.values(STYLES)[0].pal, team = { color: '#cc342c', dark: '#8a211c', trim: '#f4efe2' };
   const sum = (a) => { let h = 0; for (let i = 0; i < a.length; i++) h = (h * 31 + Math.round(a[i] * 1000)) | 0; return h; };
-  const look = (v) => [...v.far, ...v.near].filter((m) => m.geometry).map((m) => {
+  const look = (v) => [...v.far, ...v.dist, ...v.near].filter((m) => m.geometry).map((m) => {
     const g = m.geometry;
     return [g.attributes.position.count, g.index.count, ...['position', 'normal', 'color', 'skinIndex', 'skinWeight'].map((n) => sum(g.attributes[n].array)), sum(g.index.array), g.boundingSphere.radius.toFixed(4)].join('/');
   });
@@ -120,12 +122,222 @@ test('a figure modelled on another thread is the figure that would have been mod
     const there = makeVillager(kind, variant, mats(), pal, t);
     assert.deepEqual(look(there), want, `${kind}: every part, joint for joint`);
     assert.equal(there.skeleton.bones.length, joints);
-    assert.ok(there.far.length > 0 && there.near.length > 0);
+    assert.ok(there.far.length > 0 && there.dist.length > 0 && there.near.length > 0);
   }
+  clearPeopleCache();
+});
+
+test('a figure a long way off is drawn from a model of a quarter the triangles, with all that it holds', async () => {
+  const { makeVillager, setVillagerDetail, clearPeopleCache, VILLAGER_KINDS } = await import('../src/people.js');
+  const { STYLES } = await import('../src/styles.js');
+  const mats = new Proxy({}, { get: (t, k) => (t[k] ||= new THREE.MeshStandardMaterial()), set: (t, k, v) => { t[k] = v; return true; } }); // (a material to each name)
+  const pal = Object.values(STYLES)[0].pal, team = { color: '#cc342c', dark: '#8a211c', trim: '#f4efe2' };
+  const tris = (list) => list.reduce((n, m) => n + m.geometry.index.count / 3, 0);
+  // how many triangles hang from one joint, and how tall the whole is
+  const on = (list, bone) => list.reduce((n, m) => { const g = m.geometry, si = g.attributes.skinIndex, ix = g.index.array; let k = 0; for (let t = 0; t < ix.length; t += 3) if (si.getX(ix[t]) === bone) k++; return n + k; }, 0);
+  clearPeopleCache();
+  let far = 0, dist = 0;
+  for (const kind of VILLAGER_KINDS) {
+    const v = makeVillager(kind, 1, mats, pal, team), f = tris(v.far), d = tris(v.dist);
+    far += f; dist += d;
+    assert.ok(d > 500 && d < f * 0.38, `${kind}: ${d} triangles a long way off, ${f} far off`);
+    assert.equal(v.dist.length, v.far.length, `${kind}: as many strokes as the far model`);
+    for (const m of [...v.far, ...v.dist]) assert.ok(m.material !== mats.figure || !m.geometry.attributes.uv, `${kind}: what is drawn in plain colour carries no place in a picture`);
+    // what is in the hand is all there (a bow, a pike, a baker's peel: it is how a trade is told from far off)
+    const tool = v.skeleton.bones.indexOf(v.j.tool.children[0]);
+    if (tool >= 0 && on(v.far, tool)) assert.ok(on(v.dist, tool) > 0, `${kind}: still holds its tool`);
+    // and it stands as tall and as wide as the far one, near enough
+    const box = (list) => { const b = new THREE.Box3(); for (const m of list) { m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox); m.geometry.boundingBox = m.boundingBox; } return b; };
+    const a = box(v.far), b = box(v.dist);
+    for (const k of ['x', 'y', 'z']) { assert.ok(Math.abs(a.min[k] - b.min[k]) < 0.12 && Math.abs(a.max[k] - b.max[k]) < 0.12, `${kind}: the same size (${k}: ${a.min[k].toFixed(2)}..${a.max[k].toFixed(2)} and ${b.min[k].toFixed(2)}..${b.max[k].toFixed(2)})`); }
+  }
+  assert.ok(dist < far * 0.27, `all the kinds together: ${dist} of ${far}`);
+
+  // which model shows, and which casts the shadow: in full the far one casts it (drawn in nothing); far off the
+  // distant one does, where only the sun sees it (layer 1); a long way off the distant one is all there is
+  const v = makeVillager('swordsman', 0, mats, pal, team), main = new THREE.Layers(), sun = new THREE.Layers();
+  sun.enable(1);
+  const state = () => ({
+    seen: [v.near, v.far, v.dist].map((l) => l.some((m) => m.visible && m.layers.test(main) && m.material?.colorWrite !== false)),
+    casts: [v.near, v.far, v.dist].map((l) => l.some((m) => m.visible && m.castShadow && m.layers.test(sun))),
+  });
+  assert.deepEqual(state(), { seen: [true, false, false], casts: [false, true, false] }, 'as it is made: in full');
+  setVillagerDetail(v, 1);
+  assert.deepEqual(state(), { seen: [false, true, false], casts: [false, false, true] }, 'far off');
+  setVillagerDetail(v, 2);
+  assert.deepEqual(state(), { seen: [false, false, true], casts: [false, false, true] }, 'a long way off');
+  setVillagerDetail(v, true);
+  assert.deepEqual(state(), { seen: [false, true, false], casts: [false, false, true] }, 'and back (true is far, as it was)');
+  setVillagerDetail(v, 0);
+  assert.deepEqual(state(), { seen: [true, false, false], casts: [false, true, false] }, 'and in full again');
+  assert.equal(v.low, 0);
   clearPeopleCache();
 });
 
 test('distant figures are moved every frame at the best setting, and never more often lower down', () => {
   assert.equal(TERRAIN[4].figures, 1);
   for (let i = 3; i >= 1; i--) assert.ok(TERRAIN[i].figures >= TERRAIN[i + 1].figures);
+});
+
+// ---- buildings near and far (geo.js: Geo.lods; buildings.js)
+const madeWithLods = (f) => { Geo.lods = true; try { const g = new Geo(3); f(g); return g.build(); } finally { Geo.lods = false; } };
+const trisOf = (parts) => parts.reduce((n, p) => n + (p.geometry.index ? p.geometry.index.count : p.geometry.attributes.position.count) / 3, 0);
+
+test('a model made near and far is still the same model in full', () => {
+  for (const type of ['woodcutter', 'storehouse', 'mill']) {
+    const plain = buildingModel(type), lods = buildingModel(type, { lods: true });
+    assert.equal(lods.parts.length, plain.parts.length);
+    plain.parts.forEach((p, i) => {
+      const q = lods.parts[i];
+      assert.equal(q.key, p.key);
+      assert.deepEqual(q.stageEnds, p.stageEnds);
+      for (const name of Object.keys(p.geometry.attributes)) assert.deepEqual(q.geometry.attributes[name].array, p.geometry.attributes[name].array, `${type} ${p.key} ${name}`);
+    });
+  }
+});
+
+test('near to, only what the camera cannot see is left out; far off, the small and the hidden go too', () => {
+  const parts = madeWithLods((g) => {
+    g.mat('rock').box(0, 0, 0, 3, 1, 1); // a block of a house
+    g.mat('thatch').box(0, 1, 0, 3.4, 0.1, 1.6); // its roof, overhanging all round
+    g.mat('wood').box(1.5, 0.3, 0, 0.2, 0.2, 0.2); // a beam end, half sunk in its east wall
+    g.mat('iron').box(0.3, 1.095, 0.3, 0.01, 0.01, 0.01); // a nail in the roof
+    g.mat('planks').box(0, 0.2, -0.62, 0.18, 0.18, 0.18); // a crate hung on the back wall under the eaves: out of sight from the south
+    g.mat('paint').box(0, 0, 0.62, 0.18, 0.18, 0.18); // and one standing on the ground in front
+  });
+  const part = (list, key) => list.find((p) => p.key === key);
+  const seen = (key) => part(parts, key).seen.reduce((a, b) => a + b, 0);
+  assert.equal(seen('rock'), 12, 'the house keeps every face, its back too');
+  assert.equal(seen('wood'), 10, 'the beam end loses the face that is in the wall');
+  assert.equal(seen('iron'), 10, 'the nail its sunk underside');
+  assert.equal(seen('planks'), 12, 'the crate behind is all there near to: looking steeply down, the camera can see the back of things');
+  assert.equal(seen('paint'), 10, 'the crate in front loses the face it stands on');
+  const far = (key) => { const p = part(parts.far, key); return p ? p.geometry.attributes.position.count / 3 : 0; };
+  assert.equal(far('rock'), 12);
+  assert.equal(far('thatch'), 12);
+  assert.equal(far('wood'), 6, 'far off the beam end loses its north face and its underside as well');
+  assert.equal(far('iron'), 0, 'a nail is not drawn far off');
+  assert.equal(far('planks'), 0, 'nor what is behind the house');
+  assert.equal(far('paint'), 8, 'what is in front is: less its back and its underside');
+  // the sun sees round the back: the crate behind is in the shadow model, the nail is not
+  const cast = (key) => { const p = part(parts.cast, key); return p ? p.geometry.attributes.position.count / 3 : 0; };
+  assert.equal(cast('planks'), 12);
+  assert.equal(cast('iron'), 0);
+});
+
+test('a facing is drawn far off as the one face of it that shows', () => {
+  const parts = madeWithLods((g) => {
+    g.mat('plaster').box(0, 0, 0, 1, 1, 0.4);
+    g.mat('rock').box(0, 0.4, 0.2, 0.2, 0.1, 0.07, { skin: 'z+' }); // a stone on its south face
+    g.mat('rock').box(0.5, 0.4, 0, 0.07, 0.1, 0.2, { skin: 'x+' }); // and one on its east
+  });
+  assert.equal(parts.far.find((p) => p.key === 'rock').geometry.attributes.position.count / 3, 4);
+  assert.equal(parts.cast.find((p) => p.key === 'rock'), undefined, 'and throws no shadow of its own');
+});
+
+test('every building is lighter near to, and far off less than half of what it was', () => {
+  let full = 0, far = 0, cast = 0;
+  for (const type of Object.keys(BUILDERS)) {
+    const m = buildingModel(type, { lods: true });
+    const f = trisOf(m.parts), n = m.parts.reduce((s, p) => s + p.seen.reduce((a, b) => a + b, 0), 0), r = trisOf(m.far);
+    assert.ok(n < f, `${type}: near ${n} of ${f}`);
+    assert.ok(r < f * 0.66, `${type}: far ${r} of ${f}`);
+    for (const p of m.far) assert.ok(m.parts.some((q) => q.key === p.key), `${type}: nothing far off that is not there in full (${p.key})`);
+    // welded, the near model is the full one's corners over again
+    weldLods(m);
+    for (const p of m.parts) if (p.near && p.near !== p.geometry) { assert.equal(p.near.attributes.position, p.geometry.attributes.position); assert.ok(p.near.index.count < p.geometry.index.count); }
+    full += f; far += r; cast += trisOf(m.cast);
+  }
+  assert.ok(far < full * 0.4, `far ${far} of ${full}`);
+  assert.ok(cast < full * 0.4, `the sun's ${cast} of ${full}`);
+});
+
+test('the better the setting, the smaller what a far building or tree may leave out', () => {
+  for (let i = 3; i >= 1; i--) assert.ok(TERRAIN[i].small >= TERRAIN[i + 1].small);
+  assert.ok(TERRAIN[4].small > 0);
+});
+
+// ---- trees, bushes and stones near and far (nature.js; cull.js: Scatter's tiers)
+
+test('scenery is drawn from a plainer model the further off it is, and casts its shadow from a plain one', () => {
+  const cam = new THREE.PerspectiveCamera(30, 1.5, 1, 4000);
+  cam.position.set(0, 0, 100); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  const mat = new THREE.MeshBasicMaterial(), box = (s) => new THREE.BoxGeometry(s, s, s);
+  const full = [box(1), box(1)], far = [box(0.9), full[1]], distant = [null, box(0.8)], shadow = [null, box(0.7)];
+  const sc = new Scatter(full.map((geometry) => ({ geometry, material: mat })), 8, { tiers: [{ geometries: far, piece: 0.1 }, { geometries: distant, piece: 0.4 }], shadow });
+  const at = (x, z, s = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion(), new THREE.Vector3(s, s, s));
+  sc.setMatrixAt(0, at(0, 90)); // 10 from the camera
+  sc.setMatrixAt(1, at(0, 60)); // 40
+  sc.setMatrixAt(2, at(0, 0)); // 100
+  sc.setMatrixAt(3, at(0, 80, 0.25)); // 20 off, but a quarter the size: as small in the picture as one 80 off
+  sc.setMatrixAt(4, at(44, 0)); // out of the picture (it is 40 to either side there), on the side the sun is on
+  for (let i = 0; i < 5; i++) sc.setColorAt(1, i, new THREE.Color(i / 4, 0, 0));
+  const sight = new Sight(), sun = new THREE.Vector3(0.9, 0, 0.3).normalize();
+  // (a thing one unit across is worth drawing out to 250 off: so the far model is for beyond 25, the distant one for beyond 100)
+  sight.look(cam, sun, 250);
+  sc.cull(sight);
+  const [a, b, c] = sc.lists, k = (l) => l.meshes.map((m) => (m.visible ? m.count : 0));
+  assert.deepEqual([k(a), k(b), k(c)], [[1, 1], [3, 3], [0, 0]], 'one in full; two far off and the small one with them');
+  assert.deepEqual(k(sc.shade), [0, 5], 'all five cast a shadow, the one out of the picture too, and from the one part that has a plain model');
+  assert.deepEqual([b.meshes[0].geometry, b.meshes[1].geometry], far);
+  assert.equal(b.meshes[1].instanceColor.array[3], 0.5, 'each brings its colour to the model it is drawn from');
+  assert.ok(sc.lists.every((l) => l.meshes.every((m) => !m.castShadow && m.layers.mask === 1)), 'what is seen casts nothing');
+  assert.ok(sc.shade.meshes.every((m) => m.castShadow && m.layers.mask === 2), 'and what casts is on the sun\'s own layer');
+  sight.look(cam, sun, 50); // a weaker setting: far beyond 5, distant beyond 20
+  sc.cull(sight);
+  assert.deepEqual([k(a), k(b), k(c)], [[0, 0], [1, 1], [0, 3]], 'the distant model has no first part, and draws none');
+  sight.look(cam, null, 50);
+  sc.cull(sight);
+  assert.deepEqual(k(sc.shade), [0, 0], 'no sun, no shadows');
+  // one on the line between two models stays with the one it has
+  sight.look(cam, null, 98); sc.cull(sight); // the line at 9.8: it is 10 off, and was last drawn far
+  assert.deepEqual(k(a), [0, 0]);
+  sight.look(cam, null, 250); sc.cull(sight); sight.look(cam, null, 102); sc.cull(sight); // the line at 10.2: and was last drawn in full
+  assert.deepEqual(k(a), [1, 1]);
+  // a tier that is the one before it over again is not a second thing to draw
+  sc.setModel(full, [{ geometries: far, piece: 0.1 }, { geometries: far, piece: 0.4 }], shadow);
+  sight.look(cam, null, 50); sc.cull(sight);
+  assert.deepEqual([k(a), k(b), k(c)], [[0, 0], [4, 4], [0, 0]]);
+  // and without plainer models, as it ever was: one list, casting its own shadow
+  const plain = new Scatter([{ geometry: full[0], material: mat }], 4);
+  assert.equal(plain.meshes.length, 1); assert.equal(plain.meshes[0].castShadow, true); assert.equal(plain.shade, null);
+});
+
+test('a tree far off has fewer triangles, the same leaves, and a trunk', () => {
+  const tris = (parts) => parts.reduce((n, p) => n + p.geometry.index.count / 3, 0), of = (parts, key) => parts.find((p) => p.key === key)?.geometry;
+  let full = 0, far = 0, distant = 0, shadow = 0;
+  const models = [];
+  for (const type of Object.keys(TREE_VARIANTS)) TREE_VARIANTS[type].forEach((_, vi) => models.push([type, treeModel(type, vi), treeModel(type, vi, true)]));
+  for (const [type, m, light] of models) {
+    const [f, d] = m.tiers, pine = type === 'pine';
+    assert.ok(f.piece < d.piece);
+    assert.ok(tris(f.parts) < tris(m.parts) * 0.62, `${type}: ${tris(f.parts)} of ${tris(m.parts)}`);
+    assert.ok(tris(m.shadow) < tris(m.parts) * 0.3);
+    for (const parts of [f.parts, d.parts, m.shadow]) assert.ok(of(parts, pine ? 'pineBark' : 'treeBark').index.count >= 24 * 3, 'the trunk stays at any distance');
+    if (!pine) {
+      assert.equal(of(f.parts, 'leaves'), of(m.parts, 'leaves'), 'the far model has the very leaves of the full one');
+      assert.equal(of(d.parts, 'leaves').index.count * 2, of(m.parts, 'leaves').index.count, 'the distant one, every other clump');
+      assert.deepEqual(m.shadow, d.parts);
+      assert.equal(of(light.tiers[0].parts, 'treeBark').index.count, of(f.parts, 'treeBark').index.count, 'far off, a light tree is the same tree');
+    } else {
+      assert.deepEqual(d.parts, f.parts, 'a conifer is not thinned for the eye');
+      assert.deepEqual(light.tiers[0].parts, light.parts, 'and a light one is already what the whole one is far off');
+      assert.equal(tris(light.parts), tris(f.parts));
+    }
+    // (nothing plainer stands taller or wider than the tree itself, bar the grown clumps by a little)
+    const box = (parts) => parts.reduce((b, p) => b.union(p.geometry.boundingBox), new THREE.Box3());
+    const B = box(m.parts).expandByScalar(0.3);
+    for (const parts of [f.parts, d.parts, m.shadow]) assert.ok(B.containsBox(box(parts)));
+    full += tris(m.parts); far += tris(f.parts); distant += tris(d.parts); shadow += tris(m.shadow);
+  }
+  assert.ok(far < full * 0.5 && distant < far && shadow < full * 0.22, `far ${far}, distant ${distant}, shadow ${shadow} of ${full}`);
+  for (let v = 0; v < SHRUB_VARIANTS; v++) {
+    const m = shrubModel(v);
+    assert.ok(tris(m.tiers[0].parts) < tris(m.parts) * 0.4);
+    assert.ok(tris(m.shadow) < tris(m.parts) * 0.2);
+    assert.equal(of(m.shadow, 'treeBark'), undefined, 'a bush far off is all leaves');
+  }
+  const stone = stoneModel(900, 0.1);
+  assert.ok(tris(stone.tiers[0].parts) < tris(stone.parts) * 0.5);
+  assert.equal(stone.shadow, stone.tiers[0].parts);
 });
