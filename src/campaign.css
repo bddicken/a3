@@ -209,7 +209,7 @@ body.menu .liblink.menu { display: none; }
 #notes .note.warn { --paint: linear-gradient(rgba(190, 120, 20, 0.4), rgba(150, 90, 10, 0.44)); }
 #notes .note.bad { color: #ffb8a4; }
 #notes .note.good { --paint: linear-gradient(rgba(60, 130, 40, 0.42), rgba(40, 100, 26, 0.46)); }
-#notes .note.brief { padding: 11px 36px; font-size: 14.5px; line-height: 1.4; }
+#notes .note.brief { padding: 11px 36px; font-size: 14.5px; line-height: 1.4; white-space: pre-line; } /* (a verse: its lines break where they were written) */
 @keyframes hv-note { from { opacity: 0; transform: translateY(-14px) scale(0.96); } }
 @media (max-width: 1100px) { #notes { width: min(440px, calc(100vw - 32px)); top: calc(var(--top-h, 40px) + 70px); } }
 @media (prefers-reduced-motion: reduce) { #notes .note { animation: none; } }

@@ -154,7 +154,7 @@ export const BUILDINGS = {
   siegeshop: {
     name: 'Siege Workshop', short: 'Siege shop', w: 3, h: 2, cost: { plank: 6, stone: 4 }, buildTime: 24,
     worker: 'carpenter', engines: true, accept: ['plank', 'iron'],
-    desc: 'Builds siege engines of planks and iron: catapults to throw down walls and towers from out of bowshot, rams to break gates.',
+    desc: 'Builds catapults and rams from planks and iron.',
   },
   // ---- town and defence
   school: {
@@ -169,7 +169,7 @@ export const BUILDINGS = {
   },
   watchtower: {
     name: 'Watchtower', w: 2, h: 2, cost: { plank: 3, stone: 6 }, buildTime: 22, hp: 170, tower: true,
-    desc: 'Its archers shoot at any enemy who comes within nine tiles.',
+    desc: 'Archers fire on enemies within 9 tiles.',
   },
   townhall: {
     name: 'Town Hall', w: 3, h: 3, cost: { plank: 8, stone: 8 }, buildTime: 36, hp: 300,
@@ -184,38 +184,38 @@ export const BUILDINGS = {
   // them); `gate`: its owner's people pass; `shoot`: its archers' reach, pace and strength (see Battle.towers)
   palisade: {
     name: 'Palisade', w: 1, h: 1, cost: { log: 1 }, buildTime: 4, hp: 110, ring: true, wall: true, wood: true,
-    desc: 'A fence of sharpened logs: cheap and quick to raise, and soon broken down. Laid as the stone wall is, and joins to it; stone can be laid over it later.',
+    desc: 'A wooden wall, cheap and quick to build. Drag to lay a run. Stone wall joins to it and can be built over it.',
   },
   wall: {
     name: 'Stone Wall', short: 'Wall', w: 1, h: 1, cost: { stone: 2 }, buildTime: 7, hp: 320, ring: true, wall: true,
-    desc: 'A curtain wall. Drag to lay a run of it, straight or slantwise: it joins to the walls, towers and gates beside it.',
+    desc: 'A strong stone wall. Drag to lay a run, straight or diagonal. Joins to walls, towers, gates and the keep.',
   },
   gate: {
     name: 'Gatehouse', short: 'Gate', w: 1, h: 1, cost: { plank: 3, stone: 5 }, buildTime: 16, hp: 260, ring: true, gate: true,
-    desc: 'A gate in the wall. Your own people pass through it; an enemy has to break it down. Can be set into a wall already standing.',
+    desc: 'A gate in the wall. Your people pass through; enemies must break it down. Can be built into an existing wall.',
   },
   walltower: {
     name: 'Wall Tower', short: 'Tower', w: 1, h: 1, cost: { plank: 3, stone: 8 }, buildTime: 20, hp: 460, ring: true, tower: true,
     shoot: { range: 9.5, period: 1.6, power: 52, speed: 14, h: 3.1 },
-    desc: 'A tower on the wall. Its archers shoot at any enemy within nine tiles. Can be raised on a wall already standing.',
+    desc: 'A tower on the wall. Archers fire on enemies within 9 tiles. Can be built on an existing wall.',
   },
   bastion: {
     name: 'Great Tower', short: 'Great tower', w: 2, h: 2, cost: { plank: 6, stone: 16 }, buildTime: 32, hp: 780, ring: true, tower: true,
     shoot: { range: 11, period: 1.15, power: 54, speed: 15, h: 3.8 },
-    desc: 'A great round tower for a corner of the wall: thicker, taller, and its archers shoot further and faster.',
+    desc: 'A large corner tower, stronger than a wall tower. Archers fire on enemies within 11 tiles.',
   },
   keep: {
     name: 'Keep', w: 3, h: 3, cost: { plank: 14, stone: 30 }, buildTime: 70, hp: 1200, keep: true, tower: true,
     shoot: { range: 11.5, period: 1.1, power: 56, speed: 15, h: 5.0 },
-    desc: 'The heart of a castle, and the last of it to fall. Its archers command everything within eleven tiles.',
+    desc: "The castle's strongest building. Archers fire on enemies within 11 tiles.",
   },
   palace: {
     name: 'Palace', w: 4, h: 3, cost: { plank: 14, stone: 16, gold: 3 }, buildTime: 60, hp: 520, tax: 60,
-    desc: "The lord's residence. Gathers a gold coin in dues every minute: twice as fast when it stands inside a closed ring of walls.",
+    desc: 'Earns 1 gold a minute, or 2 inside a closed ring of walls.',
   },
   chapel: {
     name: 'Chapel', w: 2, h: 2, cost: { plank: 5, stone: 7 }, buildTime: 26, heal: 7.5,
-    desc: 'Soldiers standing easy within seven tiles of it get over their wounds three times as fast.',
+    desc: 'Resting soldiers within 7 tiles heal 3 times as fast.',
   },
 };
 export const BUILD_GROUPS = [

@@ -397,10 +397,10 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
           }
           html += '<h3>Siege engines</h3><div class="acts">' + Object.entries(ENGINES).map(([k, e]) => {
             const kit = Object.entries(e.cost).map(([r, n]) => `<span class="ico" title="${n} ${rName(r).toLowerCase()}">${rIcon(r, P)}</span>`).join('');
-            const note = k === 'catapult' ? 'Throws stones at walls and towers from out of bowshot' : 'Breaks gates and walls, once it is brought up to them';
+            const note = k === 'catapult' ? 'Hits walls and towers from up to 19 tiles away' : 'Breaks gates and walls at close range';
             return `<button class="act soldier" data-act="engine" data-arg="${k}" title="${note}" ${b.making ? 'disabled' : ''}>${uIcon(k, P)}<span class="nm"><span>${e.name}</span><span class="stats">${Object.entries(e.cost).map(([r, n]) => `${n} ${rName(r).toLowerCase()}`).join(', ')}</span></span><span class="kit">${kit}</span></button>`;
           }).join('') + '</div>' + (b.making && !b.work ? '<button class="send" data-act="engine" data-arg="">Call it off</button>' : '') +
-            '<p class="note">Engines are commanded like squads. Keep soldiers by them: they cannot fight.</p>';
+            '<p class="note">Command engines like squads. Guard them with soldiers.</p>';
         }
       }
       if (d.trade) {

@@ -22,7 +22,7 @@ export default {
   // what it asks of the player, as a level does (main.js hangs the goals board and the victory board on this)
   level: {
     n: '', name: 'The Siege of Ravenscar', march: true, scenario: 'siege',
-    brief: 'Ravenscar is his, and it is yours to take. Catapults out-range his towers: knock down the ones that cover the gate, bring up the rams, and storm it when the way is open. Click a wall, a tower or a gate with squads chosen to send them at it.',
+    brief: "Ravenscar is his, and yours to take.\nCatapults out-range his towers: break\nthe ones that cover the gate, and then\nbring up the rams, and storm with your men.\nChoose squads, then click a tower, gate or wall\nto send them at it, till the keep shall fall.",
     goals: [{ camp: 0 }, { fall: 'keep', name: "Ravenscar's keep" }],
     end: 'Ravenscar has fallen. Reload the page to lay the siege again.',
   },

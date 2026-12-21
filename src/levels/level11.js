@@ -8,7 +8,9 @@ import { N } from '../world.js';
 import { fbm, lerp, smoothstep, rim, path, crags, rag, within, tree, begin, village, folk, war, army, raids, nextRaid, MENU } from './tools.js';
 
 const HOME = { x: 32.5, z: 38.5, r: 9 };
-const RIVER = [[-6, 19], [8, 21], [15, 28], [14, 40], [20, 50], [32, 54.5], [44, 50], [50, 40], [49, 28], [56, 21], [70, 19]];
+// (the river comes in from the west and goes out to the east; its first and last three points lie in the country
+// beyond the map, where it winds on out of sight: nothing of it on the map itself hangs on them)
+const RIVER = [[-70, 9], [-44, 22], [-24, 14], [-6, 19], [8, 21], [15, 28], [14, 40], [20, 50], [32, 54.5], [44, 50], [50, 40], [49, 28], [56, 21], [70, 19], [88, 13], [108, 23], [134, 10]];
 const FORD = [32, 54.5];
 const KNOLLS = [[19.5, 23, 8, 3.9], [44.8, 23, 8, 3.9], [6, 52, 6, 3.2], [58, 54, 6, 3.2], [8, 6, 7, 3.4], [57, 7, 7, 3.4]];
 const NORTH = [32.5, 5.5], SOUTH = [32.5, 60.5];
@@ -27,7 +29,7 @@ const RAIDS = [
 ];
 
 export default {
-  centre: HOME, inland: true,
+  centre: HOME, inland: true, apron: true,
   height(w, x, z) {
     let h = 0.9 + (fbm(w.nH, x * 0.05 + 83, z * 0.05 + 41, 3) - 0.5) * 1.5;
     h = Math.max(h, 0.5);
@@ -38,6 +40,9 @@ export default {
     h += rim(w, x, z, 1.3, 8);
     const fd = Math.hypot(x - FORD[0], z - FORD[1]);
     const bed = lerp(-0.9, 0.13, 1 - smoothstep(2.0, 3.6, fd));
+    // (beyond the map the river runs in a broad, low valley: the hills out there stand back from it instead of shutting it in a gorge)
+    const out = Math.max(-x, -z, x - N, z - N);
+    if (out > 0) h = lerp(h, 0.34, (1 - smoothstep(2.5, 13, riverAt(w, x, z))) * smoothstep(0, 5, out));
     return lerp(h, bed, 1 - smoothstep(1.3, 3.3, riverAt(w, x, z)));
   },
   rocky: (w, x, z) => smoothstep(1.5, 2.2, knolls(w, x, z) + rag(w, x, z) * 0.6),

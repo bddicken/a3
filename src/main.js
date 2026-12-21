@@ -66,7 +66,8 @@ const view = new View(world, scene, renderer);
 view.camera = camera; // (it draws only what this camera can see)
 // How flat the camera may lie. Under fog of war the sky must stay out of the frame (it is the one thing the dark
 // cannot cover), so the top of the picture may not rise to the horizon: half the lens's 30 degrees, and a little over.
-const MIN_PITCH = world.seen ? 0.32 : 0.2;
+// (ten degrees are kept back at either end: the camera neither lies as flat as it could, nor looks as nearly straight down)
+const TEN = Math.PI / 18, MIN_PITCH = (world.seen ? 0.32 : 0.2) + TEN, MAX_PITCH = 1.25 - TEN;
 initIcons({ renderer, scene, model: (type) => view.model(type), keys: Object.keys(BUILDINGS) }); // the HUD's building pictures are drawn from the models
 rushIcons(true); // (nothing to keep smooth while the loading screen is up)
 const audio = new GameAudio();
@@ -384,7 +385,7 @@ canvas.addEventListener('pointermove', (ev) => {
     if (drag.moved > 4) canvas.classList.add('grab'); // the hand takes hold of the map to turn it, as it does to pan
     camGoal.yaw -= dx * 0.006;
     if (!campaign?.menu) camGoal.yaw = clampYaw(camGoal.yaw);
-    camGoal.pitch = Math.max(MIN_PITCH, Math.min(1.25, camGoal.pitch + dy * 0.004));
+    camGoal.pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, camGoal.pitch + dy * 0.004));
     cam.yaw = camGoal.yaw; cam.pitch = camGoal.pitch;
     drag.x = ev.clientX; drag.y = ev.clientY;
   } else if (drag.mode === 'pan') {
@@ -532,7 +533,7 @@ function updateCamera(dt) {
   if (keys.has('e')) camGoal.yaw += dt * 1.6;
   if (!campaign?.menu) camGoal.yaw = clampYaw(camGoal.yaw);
   camGoal.tx = Math.max(0, Math.min(N, camGoal.tx));
-  camGoal.pitch = Math.max(MIN_PITCH, camGoal.pitch); // (a camera saved before the limit, or set from outside)
+  camGoal.pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, camGoal.pitch)); // (a camera saved before the limits, or set from outside)
   camGoal.tz = Math.max(0, Math.min(N, camGoal.tz));
   if (campaign?.menu) camGoal.yaw += dt * 0.02; // the valley turns slowly behind the title menu
   if (glide > 0) glide -= dt;

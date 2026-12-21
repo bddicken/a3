@@ -517,6 +517,9 @@ export class View {
         const out = Math.max(-x, -z, x - N, z - N), h = w.genHeight(x, z);
         const hills = smoothstep(5, 42, out) * 2.6 + (fbm(this.nA, x * 0.06 + 9, z * 0.06 + 4, 3) - 0.5) * smoothstep(3, 20, out) * 2.2;
         eh[j * EV + i] = h + hills * smoothstep(0.3, 0.9, h); // (none in the water or on a beach: they come in over the first rise behind it)
+        // ...and the far rim of it goes down into the sea along a ragged coast, so that the country ends at a shore and not at a cut edge
+        const coast = smoothstep(A - 15, A - 3, out + (fbm(this.nA, x * 0.07 + 31, z * 0.07 + 17, 2) - 0.5) * 12);
+        if (coast > 0) eh[j * EV + i] += (-1.5 - eh[j * EV + i]) * coast;
       }
     // which tiles out there are crag (on the map the game itself says: world.ground)
     this.rockE = null;
@@ -2261,16 +2264,20 @@ export class View {
     g.mat('iron', '#d2ae4a').sphere(0, 1.07, 0, 0.026);
     const pole = toObject(g.build(), this.mats);
     const c = new Geo(905 + s.team, { uvMul: 1 / 3.5 });
+    // (the cloth hangs down from its top edge, which is where it is set on the pole: a chosen squad's is made taller
+    // by letting it down, not by lifting it off the pole's head. A box is placed by its foot.)
+    const FH = 0.2, BAND = 0.028, IN = 0.018, MARK = 0.09;
     for (let i = 0; i < 6; i++) {
       const x = 0.0283 + i * 0.0567;
-      c.mat('flag', T.color).box(x, 0.82, 0, 0.058, 0.2, 0.008);
-      c.mat('flag', T.trim).box(x, 0.92, 0, 0.058, 0.03, 0.01);
-      c.box(x, 0.72, 0, 0.058, 0.03, 0.01);
+      c.mat('flag', T.color).box(x, -FH, 0, 0.058, FH, 0.008);
+      c.mat('flag', T.trim).box(x, -IN - BAND, 0, 0.058, BAND, 0.01); // a stripe along the top of the cloth,
+      c.box(x, -FH + IN, 0, 0.058, BAND, 0.01);                       // and one along the foot
     }
     const kindMark = { militia: 1, axeman: 2, swordsman: 3, spearman: 1, pikeman: 2, bowman: 1, crossbowman: 2, scout: 1, knight: 3 }[s.kind] || 1;
-    for (let i = 0; i < kindMark; i++) c.mat('flag', T.trim).box(0.1 + i * 0.07, 0.82, 0, 0.035, 0.09, 0.012, { rz: Math.PI / 4 });
+    for (let i = 0; i < kindMark; i++) c.mat('flag', T.trim).box(0.1 + i * 0.07, -(FH + MARK) / 2, 0, 0.035, MARK, 0.012, { rz: Math.PI / 4 }); // (between the stripes)
     c.fly('flag', 0, 0.34, 0.03);
     const cloth = toObject(c.build(), this.mats);
+    cloth.position.y = 1.02;
     const o = new THREE.Group();
     o.add(pole, cloth);
     o.userData.cloth = cloth;
