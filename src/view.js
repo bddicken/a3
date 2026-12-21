@@ -9,7 +9,7 @@ import { makeMaterials, disposeMaterials, makeTerrainMaterial, makeWaterMaterial
 import { Geo, toObject, weldParts, weldLods, casterGeometry, FAR_PIECE } from './geo.js';
 import { treeModel, rockModel, shrubModel, stoneModel, grassGeometry, cropGeometry, TREE_VARIANTS, TREE_TINT, ROCK_VARIANTS, SHRUB_VARIANTS } from './nature.js';
 import { buildingModel, scaffoldModel } from './buildings.js';
-import { makeVillager, animateVillager, clearPeopleCache, goodsObject, setVillagerDetail, disposeVillager, S as FIGURE_SCALE, DISTANT_FIGURE } from './people.js';
+import { makeVillager, animateVillager, clearPeopleCache, goodsObject, setVillagerDetail, fadeVillager, canFadeVillager, disposeVillager, S as FIGURE_SCALE, DISTANT_FIGURE } from './people.js';
 import { wantFigure } from './figures.js';
 import { mulberry32, makeNoise, fbm, smoothstep } from './noise.js';
 import { stationModel } from './stations.js';
@@ -17,6 +17,7 @@ import { campModel } from './camp.js';
 import { TEAMS, STATS, FALLEN } from './battle.js';
 import { iconPicture } from './icons.js';
 import { Scatter, Sight } from './cull.js';
+import { fadeMaterial, fadeReady, fadeProxies, clearFades, FADE_TIME } from './fade.js';
 
 const PX = 24; // ground texture pixels per tile
 const BEYOND = 46; // how many tiles the country runs on past the map's edge, on a level where it does
@@ -355,6 +356,7 @@ export class View {
     this.time = S.time;
     this.lighting.apply(S, this.time);
 
+    clearFades();
     disposeMaterials(this.mats);
     for (const m of [this.terrainMat, this.beyondMat, this.waterMat]) m?.dispose();
     this.mats = makeMaterials(S.pal);
@@ -1548,7 +1550,7 @@ export class View {
   finishedObject(model) {
     const g = toObject(model.parts, this.mats, { shadow: false });
     const far = new Map(model.far.map((p) => [p.key, p.geometry]));
-    model.parts.forEach((p, i) => { g.children[i].userData.lods = [p.geometry, p.near, far.get(p.key) || null]; });
+    model.parts.forEach((p, i) => { g.children[i].userData.lods = [p.geometry, p.near, far.get(p.key) || null]; fadeReady(this.mats[p.key]); });
     if (!model.caster) { model.caster = casterGeometry(model.cast, (key) => this.mats[key].side === THREE.FrontSide); model.cast = null; } // (the pieces it was made from are done with)
     const c = new THREE.Mesh(model.caster, CASTER);
     c.castShadow = true;
@@ -1566,7 +1568,7 @@ export class View {
   lodBuildings() {
     const cam = this.camera;
     if (!cam) return;
-    const D = FAR_PIECE * this.sight.reach, c = cam.position;
+    const D = FAR_PIECE * this.sight.reach, c = cam.position, now = this.sight.now;
     for (const v of this.bviews.values()) {
       if (!v.done) continue;
       let k = 0;
@@ -1574,13 +1576,46 @@ export class View {
         const p = v.mesh.position, d = Math.hypot(p.x - c.x, p.y + v.model.height * 0.4 - c.y, p.z - c.z);
         k = d > D * (v.lod === 2 ? 0.93 : 1.07) ? 2 : 1; // (a little slack, so one on the line does not flicker between the two)
       }
+      if (v.fade) this.fadeBuilding(v, now);
       if (k === v.lod && v.lodOf === v.mesh) continue;
+      // One that was drawn from another model a moment ago goes over to this one by degrees (fade.js): each part
+      // that is not the same in both is drawn from both for a while, the old in a mesh that is there for no more than that.
+      if (v.fade) this.fadeBuilding(v, Infinity);
+      const fade = v.lodOf === v.mesh && now > 0 ? { t0: now, mesh: v.mesh, parts: [] } : null;
       v.lod = k; v.lodOf = v.mesh;
       for (const m of v.mesh.children) {
-        const g = m.userData.lods?.[k];
-        if (m.userData.lods) { m.visible = !!g; if (g) m.geometry = g; }
+        const lods = m.userData.lods;
+        if (!lods) continue;
+        const g = lods[k], old = m.visible ? m.geometry : null;
+        if (fade && old !== g && fadeReady(m.material)) {
+          const part = { m: g ? m : null, base: m.material, old: null };
+          if (old) {
+            const o = (part.old = new THREE.Mesh(old, fadeMaterial(m.material, 0, true)));
+            o.receiveShadow = m.receiveShadow;
+            o.matrix.copy(m.matrix); o.matrixAutoUpdate = false; o.matrixWorldNeedsUpdate = true;
+            o.userData.sharedGeo = true;
+          }
+          if (g) m.material = fadeMaterial(m.material, 0);
+          fade.parts.push(part);
+        }
+        m.visible = !!g;
+        if (g) m.geometry = g;
+      }
+      if (fade && fade.parts.length) {
+        for (const part of fade.parts) if (part.old) v.mesh.add(part.old);
+        v.fade = fade;
       }
     }
+  }
+
+  // A building on its way from one model to another: how far it has got, and at the end, as it was before.
+  fadeBuilding(v, now) {
+    const fade = v.fade, t = (now - fade.t0) / FADE_TIME, over = !(t < 1) || fade.mesh !== v.mesh;
+    for (const { m, base, old } of fade.parts) {
+      if (m) m.material = over ? base : fadeMaterial(base, t);
+      if (old) { if (over) old.removeFromParent(); else old.material = fadeMaterial(base, t, true); }
+    }
+    if (over) v.fade = null;
   }
 
   // Turning parts (windmill sails, water wheels) ride on the finished building.
@@ -1855,6 +1890,7 @@ export class View {
         if (!wantFigure(u.kind, u.id, this.mats, this.pal, team)) { this.unmade++; continue; }
         v = makeVillager(u.kind, u.id, this.mats, this.pal, team);
         v.group.traverse((o) => { o.userData.sharedGeo = true; });
+        canFadeVillager(v); // (asks for the shaders it will fade with: see fade.js)
         v.group.figure = v.skeleton.figure = v;
         v.at = new THREE.Matrix4();
         v.group.updateMatrixWorld = figureWorld;
@@ -1877,14 +1913,28 @@ export class View {
         // the distant one from where what that leaves out is a few pixels across and no more (see Sight.reach)
         const ex = x - this.eye.x, ez = z - this.eye.z, d2 = ex * ex + ez * ez + this.eye.y * this.eye.y, lim = this.unitScale * (v.low ? 7 : 8);
         const far = DISTANT_FIGURE * FIGURE_SCALE * this.unitScale * this.sight.reach * (v.low === 2 ? 0.93 : 1.07);
+        const was = v.low, now = this.sight.now;
         setVillagerDetail(v, d2 > lim * lim ? (d2 > far * far ? 2 : 1) : 0);
+        // (one that was in the picture a frame ago as another model goes over to this one by degrees: both are
+        // drawn for a moment, see fade.js. One that has only now come into it was not seen as anything else.)
+        if (v.low !== was) {
+          const go = seen && v.seenAt === frameNo - 1 && now > 0 && canFadeVillager(v);
+          if (v.fade && !go) fadeVillager(v, was, null);
+          v.fade = go ? { from: was, t0: now } : null;
+        }
+        if (v.fade) {
+          const t = (now - v.fade.t0) / FADE_TIME;
+          if (t < 1 && seen) fadeVillager(v, v.fade.from, t);
+          else { fadeVillager(v, v.fade.from, null); v.fade = null; }
+        }
+        if (seen) v.seenAt = frameNo;
       }
       // Its pose is worked out afresh every frame close to. Far off, where a figure is a few dozen pixels tall, the
       // graphics settings may say every second or third frame; and out of the picture it is every fourth (it has to
       // go on, for the blows that are heard). The time in between is kept and made up, and the figure still moves
       // over the ground every frame: only its limbs wait.
       const every = !seen ? 4 : v.low ? this.q?.figures || 1 : 1;
-      const turn = every <= 1 || (frameNo + u.id) % every === 0 || v.wasSeen !== seen || v.wasLow !== v.low;
+      const turn = every <= 1 || (frameNo + u.id) % every === 0 || v.wasSeen !== seen || v.wasLow !== v.low || !!v.fade; // (two models of it are showing: they keep step)
       v.wasSeen = seen; v.wasLow = v.low; v.held = !turn;
       v.owed = (v.owed || 0) + dt;
       let sunk = 0;
@@ -2226,6 +2276,15 @@ export class View {
   puffSprite() {
     const mat = this.puffMats.pop() || this.mats.puff.clone();
     mat.color.copy(this.mats.puff.color);
+  // The shaders that things fade from one model to another with (fade.js) are made as soon as there is something
+  // that may: `warmLater`, given by the game, has the renderer make them without the picture waiting.
+  warmFades() {
+    const w = fadeProxies();
+    if (!w) return;
+    if (this.warmLater) this.warmLater(w.group).then(w.done, w.done);
+    else w.done();
+  }
+
     mat.rotation = Math.random() * 6.3;
     mat.opacity = 0;
     return new THREE.Sprite(mat);
@@ -3013,6 +3072,7 @@ export class View {
       const cp = Math.cos(cam.pitch);
       (this.eye ||= new THREE.Vector3()).set(cam.tx + Math.sin(cam.yaw) * cp * cam.dist, Math.sin(cam.pitch) * cam.dist, cam.tz + Math.cos(cam.yaw) * cp * cam.dist);
     }
+    this.sight.now = performance.now() / 1000; // (by the clock on the wall: a model fades into the next as fast whatever the game's pace)
     // what the camera sees this frame, and how far shadows reach into it (`camera` is set by the game; without one, everything is drawn)
     // and how far off a thing one unit across is `small` pixels in the picture (quality.js): past that, in proportion,
     // the small pieces of buildings, trees and bushes are left out
@@ -3020,6 +3080,7 @@ export class View {
       (this.renderer.domElement.height * this.camera.projectionMatrix.elements[5]) / (2 * (this.q?.small ?? 3)));
 
     this.updateShroud(realDt);
+    this.warmFades();
 
     if (w.terrainDirty) {
       w.terrainDirty = false;

@@ -582,6 +582,14 @@ export function createComposer(renderer, scene, camera, { aoRadius = 0.6, aoInte
       renderer.compile(what, camera, scene);
       renderer.setRenderTarget(was);
     },
+    // The same of something that is not wanted yet, without anybody waiting at all: the answer comes when they are made.
+    warmLater(what) {
+      const was = renderer.getRenderTarget();
+      renderer.setRenderTarget(composer.renderTarget1);
+      const made = renderer.compileAsync(what, camera, scene);
+      renderer.setRenderTarget(was);
+      return made;
+    },
     // Render one frame with the look of the given Lighting rig.
     render(lighting) {
       const S = lighting && lighting.style, u = grade.uniforms;

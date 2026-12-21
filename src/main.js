@@ -62,6 +62,7 @@ const opened = SAVE_KEY ? openGame(SAVE_KEY, makeWorld) : { world: makeWorld(), 
 const world = opened.world;
 const savedCam = opened.resumed && opened.extra.cam ? opened.extra.cam : null;
 const view = new View(world, scene, renderer);
+view.warmLater = (what) => post.warmLater(what); // (shaders for what fades from one model to another: see fade.js)
 view.camera = camera; // (it draws only what this camera can see)
 // How flat the camera may lie. Under fog of war the sky must stay out of the frame (it is the one thing the dark
 // cannot cover), so the top of the picture may not rise to the horizon: half the lens's 30 degrees, and a little over.
