@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { Geo, V, toObject, weld } from './geo.js';
 import { fitBody, fitHorse, mirrorParts } from './physique.js';
+import { fadeMaterial, fadeReady } from './fade.js';
 
 export const S = 1 / 3.5;
 // What sets each trade apart: dress, headgear, what they carry and how they
@@ -1117,9 +1118,41 @@ export function setVillagerDetail(v, low) {
   low = +low;
   if (v.low === low) return;
   v.low = low;
+  settle(v);
+}
+function settle(v) {
+  const low = v.low;
   for (const o of v.near) o.visible = low === 0;
   for (const m of v.far) { m.visible = low < 2; m.material = low ? m.userData.far : SHADOW_ONLY; m.castShadow = low === 0; }
   for (const m of v.dist) { m.visible = low > 0; m.layers.set(low === 2 ? 0 : 1); }
+  if (!v.fading) return;
+  v.fading = false;
+  for (const m of v.dist) m.material = m.userData.far;
+  for (const o of v.near) eachMesh(o, (m) => { if (m.userData.whole) m.material = m.userData.whole; });
+}
+// (most of the full model is skinned meshes, but what comes and goes in a hand is a group of plain ones)
+const eachMesh = (o, fn) => { if (o.isMesh) fn(o); else for (const m of o.children) if (m.isMesh) fn(m); };
+const modelOf = (v, low) => (low === 0 ? v.near : low === 1 ? v.far : v.dist);
+
+// Going from one of those to another by degrees (fade.js): `t` of the way (0 to 1) from the model it was shown as,
+// `from`, to the one it is set to now, with both of them drawn; or, with no `t`, there.
+export function fadeVillager(v, from, t) {
+  settle(v);
+  if (t == null || from === v.low) return;
+  v.fading = true;
+  for (const [low, out] of [[from, true], [v.low, false]])
+    for (const o of modelOf(v, low)) {
+      o.visible = true;
+      if (low === 2) o.layers.set(0);
+      eachMesh(o, (m) => { m.material = fadeMaterial(low ? m.userData.far : (m.userData.whole ||= m.material), t, out); });
+    }
+}
+// Can it? Not until the shaders it would fade with are made, which this asks for.
+export function canFadeVillager(v) {
+  let can = true;
+  for (const o of v.near) eachMesh(o, (m) => { can = fadeReady(m.userData.whole || m.material, !!m.isSkinnedMesh) && can; });
+  for (const m of [...v.far, ...v.dist]) can = fadeReady(m.userData.far, true) && can;
+  return can;
 }
 
 // A rider and their horse: the horse walks, trots, fidgets and stamps; the rider

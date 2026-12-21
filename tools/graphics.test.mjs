@@ -341,3 +341,142 @@ test('a tree far off has fewer triangles, the same leaves, and a trunk', () => {
   assert.ok(tris(stone.tiers[0].parts) < tris(stone.parts) * 0.5);
   assert.equal(stone.shadow, stone.tiers[0].parts);
 });
+
+test('a material that fades is the material it stands for, with a shader that leaves pixels out', async () => {
+  const { fadeMaterial, fadeInstanced, fadeReady, fadeProxies, clearFades } = await import('../src/fade.js');
+  clearFades();
+  const base = new THREE.MeshStandardMaterial({ color: '#804020', roughness: 0.6 });
+  base.onBeforeCompile = (sh) => { sh.seen = true; };
+  base.customProgramCacheKey = () => 'its-own';
+  const coming = fadeMaterial(base, 0.3), going = fadeMaterial(base, 0.3, true);
+  assert.equal(fadeMaterial(base, 0.31), coming, 'one for each step of the way, not one for each mesh');
+  assert.notEqual(fadeMaterial(base, 0.9), coming);
+  assert.ok(coming.id !== base.id && going.id !== base.id && coming.id !== going.id);
+  assert.ok(coming.isMeshStandardMaterial && coming.roughness === 0.6);
+  base.emissiveIntensity = 0.7; base.needsUpdate = true;
+  assert.equal(coming.emissiveIntensity, 0.7, 'what the one is given afterwards, the other has');
+  assert.equal(coming.version, base.version);
+  assert.notEqual(coming.customProgramCacheKey(), base.customProgramCacheKey());
+  assert.equal(coming.customProgramCacheKey(), going.customProgramCacheKey(), 'one shader between every step, both ways');
+  const compile = (m) => { const sh = { uniforms: {}, vertexShader: 'void main() {\n}', fragmentShader: 'void main() {\n}' }; m.onBeforeCompile(sh, null); return sh; };
+  const a = compile(coming), b = compile(going);
+  assert.ok(a.seen, 'and its own changes to the shader are made first');
+  assert.ok(a.fragmentShader.includes('discard') && a.fragmentShader.includes('uniform float hvFade'));
+  assert.ok(a.uniforms.hvFade.value > 0 && a.uniforms.hvFade.value === -b.uniforms.hvFade.value, 'the one is drawn in the share of the pixels the other is not');
+  // every step from 0 to 1, each way
+  const shares = [0, 0.2, 0.5, 0.99, 1, 7].map((t) => compile(fadeMaterial(base, t)).uniforms.hvFade.value);
+  assert.ok(shares.every((s, i) => s > 0 && s < 1 && (!i || s >= shares[i - 1])), `${shares}`);
+  const many = compile(fadeInstanced(base));
+  assert.equal(fadeInstanced(base), fadeInstanced(base));
+  assert.ok(many.vertexShader.includes('attribute float aFade') && many.fragmentShader.includes('discard') && !many.uniforms.hvFade);
+  assert.notEqual(fadeInstanced(base).customProgramCacheKey(), coming.customProgramCacheKey());
+  // nothing fades until its shaders have been asked for and made
+  assert.equal(fadeReady(base), false); assert.equal(fadeReady(base, true), false);
+  const w = fadeProxies();
+  assert.deepEqual(w.group.children.map((m) => [m.isSkinnedMesh === true, Object.getPrototypeOf(m.material) === base]), [[false, true], [true, true]]);
+  assert.equal(fadeReady(base), false, 'asked for is not made');
+  assert.equal(fadeProxies(), null, 'and they are asked for once');
+  w.done();
+  assert.ok(fadeReady(base) && fadeReady(base, true));
+  let gone = 0;
+  coming.addEventListener('dispose', () => gone++); base.addEventListener('dispose', () => { gone += 10; });
+  clearFades();
+  assert.equal(gone, 1, 'thrown away by itself: the material it stood for is not');
+});
+
+test('scenery that goes from one model to another is drawn from both for a quarter of a second', async () => {
+  const { FADE_TIME } = await import('../src/fade.js');
+  const cam = new THREE.PerspectiveCamera(30, 1.5, 1, 4000);
+  cam.position.set(0, 0, 100); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  const mat = new THREE.MeshBasicMaterial(), box = (s) => new THREE.BoxGeometry(s, s, s);
+  const full = [box(1), box(1)], far = [box(0.9), full[1]], distant = [null, box(0.8)];
+  const sc = new Scatter(full.map((geometry) => ({ geometry, material: mat })), 8, { tiers: [{ geometries: far, piece: 0.1 }, { geometries: distant, piece: 0.4 }] });
+  const at = (x, z) => new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1));
+  sc.setMatrixAt(0, at(0, 90)); // 10 from the camera
+  sc.setMatrixAt(1, at(0, 60)); // 40
+  sc.setMatrixAt(2, at(44, 80)); // out of the picture
+  for (let i = 0; i < 3; i++) sc.setColorAt(1, i, new THREE.Color(i / 2, 0, 0));
+  const sight = new Sight(), k = (l) => l.meshes.map((m) => (m.visible ? m.count : 0)), counts = () => [...sc.lists, ...sc.fades].map(k).join(' ');
+  assert.equal(sc.fades.length, 3);
+  assert.ok(sc.fades.every((l, t) => l.meshes.every((m, p) => Object.getPrototypeOf(m.material) === mat && l.has[p] === sc.lists[t].has[p]
+    && (!l.has[p] || (m.geometry.attributes.aFade === l.fade && m.geometry.attributes.position === sc.lists[t].meshes[p].geometry.attributes.position)))), 'beside each model, the same one for those that are changing');
+  sight.now = 10;
+  sight.look(cam, null, 250); sc.cull(sight); // far beyond 25
+  assert.equal(counts(), '1,1 1,1 0,0 0,0 0,0 0,0', 'seen for the first time, each is at once what it should be');
+  sight.look(cam, null, 50); sc.cull(sight); // a weaker setting: far beyond 5, distant beyond 20
+  assert.equal(counts(), '0,0 0,0 0,0 1,1 2,2 0,1', 'both are on the way: the near one from full to far, the other from far to distant');
+  const [f0, f1, f2] = sc.fades.map((l) => Array.from(l.fade.array.slice(0, l.k)));
+  assert.ok(f0[0] <= 0 && Object.is(Math.sign(f0[0]) || -1, -1) && f1.some((f) => f > 0) && f1.some((f) => f <= 0) && f2[0] > 0, 'going from the one, coming to the other');
+  assert.equal(sc.fades[2].meshes[1].instanceColor.array[0], 0.5, 'in its own colour');
+  assert.equal(sc.shown, 2);
+  sight.now = 10 + FADE_TIME * 0.4; sc.cull(sight); // (nothing else has changed: it goes on all the same)
+  assert.equal(counts(), '0,0 0,0 0,0 1,1 2,2 0,1');
+  const part = sc.fades.map((l) => Array.from(l.fade.array.slice(0, l.k)));
+  assert.ok(Math.abs(part[0][0] + 0.4) < 1e-6 && Math.abs(part[2][0] - 0.4) < 1e-6 && Math.abs(part[1][0] + part[1][1]) < 1e-6, `${part}`);
+  sight.now = 10 + FADE_TIME * 1.01; sc.cull(sight);
+  assert.equal(counts(), '0,0 1,1 0,1 0,0 0,0 0,0', 'and then from the one alone');
+  const was = sc.places.version;
+  sc.cull(sight);
+  assert.equal(sc.places.version, was, 'after which nothing is done until something changes');
+  // one that comes into the picture as the models change has nothing to fade from
+  cam.position.x = 44; cam.updateMatrixWorld();
+  sight.now = 20; sight.look(cam, null, 250); sc.cull(sight);
+  assert.deepEqual(k(sc.lists[0]), [1, 1]); assert.ok(sc.fades.every((l) => l.k === 0));
+  // with no clock, no fading; nor where it is not wanted, or there is nothing to go to
+  cam.position.x = 0; cam.updateMatrixWorld();
+  sight.now = 30; sight.look(cam, null, 250); sc.cull(sight); sight.now = 0; sight.look(cam, null, 50); sc.cull(sight);
+  assert.equal(counts(), '0,0 1,1 0,1 0,0 0,0 0,0');
+  assert.equal(new Scatter(full.map((geometry) => ({ geometry, material: mat })), 8, { tiers: [{ geometries: far, piece: 0.1 }], fade: false }).fades, null);
+  assert.equal(new Scatter(full.map((geometry) => ({ geometry, material: mat })), 8).fades, null);
+  // new models: the short lists are of the new ones, and the old views of the old are let go without taking their vertices with them
+  const old = sc.fades[0].meshes[0].geometry, full2 = [box(1.1), box(1.1)];
+  sc.setModel(full2, [{ geometries: far, piece: 0.1 }, { geometries: distant, piece: 0.4 }]);
+  assert.equal(sc.fades[0].meshes[0].geometry.userData.of, full2[0]);
+  assert.deepEqual(Object.keys(old.attributes), ['aFade']);
+  assert.ok(full[0].attributes.position);
+});
+
+test('a figure goes from one of its models to the next with both showing, and casts one shadow', async () => {
+  const { makeVillager, setVillagerDetail, fadeVillager, canFadeVillager, clearPeopleCache } = await import('../src/people.js');
+  const { fadeProxies, clearFades } = await import('../src/fade.js');
+  const { STYLES } = await import('../src/styles.js');
+  clearFades();
+  const mats = new Proxy({}, { get: (t, k) => (t[k] ||= new THREE.MeshStandardMaterial()), set: (t, k, v) => { t[k] = v; return true; } });
+  clearPeopleCache();
+  const v = makeVillager('woodcutter', 1, mats, Object.values(STYLES)[0].pal, null);
+  const meshes = (list) => list.flatMap((o) => (o.isMesh ? [o] : o.children.filter((m) => m.isMesh)));
+  const whole = new Map([...meshes(v.near), ...v.dist].map((m) => [m, m.material]));
+  for (const m of v.far) whole.set(m, m.userData.far);
+  // (what each is drawn as: nothing, its own material, one that is coming or going, or for the shadow alone)
+  const how = (m, shown) => (!shown || !m.visible ? '-' : m.layers.mask !== 1 ? 'sun' : m.material === whole.get(m) ? 'whole' : Object.getPrototypeOf(m.material) !== whole.get(m) ? 'shadow'
+    : (() => { const sh = { uniforms: {}, vertexShader: '', fragmentShader: '' }; m.material.onBeforeCompile(sh); return sh.uniforms.hvFade.value > 0 ? 'in' : 'out'; })());
+  const state = () => [[v.near, true], [v.far, false], [v.dist, false]].map(([list, group]) => [...new Set((group ? list.flatMap((o) => meshes([o]).map((m) => how(m, o.visible))) : list.map((m) => how(m, true))))].join('+')).join(' ');
+  const casts = () => [v.far, v.dist].map((l) => l.every((m) => m.visible && m.castShadow)).join(' ');
+  assert.equal(canFadeVillager(v), false, 'not before its shaders are made');
+  const w = fadeProxies();
+  assert.ok(w.group.children.some((m) => m.isSkinnedMesh));
+  w.done();
+  assert.equal(canFadeVillager(v), true);
+  assert.equal(state(), 'whole shadow -');
+  setVillagerDetail(v, 1); fadeVillager(v, 0, 0.3);
+  assert.equal(state(), 'out in sun'); assert.equal(casts(), 'false true');
+  fadeVillager(v, 0, null);
+  assert.equal(state(), '- whole sun');
+  setVillagerDetail(v, 2); fadeVillager(v, 1, 0.5);
+  assert.equal(state(), '- out in'); assert.equal(casts(), 'false true');
+  fadeVillager(v, 1, null);
+  assert.equal(state(), '- - whole');
+  assert.ok(meshes(v.near).every((m) => m.material === whole.get(m)), 'what took no part is as it was');
+  setVillagerDetail(v, 1); fadeVillager(v, 2, 0.5);
+  assert.equal(state(), '- in out'); assert.equal(casts(), 'false true');
+  setVillagerDetail(v, 0); fadeVillager(v, 1, 0.1); // (and on again before it is there)
+  assert.equal(state(), 'in out -'); assert.equal(casts(), 'true false');
+  fadeVillager(v, 1, null);
+  assert.equal(state(), 'whole shadow -');
+  setVillagerDetail(v, 2); fadeVillager(v, 0, 0.9); // (straight from full to distant, as on a weak setting)
+  assert.equal(state(), 'out - in');
+  setVillagerDetail(v, 0); fadeVillager(v, 2, 0.9);
+  assert.equal(state(), 'in shadow out');
+  fadeVillager(v, 2, null);
+  assert.equal(state(), 'whole shadow -');
+});
