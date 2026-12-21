@@ -72,13 +72,15 @@ export default {
     });
     seam(w, 'coal', 5.5, 40.5, 2.5); seam(w, 'iron', 10.5, 40.5, 2.4); seam(w, 'iron', 27.5, 56.5, 2.5); seam(w, 'gold', 31.5, 51.5, 2.2);
     village(w, {
-      streets: [[4, 50, 27, 50], [5, 44, 26, 44], [7, 56, 24, 56], [15, 42, 15, 56]],
+      streets: [[4, 50, 30, 50], [5, 44, 26, 44], [4, 56, 24, 56], [15, 42, 15, 56]],
       store: [11, 47],
       buildings: [
         ['woodcutter', 4, 48], ['inn', 7, 47], ['school', 17, 48], ['sawmill', 21, 48], ['quarry', 25, 48],
         ['mill', 8, 54], ['bakery', 11, 54], ['farm', 17, 54], ['farm', 21, 54],
         ['tannery', 6, 42], ['weaponshop', 9, 42], ['armorshop', 12, 42], ['barracks', 17, 41], ['pigfarm', 21, 42], ['butcher', 25, 42],
         ['coalmine', 5, 40], ['ironmine', 10, 40], ['smelter', 16, 38], ['weaponsmith', 19, 38], ['armorsmith', 22, 38],
+        // (engines are timber: a second woodcutter by the east wood, and a second saw)
+        ['woodcutter', 28, 48], ['sawmill', 4, 54],
       ],
     });
     folk(w, 20, 5);
