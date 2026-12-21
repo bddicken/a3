@@ -24,7 +24,8 @@ for (const L of LEVELS) {
     w.side = 1; // (the enemy's own steps: his gates stand open to him)
     for (const [x, z, name] of from) {
       const p = B.openNear(x, z);
-      assert.ok(w.findPath(Math.floor(p.x), Math.floor(p.z), home[0], home[1], false, B.margin), `no way from ${name} at ${x},${z}`);
+      // (where the village is walled in, a way that goes through the wall: that is what the raid is for)
+      assert.ok(w.findPath(Math.floor(p.x), Math.floor(p.z), home[0], home[1], false, B.margin, w.buildings.some((o) => o.def.ring && !o.team)), `no way from ${name} at ${x},${z}`);
     }
     w.side = 0;
   });

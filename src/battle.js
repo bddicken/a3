@@ -718,7 +718,7 @@ export class Battle {
     }
     // A ram: at whatever bars the way in, but not under towers that a catapult of its own side could knock down first.
     const prey = way || heart;
-    if (!s.raid && this.squads.some((o) => o.team === s.team && STATS[o.kind].ranged?.siege && o.units.length && o.order === 'raze')) {
+    if (!s.raid && this.squads.some((o) => o.team === s.team && STATS[o.kind].ranged?.siege && o.units.length && (o.order === 'raze' || this.time < 20))) {
       const cover = towers.filter((b) => Math.hypot(b.cx - prey.cx, b.cz - prey.cz) < (b.def.shoot || TOWER).range);
       if (cover.length) { const t = near(towers); if (far(t) < (t.def.shoot || TOWER).range + 3) this.standOff(s, t); else if (s.order !== 'hold' && s.order !== 'move') this.halt(s); return; }
     }

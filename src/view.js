@@ -1527,6 +1527,15 @@ export class View {
     if (!m) {
       setLivery(team);
       try { m = buildingModel(type); } finally { setLivery(0); }
+      // (a building of the enemy's that was not made with a livery in mind: what is blue on it goes red, and blue slates dark)
+      if (team) for (const part of [...m.parts, ...(m.spin || []).flatMap((sp) => sp.parts)]) {
+        const c = part.geometry.attributes.color;
+        for (let i = 0; i < c.count; i++) {
+          const r = c.getX(i), g = c.getY(i), bl = c.getZ(i);
+          if (bl < r * 1.3 || bl < g * 1.1) continue;
+          if (part.key === 'shingle') { const l = (r + g + bl) / 3; c.setXYZ(i, l * 0.62, l * 0.5, l * 0.58); } else c.setXYZ(i, bl * 0.92, g * 0.4, r * 0.6);
+        }
+      }
       weldParts(m.parts);
       for (const sp of m.spin || []) weldParts(sp.parts);
       this.models.set(key, m);

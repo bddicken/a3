@@ -41,7 +41,7 @@ export default {
     return lerp(-1.7, h, smoothstep(1.5, 7, e));
   },
   rocky: (w, x, z) => smoothstep(1.5, 2.2, cragsAt(w, x, z) + rag(w, x, z) * 0.6),
-  dry: (w, x, z) => w.blob(x, z, 32, 37, 11) * 0.9 * smoothstep(0.4, 0.6, fbm(w.nF, x * 0.09 + 1, z * 0.09 + 6, 2) + 0.12), // the ground before the walls is trampled bare
+  dry: (w, x, z) => Math.max(w.blob(x, z, 32, 37, 11), w.blob(x, z, 32, 48, 15)) * 0.95 * smoothstep(0.34, 0.56, fbm(w.nF, x * 0.09 + 1, z * 0.09 + 6, 2) + 0.16), // the ground before the walls, and under the camp, is trampled bare
   forest(w, x, z, f) { return f + w.blob(x, z, 10, 56, 10) * 0.32 + w.blob(x, z, 54, 56, 10) * 0.32 + w.blob(x, z, 8, 32, 7) * 0.2 + w.blob(x, z, 56, 33, 7) * 0.2; },
   scatter(w, x, z, rng, g) {
     if (within(CLEAR, x, z)) return;

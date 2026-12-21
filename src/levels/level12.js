@@ -4,7 +4,7 @@
 // six assaults in all, with rams from the second and catapults from the third: the catapults throw from beyond
 // any tower's reach, so they have to be ridden down. The farms below the walls will burn. The keep must not fall.
 import { N } from '../world.js';
-import { fbm, lerp, smoothstep, rim, ridge, crags, rag, seg, within, tree, begin, village, folk, war, army, raids, nextRaid, relief, fort, curtain, MENU } from './tools.js';
+import { fbm, lerp, smoothstep, rim, ridge, crags, rag, seg, within, tree, begin, village, folk, seam, war, army, raids, nextRaid, relief, fort, curtain, MENU } from './tools.js';
 
 const HOME = { x: 36.5, z: 28.5, r: 18 };
 const BACK = [[6, 6], [20, 5], [36, 3], [52, 6], [60, 16], [62, 30]]; // the mountain behind and beside the castle
@@ -63,9 +63,10 @@ export default {
         log: 10, plank: 70, stone: 110, gold: 14, grain: 20, flour: 6, bread: 30, pig: 2, sausage: 18, fish: 8, wine: 14, skin: 2, leather: 6, coal: 20, ore: 4, iron: 16,
         axe: 6, spear: 6, bow: 8, shield: 6, jerkin: 10, sword: 6, pike: 4, crossbow: 5, ironshield: 6, mail: 10,
       },
-      build: MENU.castle,
+      build: MENU.castle.map(([name, list]) => [name, list.filter((t) => t !== 'goldmine' && t !== 'mint')]),
     });
     w.rules = { heart: true }; // the level is lost with the keep, as well as with the storehouse
+    seam(w, 'coal', 23.5, 16.5, 2.2); seam(w, 'iron', 47.5, 15.5, 2.2); // (inside the walls, at the foot of the crags: the smithies can be kept going through the siege)
     for (const s of [[22, 33, 51, 33], [24, 37, 49, 37], [36, 24, 36, 58], [19, 27, 31, 27], [31, 27, 31, 33], [28, 47, 44, 47]]) w.street(...s);
     fort(w, 'bastion', 23, 41); fort(w, 'bastion', 48, 41);
     fort(w, 'keep', 35, 20);
