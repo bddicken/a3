@@ -218,3 +218,66 @@ test('a garrison holds its walls: nobody sallies at the gate until somebody is t
   run(w, 8, () => (fought ||= B.squads.some((q) => q.home && B.campOf(q) === hold && (q.order === 'attack' || q.order === 'charge' || q.melee))));
   assert.ok(fought, 'with the gate down they still did not fight');
 });
+
+// a ring of finished wall laid slantwise (a diamond) round (cx, cz)
+function diamond(w, cx, cz, r, team = 0, state = true) {
+  const out = [];
+  for (let k = 0; k < r; k++) for (const [x, z] of [[cx + k, cz - r + k], [cx + r - k, cz + k], [cx - k, cz + r - k], [cx - r + k, cz - k]]) { w.clearTile(x, z); w.road[w.idx(x, z)] = 0; w.roadSites.delete(w.idx(x, z)); out.push(w.addBuilding('wall', x, z, state, team)); }
+  return out;
+}
+
+test('a wall that runs slantwise keeps soldiers out as well as one that runs square', () => {
+  const w = make('level6', { camps: [[], [], []] }), B = w.battle;
+  for (const sq of [...B.squads]) { for (const u of sq.units) { u.dead = true; u.deadT = 99; } sq.units = []; }
+  for (let z = 22; z <= 44; z++) for (let x = 22; x <= 44; x++) { w.clearTile(x, z); w.ground[w.idx(x, z)] = 0; }
+  run(w, 8);
+  const walls = diamond(w, 32, 32, 5, 1);
+  for (const b of walls) b.hp = 1e9; // (nobody is to get in by breaking it)
+  const inside = B.addSquad(1, 'bowman', 4, 32.5, 32.5, 0, 2), out = B.addSquad(0, 'axeman', 12, 32.5, 41.5, Math.PI, 4);
+  inside.home = { x: 32.5, z: 32.5, dir: 0 };
+  B.live = w.units.filter((u) => u.squad && !u.dead);
+  assert.equal(w.findPath(32, 41, 32, 33), null);
+  B.attack(out, inside, true);
+  const m = w.walledIn(1);
+  let through = 0;
+  run(w, 90, () => { for (const u of out.units) if (m[Math.floor(u.z) * N + Math.floor(u.x)]) through++; return through > 0; });
+  assert.equal(through, 0, 'somebody got through a slantwise wall that was still standing');
+});
+
+test('a gate can be set where a road runs through a wall, and a great tower is built though its south side is walled up', () => {
+  const w = make('level11');
+  // a wall across the village street, either side of the road, then the gate in the gap
+  for (const x of [30, 31, 33, 34]) w.addBuilding('wall', x, 42);
+  assert.ok(w.road[w.idx(32, 42)], 'no road there to try it on');
+  assert.equal(w.canPlace('gate', 32, 42), true);
+  // a great tower with a wall run into the middle of its south face, where its stone would have been set down
+  let at = null;
+  for (let z = 26; z < 34 && !at; z++) for (let x = 24; x < 40 && !at; x++) if (w.canPlace('bastion', x, z) && w.canPlace('wall', x + 1, z + 2)) at = [x, z];
+  const t = w.addBuilding('bastion', at[0], at[1]);
+  w.addBuilding('wall', t.ex, t.ez);
+  run(w, 420, () => t.state === 'done');
+  assert.equal(t.state, 'done', `the great tower stood at ${t.progress.toFixed(2)}`);
+});
+
+test('every piece of a slantwise ring gets its stone, whichever side of it the carriers can reach', () => {
+  const w = make(), s = w.store;
+  w.stock.stone = 80;
+  const walls = diamond(w, 34, 43, 4, 0, false); // (on the open ground south of the hearth: no gate, so the carriers must come at every piece from outside)
+  run(w, 600, () => walls.every((b) => b.state === 'done'));
+  assert.deepEqual(walls.filter((b) => b.state !== 'done').map((b) => `${b.x},${b.z}`), []);
+});
+
+test('soldiers sent at a building behind a wall go at the wall first, and at the building when it is down', () => {
+  const w = make('level6', { camps: [[], [], []] }), B = w.battle;
+  for (const sq of [...B.squads]) { for (const u of sq.units) { u.dead = true; u.deadT = 99; } sq.units = []; }
+  for (let z = 22; z <= 44; z++) for (let x = 22; x <= 44; x++) { w.clearTile(x, z); w.ground[w.idx(x, z)] = 0; }
+  run(w, 8);
+  ring(w, 28, 28, 36, 34, 1);
+  const hall = w.addBuilding('chapel', 31, 30, true, 1), mine = B.addSquad(0, 'swordsman', 12, 32.5, 39.5, Math.PI, 4);
+  B.live = w.units.filter((u) => u.squad && !u.dead);
+  B.raze(mine, hall);
+  run(w, 6);
+  assert.ok(mine.prey && mine.prey.def.ring, `they are at ${mine.prey?.type}`);
+  run(w, 400, () => hall.state === 'gone');
+  assert.equal(hall.state, 'gone');
+});

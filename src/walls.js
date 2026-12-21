@@ -58,7 +58,7 @@ export class Walls {
   // (after the view has thrown everything away and begun again: see View.rebuildAll)
   build() {
     const v = this.view, mats = v.mats, parent = v.dyn;
-    for (const lot of this.all || []) for (const im of lot.meshes) im.dispose();
+    for (const lot of this.all || []) { for (const im of lot.meshes) im.dispose(); for (const part of lot.parts) part.geometry.dispose(); }
     this.all = [];
     const L = (parts, o) => { const lot = new Lot(parent, weldParts(parts), mats, o); this.all.push(lot); return lot; };
     this.lots = { close: [], near: null, far: null, cast: null };

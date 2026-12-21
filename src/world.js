@@ -832,13 +832,14 @@ export class World {
   fortDoor(b, skip = null) {
     let best = null, bd = Infinity;
     const s = this.store || { cx: this.centre.x, cz: this.centre.z };
-    for (let k = 0; k < 8; k++) {
-      const x = b.x + DIRS[k][0], z = b.z + DIRS[k][1];
-      if (!this.walkable(x, z) || (skip && skip.x === x && skip.z === z)) continue;
-      if (k >= 4 && this.corner(x, b.z) + this.corner(b.x, z) > 2) continue;
-      const d = Math.hypot(x + 0.5 - s.cx, z + 0.5 - s.cz) + (k >= 4 ? 0.6 : 0);
-      if (d < bd) { bd = d; best = { x, z }; }
-    }
+    for (let z = b.z - 1; z <= b.z + b.h; z++)
+      for (let x = b.x - 1; x <= b.x + b.w; x++) {
+        if ((x >= b.x && x < b.x + b.w && z >= b.z && z < b.z + b.h) || !this.walkable(x, z) || (skip && skip.includes(z * N + x))) continue;
+        const slant = (x < b.x || x >= b.x + b.w) && (z < b.z || z >= b.z + b.h);
+        if (slant && this.corner(x, Math.max(b.z, Math.min(b.z + b.h - 1, z))) + this.corner(Math.max(b.x, Math.min(b.x + b.w - 1, x)), z) > 2) continue;
+        const d = Math.hypot(x + 0.5 - s.cx, z + 0.5 - s.cz) + (slant ? 0.6 : 0);
+        if (d < bd) { bd = d; best = { x, z }; }
+      }
     if (best) { b.ex = best.x; b.ez = best.z; }
     return !!best;
   }
@@ -1000,6 +1001,7 @@ export class World {
 
     this.buildings.push(b);
     this._byId?.set(b.id, b);
+    if (this.rubble.length) this.rubble = this.rubble.filter((r) => r.x < x || r.x >= x + def.w || r.z < z || r.z >= z + def.h); // (what lay broken here is cleared away)
     if (def.ring || def.keep) this.fortRev++;
     this.groundDirty = true;
     if (instant) this.complete(b, true);
@@ -1055,7 +1057,7 @@ export class World {
   handIn(type) {
     for (const [r, n] of Object.entries(SOLDIERS[type]?.kit || {})) {
       if (r !== 'horse') { this.stock[r] = (this.stock[r] || 0) + n; continue; }
-      const st = this.buildings.find((s) => s.type === 'stables' && s.state === 'done');
+      const st = this.buildings.find((s) => s.type === 'stables' && s.state === 'done' && !s.team);
       if (st) st.out.horse = (st.out.horse || 0) + n; // (with no stables left standing the horse is turned loose)
     }
   }
@@ -1068,7 +1070,7 @@ export class World {
   // Horses are not carried to the storehouse: they wait at the stables until a rider is mustered.
   horses() {
     let n = 0;
-    for (const b of this.buildings) if (b.type === 'stables' && b.state === 'done') n += b.out.horse || 0;
+    for (const b of this.buildings) if (b.type === 'stables' && b.state === 'done' && !b.team) n += b.out.horse || 0;
     return n;
   }
 
@@ -1077,7 +1079,7 @@ export class World {
     if (b.state !== 'done' || !b.def.recruit || !this.canRecruit(type)) return false;
     for (const [r, n] of Object.entries(SOLDIERS[type].kit)) {
       if (r !== 'horse') { this.stock[r] -= n; continue; }
-      const st = this.buildings.find((s) => s.type === 'stables' && s.state === 'done' && s.out.horse > 0);
+      const st = this.buildings.find((s) => s.type === 'stables' && s.state === 'done' && !s.team && s.out.horse > 0);
       st.out.horse--;
       this.sfx('neigh', st.cx, st.cz);
     }
@@ -1292,7 +1294,7 @@ export class World {
   // (which always keeps its paving).
   canRemoveRoad(x, z) {
     if (!this.inb(x, z) || !this.road[this.idx(x, z)]) return false;
-    for (const b of this.buildings) if (b.ex === x && b.ez === z) return false;
+    for (const b of this.buildings) if (b.ex === x && b.ez === z && !b.def.ring && !b.team) return false; // (a piece of wall has no doorstep of its own)
     return true;
   }
 
@@ -1620,8 +1622,16 @@ export class World {
       const was = b.stalled || {}, now = (b.stalled = {});
       const since = (key) => (now[key] = was[key] ?? this.time);
       if (b.team || (b.def.ring && b.state === 'done')) continue; // (the enemy's; and a wall wants nothing once it stands)
-      if (b.def.ring && b.w === 1 && (b.cutOff > this.time || !this.walkable(b.ex, b.ez))) { if (!this.walkable(b.ex, b.ez) || !b.redoor) { b.redoor = true; if (this.fortDoor(b, { x: b.ex, z: b.ez })) b.cutOff = 0; } }
-      else b.redoor = false;
+      if (b.def.ring && (b.cutOff > this.time || !this.walkable(b.ex, b.ez))) {
+        // (nobody can get to the side of it the stone was to be set down on: another side, each in its turn, and
+        // when every side has been tried, the first again)
+        if (!this.walkable(b.ex, b.ez) || !b.redoor) {
+          b.redoor = true;
+          (b.shut ||= []).push(b.ez * N + b.ex);
+          if (this.fortDoor(b, b.shut)) b.cutOff = 0;
+          else { b.shut.length = 0; this.fortDoor(b); }
+        }
+      } else b.redoor = false;
       if (b.cutOff > this.time) continue; // nobody could find a way there just now
       const had = (res) => !!this.findSource(res, b.ex, b.ez, b);
       if (b.state === 'site') {
@@ -1798,7 +1808,7 @@ export class World {
       u.task = null; u.nav = 'none'; u.idleT = 2;
     }
   }
-  faceDoor(u, b) { u.dir = b.def.ring && b.w === 1 ? Math.atan2(b.cx - u.x, b.cz - u.z) : Math.atan2(b.ex + 0.5 - u.x, b.ez - 0.6 - u.z); }
+  faceDoor(u, b) { u.dir = b.def.ring ? Math.atan2(b.cx - u.x, b.cz - u.z) : Math.atan2(b.ex + 0.5 - u.x, b.ez - 0.6 - u.z); }
   finishDelivery(u, t) {
     {
       const d = t.dst;

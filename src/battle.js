@@ -332,17 +332,21 @@ export class Battle {
   // be on the far side of a wall).
   standBy(s, b, dt = 0) {
     if (s.by && s.byFor === b && (s.byT -= dt) > 0) return s.by;
-    const w = this.w, was = w.side;
+    const w = this.w, was = w.side, list = [];
     w.side = s.team;
-    let best = null, bd = Infinity;
     for (let z = b.z - 1; z <= b.z + b.h; z++)
       for (let x = b.x - 1; x <= b.x + b.w; x++) {
         if ((x >= b.x && x < b.x + b.w && z >= b.z && z < b.z + b.h) || !w.walkable(x, z)) continue;
-        const d = Math.hypot(x + 0.5 - s.cx, z + 0.5 - s.cz);
-        if (d < bd && (d < 1.5 || w.findPath(Math.floor(s.cx), Math.floor(s.cz), x, z, false, this.margin))) { bd = d; best = { x: x + 0.5, z: z + 0.5 }; }
+        list.push([Math.hypot(x + 0.5 - s.cx, z + 0.5 - s.cz), x, z]);
       }
+    list.sort((p, q) => p[0] - q[0]);
+    // (the nearest side that can be walked to: if the three nearest cannot, it is shut in, and no more are tried.
+    // Archers and catapults need only come within reach: the nearest side will do for them.)
+    let best = null;
+    const far = !!STATS[s.kind].ranged, sx = Math.floor(s.cx), sz = Math.floor(s.cz), stuck = !w.walkable(sx, sz);
+    for (const [d, x, z] of list.slice(0, far ? 1 : 3)) if (far || stuck || d < 1.5 || w.findPath(sx, sz, x, z, false, this.margin)) { best = { x: x + 0.5, z: z + 0.5, ok: true }; break; }
     w.side = was;
-    s.by = best || { x: b.ex + 0.5, z: b.ez + 0.5 }; s.byFor = b; s.byT = 4;
+    s.by = best || { x: b.ex + 0.5, z: b.ez + 0.5, ok: false }; s.byFor = b; s.byT = 4;
     return s.by;
   }
 
@@ -564,10 +568,17 @@ export class Battle {
         s.order = 'hold'; s.prey = null; s.resume = null; s.byT = 0;
         s.x = s.cx; s.z = s.cz; // (they stand where they are: not on into whatever else can reach them)
         if (was && was.target && was.target.units.length && !this.w.lost) { s.order = was.order; s.target = was.target; }
+        else if (was && was.prey && was.prey.state !== 'gone' && !this.w.lost) { s.order = 'raze'; s.prey = was.prey; } // (the wall is down: now what they were sent at)
         else if (was && was.dest) { s.order = 'move'; s.dest = was.dest; }
       } else {
         const px = clamp(s.cx, b.x, b.x + b.w), pz = clamp(s.cz, b.z, b.z + b.h);
-        if (Math.hypot(px - s.cx, pz - s.cz) > (st.ranged ? st.ranged.range * (st.ranged.siege ? 0.76 : 0.45) : st.engine ? 2.1 : 1.7)) { const p = this.standBy(s, b, dt); tx = p.x; tz = p.z; }
+        if (Math.hypot(px - s.cx, pz - s.cz) > (st.ranged ? st.ranged.range * (st.ranged.siege ? 0.76 : 0.45) : st.engine ? 2.1 : 1.7)) {
+          const p = this.standBy(s, b, dt);
+          // (sent at something behind a wall: at the wall first, where it is weakest, and then at the thing itself)
+          const way = !p.ok && this.walled() ? this.inTheWay(s, b.cx, b.cz) : null;
+          if (way && way !== b) { const resume = s.resume || { order: 'raze', prey: b }; this.raze(s, way); s.resume = resume; return; }
+          tx = p.x; tz = p.z;
+        }
         else { s.x = s.cx; s.z = s.cz; tx = s.x; tz = s.z; }
         faceTo = Math.atan2(b.cx - s.cx, b.cz - s.cz);
       }
@@ -612,7 +623,7 @@ export class Battle {
     if (!this.walled()) return true;
     const c = s.in;
     if (c && c.o === o && c.t > this.time) return c.ok;
-    const ok = this.canReach(s, o.cx, o.cz, 1 - s.team); // (reckoned with their own gates shut)
+    const ok = this.canReach(s, o.cx, o.cz, 9); // (reckoned with every gate shut, their own and the other side's: side 9 is nobody's)
     s.in = { o, t: this.time + 2.5, ok };
     return ok;
   }
@@ -1013,6 +1024,13 @@ export class Battle {
 
   face(u, dir, dt, rate) { u.dir += angDiff(dir, u.dir) * Math.min(1, dt * rate); }
 
+  // Would a step from one spot to another go slantwise between two buildings (or pieces of wall) that meet
+  // corner to corner? Nobody squeezes through there: a wall that runs slantwise is as good as one that runs square.
+  squeezes(x0, z0, x1, z1) {
+    const ax = Math.floor(x0), az = Math.floor(z0), bx = Math.floor(x1), bz = Math.floor(z1);
+    return ax !== bx && az !== bz && this.w.corner(bx, az) === 3 && this.w.corner(ax, bz) === 3;
+  }
+
   step(u, tx, tz, speed, dt, maxDist) {
     const dx = tx - u.x, dz = tz - u.z, d = Math.hypot(dx, dz) || 1e-6;
     const st = Math.min(speed * dt, Math.max(0, maxDist));
@@ -1025,6 +1043,7 @@ export class Battle {
       else if (w.walkable(Math.floor(u.x), Math.floor(nz))) nx = u.x;
       else { nx = u.x; nz = u.z; }
     }
+    if (this.paths && this.squeezes(u.x, u.z, nx, nz)) { nx = u.x; nz = u.z; }
     u.x = nx; u.z = nz;
     this.face(u, Math.atan2(dx, dz), dt, 9);
     u.pace = speed;
@@ -1057,7 +1076,7 @@ export class Battle {
     const bd = this.bounds;
     for (const u of live) { u.x = clamp(u.x, bd.x0 - 1, bd.x1 + 1); u.z = clamp(u.z, bd.z0 - 1, bd.z1 + 1); }
     // nobody is jostled into the river or through a wall
-    if (this.paths) for (const u of live) { w.side = u.team; if (!w.walkable(Math.floor(u.x), Math.floor(u.z)) && w.walkable(Math.floor(u.px), Math.floor(u.pz))) { u.x = u.px; u.z = u.pz; } }
+    if (this.paths) for (const u of live) { w.side = u.team; if ((!w.walkable(Math.floor(u.x), Math.floor(u.z)) && w.walkable(Math.floor(u.px), Math.floor(u.pz))) || this.squeezes(u.px, u.pz, u.x, u.z)) { u.x = u.px; u.z = u.pz; } }
     w.side = 0;
   }
 
@@ -1096,7 +1115,7 @@ export class Battle {
     foe.hp -= 1;
     foe.hurt = 0.5;
     const dx = foe.x - by.x, dz = foe.z - by.z, d = Math.hypot(dx, dz) || 1;
-    if (knock && (!this.paths || this.w.walkable(Math.floor(foe.x + (dx / d) * knock), Math.floor(foe.z + (dz / d) * knock)))) { foe.x += (dx / d) * knock; foe.z += (dz / d) * knock; }
+    if (knock && (!this.paths || (this.w.walkable(Math.floor(foe.x + (dx / d) * knock), Math.floor(foe.z + (dz / d) * knock)) && !this.squeezes(foe.x, foe.z, foe.x + (dx / d) * knock, foe.z + (dz / d) * knock)))) { foe.x += (dx / d) * knock; foe.z += (dz / d) * knock; }
     this.alarm[foe.team] = true;
     if (foe.squad.home && this.campOf(foe.squad)) { const c = this.campOf(foe.squad); c.alarm = Math.max(c.alarm, this.time + 12); } // the whole camp turns out
     if (foe.hp <= 0) {

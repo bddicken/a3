@@ -208,6 +208,8 @@ applyGraphics();
 
 function setTool(t) {
   if (t !== tool) audio.play('click');
+  // (a run of wall being dragged out is called off with the tool: nothing is laid or pulled down)
+  if (drag.mode === 'wall') { drag.mode = null; drag.plan = null; drag.from = null; ui.setPlan?.(0); }
   tool = t;
   canvas.classList.toggle('tool', !!t);
   view.clearGhost();
@@ -320,6 +322,7 @@ function planWall(t) {
   ui.setPlan?.(line.filter((p) => p.ok).length, drag.erase);
 }
 function layWall() {
+  if (!BUILDINGS[tool]?.wall) { drag.plan = null; drag.from = null; view.clearGhost(); ui.setPlan?.(0); return; }
   let n = 0;
   for (const p of drag.plan || []) {
     if (!p.ok) continue;
