@@ -1149,7 +1149,7 @@ export class Battle {
       if (a.kind === 'stone') {
         // a catapult's stone comes down: on the wall it was thrown at (if that still stands), and on anybody standing where it lands
         if (a.prey && a.prey.state !== 'gone') this.w.hit(a.prey, a.dmg);
-        this.fx.push({ type: 'smash', x: a.x1, z: a.z1, hit: !!a.prey });
+        this.fx.push({ type: 'smash', x: a.x1, z: a.z1, hit: !!a.prey, b: a.prey || null, dir: Math.atan2(a.x1 - a.x0, a.z1 - a.z0) });
         for (const o of this.live) if (!o.dead && o.team !== a.team && Math.hypot(o.x - a.x1, o.z - a.z1) < 0.7 && this.rng() < 0.6) this.wound(o, a.by, 0.2, 'stone');
         continue;
       }

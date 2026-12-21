@@ -19,6 +19,7 @@ import { iconPicture } from './icons.js';
 import { Scatter, Sight } from './cull.js';
 import { Walls } from './walls.js';
 import { setLivery } from './bld/livery.js';
+import { WALL } from './bld/castle.js';
 
 const PX = 24; // ground texture pixels per tile
 const BEYOND = 46; // how many tiles the country runs on past the map's edge, on a level where it does
@@ -26,12 +27,18 @@ const BEYOND_GROWS = { north: 16, side: 20, south: 24 }; // how far out from eac
 const BEYOND_PX = 2; // pixels per tile in the painted ground out there (half as fine as the map's natural ground is painted: the grain of the turf and the rock is in the shader, and that is the same everywhere)
 const TREE_CAP = 1400;
 const TREE_SCALE = 0.82;
-const BITS = 420; // loose chips, leaves and flakes in the air at once
+const BITS = 1400; // loose chips, leaves, flakes and broken stone in the air at once
 const EARTH = ['#6a5238', '#7a6244', '#5a4630'];
 const CHIPS = ['#ecd9ac', '#dcc490', '#f2e2bc', '#c9a970'];
 const LEAVES = ['#4f8230', '#628f34', '#3f7428', '#77963c'];
 const NEEDLES = ['#2f5e30', '#285428', '#3d6a30'];
 const FLAKES = ['#d9d4c8', '#bdb7a8', '#a8a294', '#ece8dc'];
+const STONES = ['#7d786d', '#948e81', '#68645c', '#a39d90', '#59554e'];
+const SPARKS = ['#ffe9a0', '#ffb040', '#ff7a22'];
+// Where fire takes hold of a building, in the order it spreads: on top (how far from the middle, in footprints),
+// or out of the south wall, which is the one the camera sees (how far along it, how far up).
+const FIRE_SEATS = [['top', 0.03, 0.05], ['top', -0.27, 0.24], ['side', -0.16, 0.42], ['top', 0.29, 0.17], ['top', -0.26, -0.2], ['side', 0.2, 0.3], ['top', 0.27, -0.24]];
+const DOWN = new THREE.Vector3(0, -1, 0), NORTH = new THREE.Vector3(0, 0, -1);
 const sm = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 const TUFTS = 42000, FLOWERS = 6000;
 const GLOW_PX = 8; // pixels per tile in the map of lamplight on the ground
@@ -49,6 +56,7 @@ const _v = new THREE.Vector3();
 const _c = new THREE.Color();
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const WHITE = new THREE.Color(1, 1, 1);
+const SOOT = new THREE.Color('#2b2623');
 const GOLD = new THREE.Color('#ffd84a'), RED = new THREE.Color('#ff5040');
 const PIP_BLUE = new THREE.Color('#5aa0ff'), PIP_RED = new THREE.Color('#ff6a5a'), PIP_OUT = new THREE.Color('#2a2622');
 const PALE = new THREE.Color('#fff6d0'), HOT = new THREE.Color('#ff3a26'), MARCH = new THREE.Color('#ffe066');
@@ -284,6 +292,8 @@ export class View {
     this.models = new Map();
     this.ghosts = new Map();
     this.falling = [];
+    this.wrecks = []; // buildings and walls on their way down (see collapse)
+    this.shake = 0; // how hard the picture is being jolted (the game's camera reads it)
     this.shaking = [];
     this.stumps = [];
     this.rsites = new Map();
@@ -403,11 +413,13 @@ export class View {
     this.fviews.clear();
     this.rviews.clear();
     this.falling.length = 0;
+    this.wrecks.length = 0;
     this.shaking.length = 0;
     this.stumps.length = 0;
     this.rsites.clear();
     for (const s of this.smoke) s.m.material.dispose();
     this.smoke.length = 0;
+    this.cloudTex?.dispose(); this.cloudTex = null;
     for (const m of this.puffMats) m.dispose();
     this.puffMats.length = 0;
     for (const list of this.siteMats.values()) for (const m of list) m.dispose();
@@ -1757,28 +1769,129 @@ export class View {
   }
 
   // A building pulled down: its model, scaffolding and bench go, in a cloud of dust.
-  razeBuilding(b, sacked = false) {
-    const v = this.bviews.get(b.id);
+  // A building is gone: knocked down by the enemy (`sacked`), or pulled down by its owner. (`swap`: something else is
+  // going up in its place this moment, a gate set into a wall, and there is nothing to watch fall.)
+  razeBuilding(b, sacked = false, swap = false) {
+    const v = this.bviews.get(b.id), y = this.world.heightAt(b.cx, b.cz);
+    if (this.selFor === b) this.setSelection(null);
     if (!v && b.def.wall) {
-      // (a piece of the curtain wall: there is no model of its own to take away, only the dust of its going)
-      const y = this.world.heightAt(b.cx, b.cz);
-      for (let i = 0; i < 4; i++) this.dust(b.x + Math.random(), y + 0.2 + Math.random() * 0.8, b.z + Math.random(), 0.5 + Math.random() * 0.5, '#d9d2b8', 0.36);
-      if (sacked) this.spray(b.cx, y + 0.6, b.cz, 14, FLAKES, { up: 1.6, speed: 1.5, size: 0.05 });
-      if (this.selFor === b) this.setSelection(null);
-      this.sound('crash', b.cx, b.cz);
+      // a piece of the curtain wall: it is not a model of its own, so one is made of it to bring down
+      const o = swap ? null : this.walls.ghost(b);
+      if (o && this.wrecks.length < 40) {
+        this.dyn.add(o);
+        const dur = this.collapse(o, b, { H: WALL.top, sacked, wood: !!b.def.wood, wall: true });
+        if (sacked) this.walls.settle(b, dur);
+      } else if (!swap) {
+        for (let i = 0; i < 4; i++) this.dust(b.x + Math.random(), y + 0.2 + Math.random() * 0.8, b.z + Math.random(), 0.5 + Math.random() * 0.5, '#d9d2b8', 0.36);
+        this.sound('crash', b.cx, b.cz);
+      }
       return;
     }
     if (!v) return;
-    this.dyn.remove(v.mesh);
     if (v.scaffold) this.dyn.remove(v.scaffold);
     for (const site of [v.site, v.scSite]) this.dropSite(site);
     if (v.station) this.dyn.remove(v.station);
     this.bviews.delete(b.id);
-    if (this.selFor === b) this.setSelection(null);
-    const y = this.world.heightAt(b.cx, b.cz);
+    if (v.done && !swap && this.wrecks.length < 40) { this.collapse(v.mesh, b, { H: v.model.height || 2, sacked, fires: v.fire > 0.05 ? v.fires : null, wood: !b.def.cost?.stone }); return; }
+    // (one that was never finished has little to fall: its timbers are taken away in a cloud of dust)
+    this.dyn.remove(v.mesh);
     for (let i = 0; i < 7; i++) this.dust(b.x + Math.random() * b.w, y + 0.1 + Math.random() * 0.5, b.z + Math.random() * b.h, 0.6 + Math.random() * 0.5, '#d9d2b8', 0.34);
     if (sacked) for (let i = 0; i < 8; i++) this.dust(b.x + Math.random() * b.w, y + 0.3 + Math.random() * 1.2, b.z + Math.random() * b.h, 0.7 + Math.random() * 0.7, '#2e2722', 0.5); // burnt, not pulled down: black smoke
     this.sound('crash', b.cx, b.cz);
+  }
+
+  // Bring something down: `o` (a finished building's model, or a tile of wall made into one) shudders, leans and goes
+  // into its own footprint, shedding its stones and timbers as it goes, in a cloud of dust that rolls out from under
+  // it. Knocked down by the enemy it goes hard; pulled down by its owner, quicker and with less thrown about.
+  // Returns how long it takes.
+  collapse(o, b, { H, sacked = false, fires = null, wood = false, wall = false }) {
+    const area = b.w * b.h, tall = H / Math.max(b.w, b.h), a = Math.random() * 6.283;
+    o.matrixAutoUpdate = true;
+    o.userData.building = null;
+    // what it is made of, to throw about: every corner of the model, in its own colour
+    const meshes = [];
+    let verts = 0;
+    o.traverse((m) => { const g = m.isMesh && m.visible && m.layers.mask & 1 && m.geometry; if (g && g.attributes.position && !m.userData.flame) { meshes.push({ m, at: verts, n: g.attributes.position.count }); verts += g.attributes.position.count; } });
+    const f = {
+      o, b, x: o.position.x, y: o.position.y, z: o.position.z, ry: o.rotation.y, H, area, t: 0, sacked, fires, wood, wall, meshes, verts,
+      dur: (wall ? 1.3 : 1.2 + 0.24 * H) * (sacked ? 1 : 0.8),
+      lean: (tall > 1.5 ? 0.3 : 0.11) * (0.6 + Math.random() * 0.6), ax: Math.cos(a), az: Math.sin(a), seed: Math.random() * 9,
+      bits: (sacked ? 1 : 0.5) * (wall ? 46 : 30 + 22 * area), acc: 0, dustT: 0,
+      dustC: wood ? '#a8966f' : '#b3ab9b',
+    };
+    this.wrecks.push(f);
+    this.sound('collapse', b.cx, b.cz, { gain: (wall ? 0.7 : Math.min(1.5, 0.85 + 0.07 * area)) * (sacked ? 1 : 0.7) });
+    if (sacked) this.jolt(wall ? 0.3 : Math.min(1, 0.4 + 0.07 * area), b.cx, b.cz);
+    return f.dur;
+  }
+
+  // one loose piece of what is coming down, from somewhere on it that is still above the ground
+  shed(f, speed, up, big) {
+    if (!f.verts) return;
+    const w = this.world;
+    for (let tries = 0; tries < 4; tries++) {
+      let i = (Math.random() * f.verts) | 0, part = f.meshes[0];
+      for (const p of f.meshes) if (i >= p.at) part = p;
+      i -= part.at;
+      const g = part.m.geometry;
+      _v.fromBufferAttribute(g.attributes.position, i);
+      part.m.localToWorld(_v);
+      if (_v.y < w.heightAt(_v.x, _v.z) + 0.06) continue;
+      if (g.attributes.color) _c.fromBufferAttribute(g.attributes.color, i).multiplyScalar(0.82); else _c.set(STONES[(Math.random() * STONES.length) | 0]);
+      const dx = _v.x - f.x, dz = _v.z - f.z, d = Math.hypot(dx, dz) || 1, sp = speed * (0.3 + Math.random());
+      const size = big ? 0.07 + Math.random() * 0.07 : 0.025 + Math.random() * 0.035;
+      this.throwBit(_v.x, _v.y, _v.z, (dx / d) * sp + (Math.random() - 0.5) * 0.7, up * (0.2 + Math.random()), (dz / d) * sp + (Math.random() - 0.5) * 0.7, size, size * (big ? 0.55 + Math.random() * 0.4 : 0.3 + Math.random() * 0.4), 1.5 + Math.random() * 1.3, _c);
+      return;
+    }
+  }
+
+  updateWrecks(dt) {
+    const w = this.world;
+    for (let n = this.wrecks.length - 1; n >= 0; n--) {
+      const f = this.wrecks[n], o = f.o, r = Math.sqrt(f.area) * 0.5;
+      f.t += dt;
+      const k = f.t / f.dur, gy = w.heightAt(f.x, f.z);
+      if (k >= 1) {
+        // gone: the last of it lands, and the dust that was under it rolls out over the ground
+        this.dyn.remove(o);
+        this.wrecks.splice(n, 1);
+        const hard = f.sacked ? 1 : 0.55;
+        for (let i = 0, N = Math.round((f.wall ? 6 : 8 + 3 * f.area) * hard); i < N; i++) {
+          const a = (i / N) * 6.283 + Math.random() * 0.5, sp = (0.9 + Math.random() * 1.2) * (0.7 + r * 0.5);
+          this.billow(f.x + Math.sin(a) * r * 0.6, gy + 0.15 + Math.random() * 0.35, f.z + Math.cos(a) * r * 0.6, Math.sin(a) * sp, 0.12 + Math.random() * 0.25, Math.cos(a) * sp, 0.7 + r * 0.6 + Math.random() * 0.5, f.dustC, 0.88, 1.6 + Math.random() * 1.2);
+        }
+        for (let i = 0; i < (f.wall ? 2 : 3 + f.area) * hard; i++) this.billow(f.x + (Math.random() - 0.5) * r * 2, gy + 0.3 + Math.random() * 0.6, f.z + (Math.random() - 0.5) * r * 2, 0.12, 0.3 + Math.random() * 0.3, 0, 1.0 + r * 0.6, f.dustC, 0.6, 3 + Math.random() * 1.5);
+        this.spray(f.x, gy + 0.15, f.z, Math.round((f.wall ? 12 : 14 + 7 * f.area) * hard), f.wood ? CHIPS : STONES, { speed: 1.6 + r, up: 2.2, size: 0.07, life: 2, spread: r * 12, chunk: true });
+        if (f.sacked) this.jolt(f.wall ? 0.35 : Math.min(1, 0.45 + 0.08 * f.area), f.x, f.z);
+        continue;
+      }
+      // it shudders where it stands, then goes: slowly at first and faster, leaning as it sinks
+      const fall = k < 0.14 ? 0 : ((k - 0.14) / 0.86) ** 2, sh = 0.03 * Math.min(1, k * 14) * (1 - fall * 0.6), e = sm(k);
+      o.position.set(f.x + Math.sin(f.t * 47 + f.seed) * sh, f.y - fall * (f.H * 0.9 + 0.35), f.z + Math.cos(f.t * 53 + f.seed) * sh);
+      o.rotation.set(f.ax * f.lean * e, f.ry, f.az * f.lean * e);
+      o.scale.set(1, 1 - 0.22 * fall, 1);
+      o.updateMatrixWorld(true);
+      // what breaks off it on the way, more as it gathers speed
+      f.acc += (f.bits / f.dur) * dt * (0.35 + 1.6 * k);
+      while (f.acc >= 1) { f.acc--; this.shed(f, 0.9 + 1.5 * k, f.sacked ? 1.6 : 0.7, Math.random() < 0.34); }
+      // and the dust it raises: thrown out along the ground from under it, and standing up over it
+      if ((f.dustT -= dt) <= 0) {
+        f.dustT = f.wall ? 0.09 : 0.055;
+        const a = Math.random() * 6.283, sp = 0.5 + Math.random() * 0.9 + k;
+        this.billow(f.x + Math.sin(a) * r * 0.8, gy + 0.1 + Math.random() * 0.3, f.z + Math.cos(a) * r * 0.8, Math.sin(a) * sp, 0.15 + Math.random() * 0.2, Math.cos(a) * sp, 0.5 + r * 0.45, f.dustC, 0.85, 1.2 + Math.random() * 0.8);
+        if (Math.random() < 0.5) this.billow(f.x + (Math.random() - 0.5) * r * 1.4, gy + f.H * (1 - fall) * Math.random() * 0.8, f.z + (Math.random() - 0.5) * r * 1.4, 0.1, 0.5 + Math.random() * 0.5, 0, 0.55 + r * 0.45, f.fires ? '#2e2722' : f.dustC, f.fires ? 0.9 : 0.7, 1.6 + Math.random());
+      }
+      // (whatever was burning on it burns on as it goes)
+      if (f.fires) f.fires.forEach((g, i) => { if (g.visible) this.flicker(g.userData.flames, w.time * 9 + i * 3, g.userData.size * (1 - 0.5 * fall)); });
+    }
+  }
+
+  // The picture shudders when something heavy comes down: the more, the nearer it is to what the camera is looking at.
+  jolt(amount, x, z) {
+    const c = this.camAt;
+    if (!c) return;
+    const d = Math.hypot(x - c.tx, z - c.tz), near = Math.min(1, Math.max(0, 1.5 - d / (c.dist * 0.75)));
+    this.shake = Math.min(1.2, Math.max(this.shake, amount * near));
   }
 
   stationObject(b) {
@@ -2194,7 +2307,7 @@ export class View {
       const t = a.t / a.dur, x = a.x0 + (a.x1 - a.x0) * t, z = a.z0 + (a.z1 - a.z0) * t;
       const y0 = w.heightAt(a.x0, a.z0) + (a.h0 ?? 0.4 * this.unitScale), y1 = w.heightAt(a.x1, a.z1) + 0.15; // (h0: loosed from a tower's top)
       const y = y0 + (y1 - y0) * t + Math.sin(t * Math.PI) * a.arc;
-      if (a.kind === 'stone') { if (ns < 40) { _m.makeRotationX(a.t * 5).setPosition(x, y + (a.prey ? 0.6 * t : 0), z); bt.stones.setMatrixAt(ns++, _m); } continue; }
+      if (a.kind === 'stone') { if (ns < 40) { _m.makeRotationX(a.t * 5).setPosition(x, y + (a.prey ? (this.strikeAt(a.prey) - 0.15) * t : 0), z); bt.stones.setMatrixAt(ns++, _m); } continue; }
       put(x, y, z, -(a.x1 - a.x0), -((y1 - y0) + Math.cos(t * Math.PI) * Math.PI * a.arc), -(a.z1 - a.z0), a.kind === 'bolt');
     }
     for (let i = bt.stuck.length - 1; i >= 0; i--) {
@@ -2224,10 +2337,13 @@ export class View {
         this.spray(e.x, y + 0.5, e.z, 16, CHIPS, { speed: 1.8, up: 1.6, size: 0.05, life: 0.9 });
         this.dust(e.x, y + 0.3, e.z, 0.8, '#cdbf9c', 0.4);
       } else if (e.type === 'smash') {
-        // a catapult's stone come down, or a ram's head gone home: dust and splinters of stone
-        this.sound(e.ram ? 'chop' : 'crash', e.x, e.z, { gain: e.ram ? 1.1 : e.hit ? 0.8 : 0.5 });
-        this.spray(e.x, y + (e.hit || e.ram ? 0.8 : 0.1), e.z, e.ram ? 6 : 12, e.ram ? CHIPS : FLAKES, { speed: 1.6, up: 1.5, size: 0.045, life: 0.8 });
-        this.dust(e.x, y + (e.hit ? 0.7 : 0.15), e.z, e.ram ? 0.35 : 0.7, '#d9d2b8', 0.36);
+        if (e.ram) {
+          // a ram's head gone home: splinters, and the dust shaken out of the gate
+          this.sound('chop', e.x, e.z, { gain: 1.1 });
+          this.sound('thunk', e.x, e.z, { gain: 1.2 });
+          this.spray(e.x, y + 0.8, e.z, 9, CHIPS, { speed: 1.8, up: 1.6, size: 0.05, life: 0.9 });
+          this.dust(e.x, y + 0.7, e.z, 0.5, '#d9d2b8', 0.38);
+        } else this.stoneBurst(e, y);
       } else if (e.type === 'death') {
         this.sound('thunk', e.x, e.z, { gain: 1.1 });
         this.sound('voice', e.x, e.z, { mood: 'oof', gain: 0.9 });
@@ -2323,8 +2439,10 @@ export class View {
   }
 
   // A sprite of smoke or dust: each fades by itself, so each has a material of its own (kept and used again, see puffMats).
-  puffSprite() {
+  // (`cloud`: thick smoke or dust, with a body to it, where chimney smoke is a wisp)
+  puffSprite(cloud = false) {
     const mat = this.puffMats.pop() || this.mats.puff.clone();
+    mat.map = cloud ? this.cloudTexture() : this.mats.puff.map;
     mat.color.copy(this.mats.puff.color);
     mat.rotation = Math.random() * 6.3;
     mat.opacity = 0;
@@ -2364,31 +2482,116 @@ export class View {
   }
 
   // Throw `n` loose bits from a point. `dir` aims them (radians, game heading),
-  // `leaf` makes them flutter down instead of dropping.
+  // `leaf` makes them flutter down instead of dropping, `chunk` makes lumps of them and not flakes, `grav` is how
+  // hard they are pulled down (less than nothing: sparks, which rise), `glow` how much brighter than daylight they are.
   spray(x, y, z, n, colors, o = {}) {
-    const { dir = null, speed = 1.4, up = 1.5, size = 0.035, leaf = false, spread = 1, life = 1.3 } = o;
+    const { dir = null, speed = 1.4, up = 1.5, size = 0.035, leaf = false, spread = 1, life = 1.3, chunk = false, grav = null, glow = 1, arc = 2.2 } = o;
     for (let k = 0; k < n; k++) {
-      const b = this.bits[this.bitNext];
-      const i = this.bitNext;
-      this.bitNext = (this.bitNext + 1) % BITS;
-      const a = dir === null ? Math.random() * 6.283 : dir + (Math.random() - 0.5) * 2.2;
-      const sp = speed * (0.35 + Math.random() * 0.75);
-      b.p.set(x + (Math.random() - 0.5) * 0.12 * spread, y + (Math.random() - 0.5) * 0.1 * spread, z + (Math.random() - 0.5) * 0.12 * spread);
-      b.v.set(Math.sin(a) * sp, up * (0.4 + Math.random() * 0.8), Math.cos(a) * sp);
-      b.ax.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
-      b.rot = Math.random() * 6.283;
-      b.spin = (Math.random() - 0.5) * 22;
-      b.w = size * (0.6 + Math.random() * 0.9);
-      b.h = leaf ? b.w * 0.12 : b.w * (0.25 + Math.random() * 0.4);
-      b.leaf = leaf;
-      b.grav = leaf ? 2.2 : 7.5;
-      b.gy = this.world.heightAt(b.p.x, b.p.z) + 0.01;
-      b.life = b.max = life * (0.7 + Math.random() * 0.6);
-      b.seed = Math.random() * 6.283;
+      const a = dir === null ? Math.random() * 6.283 : dir + (Math.random() - 0.5) * arc;
+      const sp = speed * (0.35 + Math.random() * 0.75), w = size * (0.6 + Math.random() * 0.9);
       _c.set(colors[(Math.random() * colors.length) | 0]);
-      this.bitsMesh.setColorAt(i, _c);
+      if (glow !== 1) _c.multiplyScalar(glow);
+      this.throwBit(x + (Math.random() - 0.5) * 0.12 * spread, y + (Math.random() - 0.5) * 0.1 * (chunk ? 1 : spread), z + (Math.random() - 0.5) * 0.12 * spread,
+        Math.sin(a) * sp, up * (0.4 + Math.random() * 0.8), Math.cos(a) * sp,
+        w, leaf ? w * 0.12 : w * (chunk ? 0.55 + Math.random() * 0.4 : 0.25 + Math.random() * 0.4), life * (0.7 + Math.random() * 0.6), _c, leaf ? 2.2 : grav ?? 7.5, leaf);
     }
+  }
+
+  // One loose bit: where it starts, how it is going, how big it is and for how long.
+  throwBit(x, y, z, vx, vy, vz, w, h, life, color, grav = 7.5, leaf = false) {
+    const b = this.bits[this.bitNext], i = this.bitNext;
+    this.bitNext = (this.bitNext + 1) % BITS;
+    b.p.set(x, y, z);
+    b.v.set(vx, vy, vz);
+    b.ax.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+    b.rot = Math.random() * 6.283;
+    b.spin = (Math.random() - 0.5) * 22;
+    b.w = w; b.h = h;
+    b.leaf = leaf;
+    b.grav = grav;
+    b.gy = this.world.heightAt(x, z) + 0.01;
+    b.life = b.max = life;
+    b.seed = Math.random() * 6.283;
+    this.bitsMesh.setColorAt(i, color);
     this.bitsMesh.instanceColor.needsUpdate = true;
+  }
+
+  // The picture of a cloud of dust or smoke: full in the middle and lumpy at the edge. (The light of the scene is
+  // mixed as light is, not as the eye sees it, so a thin grey wisp over sunlit ground all but vanishes: what is meant
+  // to be seen has to be nearly solid at its heart.)
+  cloudTexture() {
+    if (this.cloudTex) return this.cloudTex;
+    const S = 128, c = makeCanvas(S), x = c.getContext('2d'), rnd = mulberry32(77);
+    const blob = (cx, cy, r, a) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(0.72, `rgba(255,255,255,${a * 0.9})`); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, S, S); };
+    blob(S / 2, S / 2, S * 0.33, 0.92);
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283 + rnd() * 0.5, d = S * (0.2 + rnd() * 0.1); blob(S / 2 + Math.cos(a) * d, S / 2 + Math.sin(a) * d, S * (0.12 + rnd() * 0.08), 0.75 + rnd() * 0.2); }
+    const t = (this.cloudTex = new THREE.CanvasTexture(c));
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+
+  // Dust thrown: a cloud that starts off fast the way it is sent and slows as it spreads.
+  billow(x, y, z, vx, vy, vz, size, color, op, life = 1.4) {
+    if (this.smoke.length > 250) return;
+    const m = this.puffSprite(true);
+    m.material.color.set(color);
+    m.position.set(x, y, z);
+    this.dyn.add(m);
+    this.smoke.push({ m, life: 0, max: life, vx, vz, vy, s0: size * 0.4, grow: size * 1.1, op, out: true, thick: true });
+  }
+
+  // Smoke off something burning: dark, and it climbs.
+  plume(x, y, z, size, color, op) {
+    if (this.smoke.length > 300) return;
+    const m = this.puffSprite(true);
+    m.material.color.set(color);
+    m.position.set(x, y, z);
+    this.dyn.add(m);
+    this.smoke.push({ m, life: 0, max: 2.2 + Math.random() * 1.4, vx: 0.3 + Math.random() * 0.25, vz: (Math.random() - 0.5) * 0.2, vy: 1.25 + Math.random() * 0.6, s0: size * 0.55, grow: size * 1.0, op, thick: true });
+  }
+
+  // How far up something a catapult's stone strikes it.
+  strikeAt(b) {
+    if (b.def.wall) return WALL.H * 0.8;
+    const v = this.bviews.get(b.id);
+    return Math.min(2.4, Math.max(0.7, (v?.model.height || 2) * 0.55));
+  }
+
+  // A catapult's stone come down. On a wall or a building it bursts: a flash of dust, the stone and what it broke
+  // thrown back the way it came and up over the wall, grit after it, and the dust left hanging. On open ground it
+  // buries itself and throws up earth.
+  stoneBurst(e, gy) {
+    const b = e.hit && e.b ? e.b : null, wood = !!b && (b.def.wood || !b.def.cost?.stone), back = (e.dir ?? 0) + Math.PI;
+    if (!b) {
+      this.sound('boulder', e.x, e.z, { gain: 0.6 });
+      this.spray(e.x, gy + 0.08, e.z, 16, EARTH, { speed: 1.9, up: 2.6, size: 0.06, life: 1.3, chunk: true });
+      this.spray(e.x, gy + 0.08, e.z, 10, STONES, { speed: 2.6, up: 2, size: 0.035, life: 0.9 });
+      for (let i = 0; i < 5; i++) { const a = Math.random() * 6.283; this.billow(e.x, gy + 0.12, e.z, Math.sin(a) * 1.1, 0.3 + Math.random() * 0.4, Math.cos(a) * 1.1, 0.6, '#8f7c5a', 0.8, 1.1 + Math.random() * 0.6); }
+      this.jolt(0.22, e.x, e.z);
+      return;
+    }
+    const chips = wood ? CHIPS : STONES, pale = wood ? '#b39b6c' : '#b3ab9b';
+    // (it strikes the face it was thrown at: the stone was aimed at the middle of the thing, which is inside it)
+    const m = b.def.wall ? -0.24 : b.w === 1 ? -0.06 : 0.06, sx = Math.sin(back), sz = Math.cos(back);
+    let x = e.x, z = e.z;
+    for (let i = 0; i < 60 && x > b.x - m && x < b.x + b.w + m && z > b.z - m && z < b.z + b.h + m; i++) { x += sx * 0.05; z += sz * 0.05; }
+    e = { ...e, x, z };
+    const y = this.world.heightAt(b.cx, b.cz) + this.strikeAt(b);
+    this.sound('boulder', e.x, e.z, { gain: 1.15 });
+    if (wood) this.sound('crash', e.x, e.z, { gain: 0.6 });
+    // the flash of it, and the cloud rolling out after
+    this.billow(e.x, y, e.z, 0, 0.2, 0, 1.6, '#fff6dc', 0.95, 0.4);
+    for (let i = 0; i < 10; i++) {
+      const a = back + (Math.random() - 0.5) * (i < 6 ? 1.6 : 3.4), sp = 0.9 + Math.random() * 1.5;
+      this.billow(e.x, y + (Math.random() - 0.5) * 0.4, e.z, Math.sin(a) * sp, 0.25 + Math.random() * 0.7, Math.cos(a) * sp, 0.8 + Math.random() * 0.5, pale, 0.9, 1.1 + Math.random() * 0.9);
+    }
+    for (let i = 0; i < 3; i++) this.billow(e.x + sx * 0.2 + (Math.random() - 0.5) * 0.6, y + 0.1 + Math.random() * 0.5, e.z + sz * 0.2 + (Math.random() - 0.5) * 0.6, sx * 0.2, 0.3 + Math.random() * 0.2, sz * 0.2, 1.0, pale, 0.5, 2.4 + Math.random() * 1.2);
+    // the stone itself in pieces, and the blocks it knocked out: back at the men who threw it, and some clean over
+    this.spray(e.x, y, e.z, 12, chips, { dir: back, arc: 2.6, speed: 2.8, up: 3.1, size: 0.11, life: 2.4, chunk: true, spread: 2.5 });
+    this.spray(e.x, y, e.z, 7, chips, { speed: 2.2, up: 3.6, size: 0.085, life: 2.4, chunk: true, spread: 2.5 });
+    this.spray(e.x, y, e.z, 30, wood ? CHIPS : FLAKES, { dir: back, arc: 3.4, speed: 3.6, up: 2.9, size: 0.05, life: 1.6, spread: 3 });
+    this.spray(e.x, y, e.z, 22, wood ? CHIPS : FLAKES, { speed: 4.4, up: 3.4, size: 0.024, life: 0.9, spread: 2 });
+    this.jolt(0.5, e.x, e.z);
   }
 
   updateBits(dt) {
@@ -2978,65 +3181,123 @@ export class View {
       s.life += dt;
       const k = s.life / s.max;
       if (k >= 1) { this.dyn.remove(s.m); this.puffMats.push(s.m.material); this.smoke.splice(i, 1); continue; }
-      s.m.position.x += s.vx * dt * (0.4 + k);
-      s.m.position.z += s.vz * dt;
+      const go = s.out ? 2.4 * (1 - k) ** 2 : 1;
+      s.m.position.x += s.vx * dt * (s.out ? go : 0.4 + k);
+      s.m.position.z += s.vz * dt * go;
       s.m.position.y += (s.vy - k * s.vy * 0.48) * dt;
       s.m.scale.setScalar(s.s0 + k * s.grow);
-      s.m.material.opacity = s.op * Math.min(1, k * 8) * (1 - k) ** 1.4;
+      s.m.material.opacity = s.op * Math.min(1, k * (s.thick ? 14 : 8)) * (1 - k) ** (s.thick ? 0.75 : 1.4);
     }
+    this.updateWrecks(dt);
     this.updateTrees(dt);
     this.updateBits(dt);
   }
   // (birds fly in real time, see update)
 
-  // Three tongues of flame on something that is alight (a camp fire, a house the enemy has set light to).
-  flames(parent) {
-    this.flameGeo ||= new THREE.ConeGeometry(0.2, 1, 7, 3).translate(0, 0.5, 0);
+  // Tongues of flame on something that is alight (a camp fire, a house the enemy has set light to): three, one inside
+  // another, and `side` more that lean out from the foot of them.
+  flames(parent, side = 0) {
+    this.flameGeo ||= new THREE.LatheGeometry([[0, 0], [0.13, 0.03], [0.175, 0.13], [0.16, 0.27], [0.11, 0.48], [0.058, 0.72], [0.02, 0.91], [0, 1]].map(([r, y]) => new THREE.Vector2(r, y)), 8);
     this.flameMats ||= ['#ff6a1c', '#ffa62e', '#ffe27a'].map((c, i) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9 - i * 0.06, depthWrite: false, toneMapped: false }));
-    return this.flameMats.map((m, i) => {
+    const list = this.flameMats.map((m, i) => {
       const f = new THREE.Mesh(this.flameGeo, m);
-      f.userData.sharedGeo = true;
       f.position.set(i === 1 ? 0.07 : i === 2 ? -0.04 : 0, 0.1, i === 1 ? -0.05 : i === 2 ? 0.06 : 0);
       f.renderOrder = 4 + i;
-      parent.add(f);
       return f;
     });
+    for (let k = 0; k < side; k++) {
+      const f = new THREE.Mesh(this.flameGeo, this.flameMats[k % 2]), a = k * 2.5 + 0.7;
+      f.userData.side = [Math.sin(a) * 0.24, Math.cos(a) * 0.24];
+      f.renderOrder = 4;
+      list.push(f);
+    }
+    for (const f of list) { f.userData.sharedGeo = true; f.userData.flame = true; f.raycast = () => {}; parent.add(f); }
+    return list;
   }
   flicker(flames, t, size = 1) {
     flames.forEach((f, i) => {
-      const h = [1.05, 0.8, 0.52][i] * (1 + 0.16 * Math.sin(t * (1 + i * 0.37) + i * 2) + 0.08 * Math.sin(t * 2.3 + i));
-      const r = [1.5, 1.1, 0.7][i] * (1 + 0.1 * Math.sin(t * 1.7 + i * 1.3));
+      const sd = f.userData.side;
+      const h = (sd ? 0.62 : [1.05, 0.8, 0.52][i]) * (1 + 0.16 * Math.sin(t * (1 + i * 0.37) + i * 2) + 0.08 * Math.sin(t * 2.3 + i));
+      const r = (sd ? 0.95 : [1.5, 1.1, 0.7][i]) * (1 + 0.1 * Math.sin(t * 1.7 + i * 1.3));
       f.scale.set(r * size, h * size, r * size);
-      f.rotation.set(Math.sin(t * 0.8 + i) * 0.1, t * 0.3 * (i % 2 ? -1 : 1), Math.cos(t * 0.6 + i * 2) * 0.1);
+      if (sd) {
+        f.position.set(sd[0] * size, 0.04 * size, sd[1] * size);
+        f.rotation.set(sd[1] * 1.4 + Math.sin(t * 0.8 + i) * 0.12, 0, -sd[0] * 1.4 + Math.cos(t * 0.6 + i * 2) * 0.12);
+      } else f.rotation.set(Math.sin(t * 0.8 + i) * 0.1, t * 0.3 * (i % 2 ? -1 : 1), Math.cos(t * 0.6 + i * 2) * 0.1);
     });
   }
 
-  // A building the enemy is at: fire takes hold as it is broken, and dies down again once they are driven off.
+  // Where on a building fire can take hold (FIRE_SEATS), found once for each model by looking for its real roof
+  // and its real south wall: a flame set by guesswork stands in the air beside a narrow tower, or inside a broad one.
+  fireSeats(v, b) {
+    const M = v.model;
+    if (M.fireSeats) return M.fireSeats;
+    const o = v.mesh, H = M.height || 2, ray = (this.fireRay ||= new THREE.Raycaster());
+    o.updateMatrixWorld(true);
+    const hit = (from, dir, far) => { ray.set(from, dir); ray.far = far; return ray.intersectObject(o, true)[0]; };
+    return (M.fireSeats = FIRE_SEATS.map(([kind, p, q]) => {
+      if (kind === 'top') {
+        for (const k of [1, 0.6, 0.25, 0]) {
+          const h = hit(_v.set(o.position.x + p * b.w * k, o.position.y + H + 2, o.position.z + q * b.h * k), DOWN, H + 3);
+          if (h && h.point.y - o.position.y > H * 0.3) { o.worldToLocal(_p.copy(h.point)); return { x: _p.x, y: _p.y - 0.07, z: _p.z, k: 1 }; }
+        }
+        return { x: 0, y: H * 0.7, z: 0, k: 1 };
+      }
+      const h = hit(_v.set(o.position.x + p * b.w, o.position.y + H * q, o.position.z + b.h * 0.5 + 3), NORTH, b.h + 4);
+      if (!h) return { x: p * b.w * 0.5, y: H * 0.6, z: 0, k: 0.8 };
+      o.worldToLocal(_p.copy(h.point));
+      return { x: _p.x, y: _p.y, z: _p.z - 0.04, k: 0.72, lean: true };
+    }));
+  }
+
+  // A building that has been broken into burns, and the more it has lost the more of it is alight and the higher the
+  // flames stand: a lick of fire on the roof at the first blows, the whole of it ablaze by the time it is ready to
+  // fall. While they are at it it burns at its fiercest; left alone it sinks to a low fire in what is badly broken,
+  // and goes out as it is mended.
   burn(b, v, dt) {
-    const w = this.world, max = w.maxHp(b), hurt = b.hp === undefined ? 0 : 1 - b.hp / max;
-    const lit = hurt > 0.04 && w.time - (b.hitT || 0) < 14 ? Math.min(1, 0.35 + hurt) : 0;
-    v.fire = (v.fire || 0) + (lit - (v.fire || 0)) * Math.min(1, dt * 1.5);
+    const w = this.world, max = w.maxHp(b), hurt = b.hp === undefined ? 0 : Math.min(1, Math.max(0, 1 - b.hp / max));
+    const lit = hurt < 0.04 ? 0 : w.time - (b.hitT || 0) < 14 ? 0.24 + 0.76 * hurt : hurt > 0.25 ? 0.12 + 0.25 * hurt : 0;
+    v.fire = (v.fire || 0) + (lit - (v.fire || 0)) * Math.min(1, dt * (lit > (v.fire || 0) ? 1.6 : 0.7));
     if (v.fire < 0.02) { if (v.fires) for (const g of v.fires) g.visible = false; return; }
-    if (!v.fires) {
-      // two or three seats of fire about the roof
-      const H = v.model.height || 2;
-      v.fires = [[-0.3, 0.2], [0.32, -0.15], [0.02, -0.3], [-0.12, -0.05], [0.3, 0.28]].slice(0, b.w * b.h > 4 ? 5 : 3).map(([fx, fz], i) => {
+    if (!v.done) return;
+    if (!v.fires || v.firesOn !== v.mesh) {
+      const seats = this.fireSeats(v, b);
+      this.glowMat ||= new THREE.SpriteMaterial({ map: this.mats.puff.map, color: '#ff7a1e', transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
+      v.firesOn = v.mesh;
+      v.fires = seats.slice(0, b.w * b.h <= 1 ? 4 : b.w * b.h <= 4 ? 5 : 7).map((s) => {
         const g = new THREE.Group();
-        g.position.set(fx * b.w, H * (0.48 + (i % 3) * 0.13), fz * b.h);
-        g.userData.flames = this.flames(g);
+        g.position.set(s.x, s.y, s.z);
+        if (s.lean) g.rotation.x = 0.5; // (out of the wall, and up it)
+        g.userData.flames = this.flames(g, 2);
+        const glow = (g.userData.glow = new THREE.Sprite(this.glowMat));
+        glow.renderOrder = 3; glow.raycast = () => {}; glow.userData.flame = true;
+        g.add(glow);
+        g.userData.k = s.k;
         v.mesh.add(g);
         return g;
       });
     }
+    const S = 0.62 + 0.3 * Math.sqrt(b.w * b.h), n = v.fires.length, t = w.time * 9 + b.id;
+    let alight = 0;
     v.fires.forEach((g, i) => {
-      g.visible = true;
-      this.flicker(g.userData.flames, w.time * 9 + b.id + i * 3, (0.75 + i * 0.2) * v.fire);
+      const size = S * g.userData.k * sm((v.fire - (0.08 + (0.74 * i) / n)) / 0.2) * (0.42 + 0.95 * v.fire) * (1 - 0.06 * (i % 3));
+      g.userData.size = size;
+      g.visible = size > 0.04;
+      if (!g.visible) return;
+      alight++;
+      this.flicker(g.userData.flames, t + i * 3, size);
+      const gl = g.userData.glow;
+      gl.position.y = size * 0.45;
+      gl.scale.setScalar(size * (2.5 + 0.35 * Math.sin(t * 1.3 + i * 2) + 0.2 * Math.sin(t * 3.1 + i)));
     });
-    if ((v.fireT = (v.fireT || 0) - dt) <= 0) {
-      v.fireT = 0.22;
-      this.dust(b.cx + (Math.random() - 0.5) * b.w * 0.7, v.baseY + (v.model.height || 2) * 0.9, b.cz + (Math.random() - 0.5) * b.h * 0.7, 0.5 + Math.random() * 0.5, '#3a322c', 0.42 * v.fire);
-      if (Math.random() < 0.3) this.sound('furnace', b.cx, b.cz, { gain: 0.5 * v.fire });
-    }
+    if (!alight || (v.fireT = (v.fireT || 0) - dt) > 0) return;
+    v.fireT = 0.2 - 0.12 * v.fire;
+    // smoke off one of the fires, blacker and more of it the worse things are, and sparks going up with it
+    const g = v.fires[(Math.random() * alight) | 0], sz = g.userData.size;
+    _v.copy(g.position).applyEuler(v.mesh.rotation).add(v.mesh.position);
+    this.plume(_v.x + (Math.random() - 0.5) * 0.2, _v.y + sz * 0.8, _v.z + (Math.random() - 0.5) * 0.2, (0.34 + 0.42 * v.fire) * S, _c.set('#6a625a').lerp(SOOT, Math.min(1, v.fire * 1.1)), 0.7 + 0.25 * v.fire);
+    if (v.fire > 0.3 && Math.random() < 0.7) this.spray(_v.x, _v.y + sz * 0.5, _v.z, 1 + ((v.fire * 3) | 0), SPARKS, { speed: 0.5, up: 1.3 + sz, size: 0.02, life: 1.2, grav: -0.4, glow: 2.4, spread: sz * 3 });
+    if (Math.random() < 0.2 + 0.25 * v.fire) this.sound('furnace', b.cx, b.cz, { gain: 0.5 + 0.9 * v.fire });
   }
 
   // ------------------------------------------------------------ helpers ----
@@ -3117,6 +3378,8 @@ export class View {
 
   update(dt, cam, realDt = dt) {
     const w = this.world;
+    this.camAt = cam;
+    this.shake = this.shake > 0.004 ? this.shake * Math.exp(-realDt * 6.5) : 0;
     {
       const cp = Math.cos(cam.pitch);
       (this.eye ||= new THREE.Vector3()).set(cam.tx + Math.sin(cam.yaw) * cp * cam.dist, Math.sin(cam.pitch) * cam.dist, cam.tz + Math.cos(cam.yaw) * cp * cam.dist);
@@ -3147,7 +3410,7 @@ export class View {
       else if (e.type === 'built') {
         this.sound('fanfare', e.b.cx, e.b.cz);
         for (let i = 0; i < 3; i++) this.sound('voice', e.b.cx + i - 1, e.b.cz + 1.5, { mood: 'cheer', delay: 0.5 + i * 0.13 });
-      } else if (e.type === 'razed') this.razeBuilding(e.b, e.sacked);
+      } else if (e.type === 'razed') this.razeBuilding(e.b, e.sacked, e.swap);
       else if (e.type === 'lost') this.sound('crash', e.x, e.z);
       else if (e.type === 'treeAdd') this.addTree(e.tree);
       else if (e.type === 'treeFall') this.startFall(e.tree);

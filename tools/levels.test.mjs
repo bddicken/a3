@@ -5,12 +5,32 @@ import assert from 'node:assert/strict';
 import { World, BUILDINGS, SEAMS, N } from '../src/world.js';
 import { SCENARIOS } from '../src/levels.js';
 import { saveText, loadText } from '../src/save.js';
+import { LEVELS as LEVEL_LIST } from '../src/level-list.js';
 
 const make = (level, opts = {}) => new World(11, { scenario: `level${level}`, fog: false, ...opts });
 const run = (w, seconds, until = () => false) => { for (let t = 0; t < seconds && !until(); t += 0.05) { w.update(0.05); w.events.length = 0; } };
 const LEVELS = Object.keys(SCENARIOS).map((k) => +k.slice(5));
 
 test('there are eleven of them, III to XIII', () => assert.deepEqual(LEVELS, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]));
+
+// (level XIII once asked for a siege workshop that its building menu did not offer)
+test('whatever a level asks to have built is on its building menu', () => {
+  for (const L of LEVELS) {
+    const w = make(L), offered = new Set((w.buildGroups || []).flatMap(([, list]) => list));
+    for (const g of LEVEL_LIST[L]?.goals || []) if (g.build) assert.ok(offered.has(g.build), `level ${L} asks for a ${g.build}, which cannot be chosen`);
+    for (const [, list] of w.buildGroups || []) for (const t of list) assert.ok(BUILDINGS[t], `level ${L} offers a ${t}, which there is no such thing as`);
+  }
+});
+
+test('a saved game takes the building menu of the level as it now is, not as it was when it was saved', () => {
+  const w = make(13);
+  run(w, 5);
+  w.buildGroups = w.buildGroups.map(([name, list]) => [name, list.filter((t) => t !== 'siegeshop')]); // (as saved before the workshop was put on the menu)
+  const text = saveText(w), again = make(13);
+  assert.ok(loadText(again, text));
+  assert.ok(again.buildGroups.some(([, list]) => list.includes('siegeshop')));
+  assert.ok(Math.abs(again.time - w.time) < 1e-9);
+});
 
 for (const L of LEVELS) {
   test(`level ${L}: every camp and every raid can reach the village (or the army), and nothing stands in water or on a crag`, () => {

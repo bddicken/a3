@@ -170,6 +170,47 @@ const SOUNDS = {
     S.hiss(d, t + 0.03, { f: 4200, f1: 1500, q: 0.5, dur: 0.7, gain: 0.22 });
     for (let i = 0; i < 4; i++) S.hiss(d, t + 0.08 + i * 0.07, { f: S.rnd(900, 2200), q: 3, dur: 0.05, gain: 0.2 }); // snapping twigs
   } },
+  // a catapult's stone come home: the crack of it, the thud that goes through the ground, and what it broke off
+  // rattling down the wall after
+  boulder: { n: 3, len: 1.45, wet: 0.3, rate: [0.9, 1.08], make(S, t, d) {
+    S.hiss(d, t, { f: 3400, f1: 900, q: 0.7, dur: 0.07, gain: 0.9, attack: 0.001 });
+    S.tone(d, t, { f: 190, f1: 70, type: 'triangle', dur: 0.12, gain: 0.7, attack: 0.001 });
+    S.tone(d, t, { f: 74, f1: 30, dur: 0.62, gain: 0.95 });
+    S.hiss(d, t, { f: 540, f1: 90, type: 'lowpass', dur: 0.7, gain: 0.85, rate: 0.5 });
+    S.hiss(d, t + 0.04, { f: 2400, f1: 700, q: 0.5, dur: 0.5, gain: 0.24, rate: 0.7 }); // grit thrown wide
+    let at = 0.12;
+    for (let i = 0; i < 9; i++) {
+      at += S.rnd(0.04, 0.09) * (1 + i * 0.22);
+      const f = S.rnd(240, 900), g = 1 - i / 12;
+      S.tone(d, t + at, { f, f1: f * 0.6, type: 'triangle', dur: 0.05, gain: 0.26 * g });
+      S.hiss(d, t + at, { f: S.rnd(1500, 3200), q: 1.5, dur: 0.035, gain: 0.22 * g });
+    }
+  } },
+  // a wall, a tower or a house coming down: it cracks, goes with a roar, the big pieces land one after another, and
+  // the last of it rattles to rest
+  collapse: { n: 2, len: 2.9, wet: 0.3, rate: [0.86, 1.12], make(S, t, d) {
+    for (let i = 0; i < 3; i++) {
+      const at = S.rnd(0.3);
+      S.hiss(d, t + at, { f: S.rnd(1800, 3600), q: 2, dur: 0.05, gain: 0.5, attack: 0.001 });
+      S.tone(d, t + at, { f: S.rnd(140, 220), f1: 80, type: 'sawtooth', dur: 0.07, gain: 0.2 });
+    }
+    S.hiss(d, t + 0.15, { f: 180, f1: 420, type: 'lowpass', dur: 0.9, gain: 0.8, attack: 0.45, rate: 0.25 });
+    S.hiss(d, t + 0.6, { f: 480, f1: 90, type: 'lowpass', dur: 1.9, gain: 1.0, attack: 0.25, rate: 0.25 });
+    S.tone(d, t + 0.55, { f: 58, f1: 28, dur: 1.5, gain: 0.8, attack: 0.2 });
+    for (let i = 0; i < 5; i++) {
+      const at = 0.5 + i * 0.22 + S.rnd(0.1);
+      S.tone(d, t + at, { f: S.rnd(70, 110), f1: 36, dur: 0.32, gain: 0.7 - i * 0.08 });
+      S.hiss(d, t + at, { f: 700, f1: 200, type: 'lowpass', dur: 0.2, gain: 0.5 });
+    }
+    for (const at of [0.4, 1.1]) S.hiss(d, t + at, { f: 3600, f1: 1100, q: 0.5, dur: 0.95, gain: 0.18, attack: 0.3, rate: 0.5 }); // grit and dust
+    let at = 0.45;
+    for (let i = 0; i < 22; i++) {
+      at += S.rnd(0.03, 0.07) * (1 + i * 0.09);
+      const f = S.rnd(220, 1100), g = 1 - i / 30;
+      S.tone(d, t + at, { f, f1: f * 0.6, type: 'triangle', dur: 0.045, gain: 0.28 * g });
+      S.hiss(d, t + at, { f: S.rnd(1500, 3400), q: 1.5, dur: 0.03, gain: 0.2 * g });
+    }
+  } },
   pick: { n: 3, len: 0.35, rate: [0.9, 1.15], make(S, t, d) {
     S.tone(d, t, { f: 1750, type: 'triangle', dur: 0.09, gain: 0.26 });
     S.tone(d, t, { f: 2840, dur: 0.06, gain: 0.14 });

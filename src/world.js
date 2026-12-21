@@ -956,7 +956,7 @@ export class World {
     const def = BUILDINGS[type], small = def.ring && def.w === 1;
     // a gate or a tower set into a wall takes its place (half the wall's stone comes back, as for any pulling down)
     const old = small ? this.buildingAt(x, z) : null;
-    if (old) this.demolish(old);
+    if (old) this.demolish(old, false, true);
     if (small && this.treeAt[z * N + x]) {
       // a tree where the wall is to run comes down to make way
       const t = this.trees.get(this.treeAt[z * N + x] - 1);
@@ -1219,7 +1219,8 @@ export class World {
   // storehouse, along with any goods lying inside; whoever worked there is let go. The storehouse itself stays.
   // (`sacked`: burnt by the enemy, when nothing comes back)
   canDemolish(b) { return !!b && b !== this.store && this.buildings.includes(b); }
-  demolish(b, sacked = false) {
+  // (`swap`: something else is going up in its place at once, so there is nothing to see fall)
+  demolish(b, sacked = false, swap = false) {
     if (!this.canDemolish(b)) return false;
     for (const u of this.units) {
       const t = u.task;
@@ -1259,7 +1260,7 @@ export class World {
     // (a broken wall leaves a heap of its stones, which can be walked over; anything else that burns leaves its mark on the ground)
     if (sacked && b.def.ring && b.w === 1) { if (this.rubble.length < 400) this.rubble.push({ x: b.x, z: b.z, wood: !!b.def.wood }); }
     else if (sacked) (this.scorch ||= []).push({ x: b.cx, z: b.cz + 0.2, r: Math.max(b.w, b.h) / 2 + 0.7 });
-    this.events.push({ type: 'razed', b, sacked });
+    this.events.push({ type: 'razed', b, sacked, swap });
     return true;
   }
 

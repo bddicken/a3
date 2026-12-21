@@ -94,6 +94,11 @@ function applyCamera() {
     cam.tz + Math.cos(cam.yaw) * cp * cam.dist,
   );
   camera.lookAt(cam.tx, y0, cam.tz);
+  // something heavy has come down near by (see View.jolt): the picture shudders, a few pixels and no more
+  if (view.shake > 0.004) {
+    const t = performance.now() * 0.001, a = view.shake * cam.dist * 0.0042;
+    camera.position.x += Math.sin(t * 71) * a; camera.position.y += Math.sin(t * 93 + 1) * a * 0.8;
+  }
   // the land never hazes over, however far out the camera is: only the open sea beyond it fades into the sky
   setClearDistance(cam.dist + Math.hypot(cam.tx - N / 2, cam.tz - N / 2) + N * 0.75);
 }

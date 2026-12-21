@@ -103,7 +103,10 @@ export function loadText(world, text) {
   delete state.battle;
   if (!!fight !== !!world.battle) return null;
   if (!!state.seen !== !!world.seen) return null; // saved before this level had its fog of war: the land itself was different then
-  Object.assign(world, state);
+  // (what can be built, which goods are shown and which soldiers trained belong to the level, not to the game that
+  // was saved: a level whose menu has been put right since is put right for a game already begun)
+  const menu = { buildGroups: world.buildGroups, resGroups: world.resGroups, soldierKinds: world.soldierKinds };
+  Object.assign(world, state, menu);
   world._byId = null; world.side = 0; // (who stands where is looked up afresh)
   if (fight) world.battle.restore(fight);
   world.events.length = 0;

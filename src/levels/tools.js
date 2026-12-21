@@ -69,8 +69,9 @@ export const MENU = {
     ['Workshops', ['tannery', 'weaponshop', 'armorshop', 'weaponsmith', 'armorsmith', 'stables']], ['Town', ['school', 'barracks', 'watchtower', 'market', 'townhall']]],
 };
 export const FOOT = ['militia', 'axeman', 'spearman', 'bowman', 'swordsman', 'pikeman', 'crossbowman'];
-// (and with the castle: walls, gates, towers, the keep, the palace and the chapel)
-Object.defineProperty(MENU, 'castle', { get: () => [...MENU.all, CASTLE_GROUP] }); // (looked up when a level asks: world.js is still being read when this file is)
+// (and with the castle: walls, gates, towers, the keep, the palace and the chapel; and the siege workshop, where
+// what breaks a castle is made)
+Object.defineProperty(MENU, 'castle', { get: () => [...MENU.all.map(([name, list]) => (name === 'Workshops' ? [name, [...list, 'siegeshop']] : [name, list])), CASTLE_GROUP] }); // (looked up when a level asks: world.js is still being read when this file is)
 
 // What is in the storehouse, what can be built, and which soldiers the barracks knows.
 export function begin(w, { stock, build, goods, soldiers }) {

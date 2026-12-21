@@ -17,7 +17,7 @@ const OPPOSITE = [0b0011, 0b1100, 0b10010000, 0b01100000]; // the pairs of joins
 const NEAR = 30, FAR = 62; // how far from the camera a tile of wall is drawn close, and near (beyond that: far)
 const VARIANTS = 2; // close to, no two neighbouring tiles of a straight wall are laid alike
 const CASTER = [new THREE.MeshBasicMaterial({ side: THREE.FrontSide }), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })];
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _e = new THREE.Euler();
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _s2 = new THREE.Vector3(), _e = new THREE.Euler();
 
 // One piece drawn many times: an instanced mesh for each of its materials, grown as more are wanted.
 class Lot {
@@ -52,6 +52,7 @@ export class Walls {
     this.view = view;
     this.rev = -1; this.eye = new THREE.Vector3(1e9, 0, 0);
     this.tiles = []; // every tile of wall as it is drawn: { b, x, y, z, pieces: [[kind, x, z, ry]], site }
+    this.fresh = new Map(); // heaps of rubble still coming up under a falling wall (see settle)
     this.lots = null;
   }
 
@@ -75,7 +76,7 @@ export class Walls {
     const ex = wallExtras();
     this.rubble = L(ex.rubble); this.scaffold = L(ex.scaffold); this.wreck = L(ex.wreck);
     this.broken = { run: L(ex.brokenRun), slant: L(ex.brokenSlant) }; // a wall more than half way to coming down (one detail does for every distance)
-    this.rev = -1; this.rubbleN = -1;
+    this.rev = -1; this.rubbleN = -1; this.fresh.clear();
   }
 
   // Where every piece of the wall goes, worked out again whenever a wall is begun, finished or lost.
@@ -148,16 +149,48 @@ export class Walls {
   drawRubble() {
     const w = this.view.world, list = w.rubble || [];
     const key = list.length * 1000 + w.buildings.length;
-    if (key === this.rubbleN) return;
+    if (key === this.rubbleN && !this.fresh.size) return;
     this.rubbleN = key;
     this.rubble.begin(); this.wreck.begin();
     for (const r of list) {
       if (w.bld[w.idx(r.x, r.z)]) continue;
-      _m.compose(_p.set(r.x + 0.5, w.heightAt(r.x + 0.5, r.z + 0.5), r.z + 0.5), _q.setFromEuler(_e.set(0, (r.x * 2.3 + r.z * 1.7) % 6.28, 0)), _s);
+      // (where the wall is still on its way down, the heap grows under it: see settle)
+      const f = this.fresh.get(r.x + r.z * 1000);
+      let k = 1;
+      if (f) { k = (w.time - f.t) / f.dur; if (k >= 1 || k < 0) { this.fresh.delete(r.x + r.z * 1000); k = 1; } }
+      _m.compose(_p.set(r.x + 0.5, w.heightAt(r.x + 0.5, r.z + 0.5), r.z + 0.5), _q.setFromEuler(_e.set(0, (r.x * 2.3 + r.z * 1.7) % 6.28, 0)), k < 1 ? _s2.set(0.55 + 0.45 * k, Math.max(0.02, k * k), 0.55 + 0.45 * k) : _s);
       (r.wood ? this.wreck : this.rubble).put(_m);
     }
     this.rubble.end(); this.wreck.end();
   }
+
+  // A tile of wall that has just been lost, as a thing of its own for the view to bring down (View.razeBuilding):
+  // its own pieces, and the half of each neighbouring wall that reached out to it and went with it. (This is asked
+  // for before the walls are laid out again, while the tile is still in the last layout.)
+  ghost(b) {
+    const t = this.tiles.find((o) => o.b === b);
+    if (!t || t.site || !this.lots) return null;
+    const wood = !!b.def.wood, set = wood ? this.wood.close : t.hurt ? null : this.lots.near, g = new THREE.Group();
+    const add = (kind, x, z, ry) => {
+      const lot = wood || kind === 'pier' ? (wood ? this.wood.close : this.lots.near)[kind] : (set ? set[kind] : this.broken[kind]);
+      for (const p of lot.parts) {
+        const m = new THREE.Mesh(p.geometry, p.material);
+        m.position.set(x, 0, z); m.rotation.y = ry; m.userData.sharedGeo = true; m.receiveShadow = true;
+        g.add(m);
+      }
+    };
+    for (const [kind, x, z, ry] of t.pieces) add(kind, x, z, ry);
+    for (const o of this.tiles) {
+      if (o === t || o.site || Math.abs(o.b.x - b.x) > 1 || Math.abs(o.b.z - b.z) > 1 || !!o.b.def.wood !== wood) continue;
+      const dx = b.x - o.b.x, dz = b.z - o.b.z, ry = Math.atan2(dx, dz);
+      for (const [kind, x, z, r] of o.pieces) if (kind !== 'pier' && !x && !z && Math.abs(Math.atan2(Math.sin(r - ry), Math.cos(r - ry))) < 0.01) add(kind, -dx, -dz, r);
+    }
+    g.position.set(t.x, t.y, t.z);
+    return g;
+  }
+
+  // (the heap a falling wall leaves comes up as the wall goes down, over `dur` seconds of the game's time)
+  settle(b, dur) { this.fresh.set(b.x + b.z * 1000, { t: this.view.world.time, dur }); }
 
   // The tile of wall a ray strikes, if any: walls are not models of their own to be picked out the usual way, so
   // the ray is walked forward until it comes down into one.

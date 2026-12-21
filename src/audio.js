@@ -43,10 +43,10 @@ const LEVEL = {
   // soft sounds need lifting
   voice: 2.0, saw: 1.9, scythe: 1.9, furnace: 1.9, creak: 2.2, scrape: 2.4, oink: 2.0, neigh: 1.4, chatter: 1.7, splash: 1.9,
   reel: 2.0, roadPlan: 1.8, coin: 1.6, limb: 1.3, dig: 1.4, bow: 1.3, crossbow: 1.2, door: 1.0, drop: 0.9,
-  creakFall: 1.5, fanfare: 1.1, step: 3,
+  creakFall: 1.5, fanfare: 1.1, step: 3, boulder: 1.15, collapse: 1.2,
 };
 // The least time between two of the same sound, so a busy town doesn't turn into a clatter.
-const GAP = { default: 0.09, hoof: 0.07, voice: 0.22, clash: 0.16, thunk: 0.16, bow: 0.2, crossbow: 0.25, drop: 0.25, door: 0.3, anvil: 0.3, hammer: 0.11, oink: 0.8, chatter: 1.5 };
+const GAP = { default: 0.09, hoof: 0.07, voice: 0.22, clash: 0.16, thunk: 0.16, bow: 0.2, crossbow: 0.25, drop: 0.25, door: 0.3, anvil: 0.3, hammer: 0.11, oink: 0.8, chatter: 1.5, boulder: 0.14, collapse: 0.3 };
 const MUSIC_GAIN = 0.44; // a bed under the town, not over it
 const SFX_GAIN = 0.9;
 // How many seconds of music are kept queued ahead of the audio clock. A stalled frame, a slow timer or a covered
