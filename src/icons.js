@@ -27,11 +27,12 @@ const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAA
 // The three kinds of picture. `out` is the size kept (pixels), `shown` the size written on the
 // <img> (CSS pixels: the style sheet has the last word); `sun` the light's bearing; `rim` the dark
 // edge (strength, width in pixels); `halo` the warm light around it (strength, spread); `shade`
-// the pool of shadow underfoot; `fade` how much of the foot of the picture melts away.
+// the pool of shadow underfoot; `fade` how much of the foot of the picture melts away; `sat` how
+// much colour is added in the finish (LOOK.sat unless given: faces want less of it, not more).
 const SETS = {
   b: { cls: 'bpic', attr: 'b', out: 144, shown: 44, yaw: 0.62, pitch: 0.5, sun: [0.3, 0.74, 0.6], exposure: 1.05, rim: [0.5, 1.25], halo: [0.22, 7], shade: 0.5 },
   r: { cls: 'rpic', attr: 'r', out: 72, shown: 20, yaw: 0.62, pitch: 0.5, sun: [0.3, 0.74, 0.6], exposure: 0.8, rim: [0.8, 1.1], halo: [0.5, 2.2], shade: 0.3 },
-  u: { cls: 'upic', attr: 'u', out: 96, shown: 28, yaw: 0.42, pitch: 0.1, sun: [0.36, 0.3, 0.88], exposure: 1.0, rim: [0.7, 1.2], halo: [0.35, 3], shade: 0, fade: 0.14 },
+  u: { cls: 'upic', attr: 'u', out: 96, shown: 28, yaw: 0.42, pitch: 0.1, sun: [0.36, 0.3, 0.88], exposure: 1.0, rim: [0.7, 1.2], halo: [0.35, 3], shade: 0, fade: 0.14, sat: -0.5 },
 };
 // Where a model reads poorly when small, its picture is taken differently:
 //   yaw, pitch   the camera's bearing and height (radians)
@@ -419,11 +420,20 @@ function figure(kind, team, r, variant = 0) {
   }
   return v;
 }
+// The game's figures are built broad, to read from high above. Seen close to that is too much of a
+// good thing, so for the portrait the trunk is drawn in sideways (the head keeps its own width) and the arms thinned.
+const BUST = { trunk: 0.7, arm: 0.86 };
+function slim(v) {
+  v.j.spine.scale.x *= BUST.trunk;
+  v.j.head.scale.x /= BUST.trunk;
+  for (const a of [v.j.shL, v.j.shR]) { a.scale.x *= BUST.arm; a.scale.z *= BUST.arm; }
+}
 const _p = new THREE.Vector3(), _q = new THREE.Vector3();
 function unitSubject(key, r) {
   const [name, team] = key.split('@');
   const kind = VILLAGER_KINDS.includes(ALIAS[name] || name) ? ALIAS[name] || name : 'carrier';
   const v = figure(kind, team != null ? TEAMS[+team] : null, r);
+  slim(v);
   v.group.updateMatrixWorld(true);
   const head = v.j.head.getWorldPosition(_p).clone(), s = v.j.spine.getWorldScale(_q).y; // (how big the figure stands here)
   let frame;
@@ -431,7 +441,7 @@ function unitSubject(key, r) {
     // rider and horse's head together
     const nose = v.horse.head.getWorldPosition(new THREE.Vector3());
     frame = { centre: head.clone().lerp(nose, 0.5).add(_q.set(0, 0.1 * s, 0)), side: head.distanceTo(nose) + 0.6 * s };
-  } else frame = { centre: head.add(_q.set(0, 0.11 * s, 0)), side: 0.7 * s };
+  } else frame = { centre: head.add(_q.set(0, 0.115 * s, 0)), side: 0.66 * s };
   // (a rider is seen from the sword side: from the other, the shield hides them)
   return { object: v.group, frame, view: v.horse ? { yaw: -0.75, pitch: 0.08, sun: [-0.5, 0.3, 0.8] } : null, done: () => disposeVillager(v) };
 }
@@ -509,6 +519,7 @@ function shoot(id) {
   SHROUD.u[0] = 0;
 
   r.postMat.uniforms.uExposure.value = t.exposure;
+  r.postMat.uniforms.uSat.value = t.sat ?? LOOK.sat;
   const was = { target: R.getRenderTarget(), auto: R.autoClear, alpha: R.getClearAlpha(), colour: R.getClearColor(new THREE.Color()) };
   try {
     R.autoClear = true;

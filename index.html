@@ -20,7 +20,36 @@
       <!-- game HUD: stores, people, speed -->
       <header id="top">
         <div class="panel" id="topbar">
-          <div id="stock"></div>
+          <!-- the stores are put away in a chest until it is clicked (ui.js: showStores): shut, then open with the goods out -->
+          <button id="stockbtn" type="button" aria-controls="stock" aria-label="Stores">
+            <svg viewBox="0 0 28 26" aria-hidden="true">
+              <g class="shut">
+                <path d="M3 12V9a6 6 0 0 1 6-6h10a6 6 0 0 1 6 6v3z" fill="#a8692f"/>
+                <path d="M4.500 8.600A4.600 4.600 0 0 1 9 4.500h10a4.600 4.600 0 0 1 4.500 4.100" fill="none" stroke="#d29a56" stroke-width="1.200" stroke-linecap="round"/>
+                <rect x="3" y="12" width="22" height="11" rx="1" fill="#7d4720"/>
+                <path d="M3.600 17.500h20.800" stroke="#562c11" stroke-width="1"/>
+                <path d="M7 3.400h3V23H7zM18 3.400h3V23h-3z" fill="#e3b445"/>
+                <path d="M7 3.400h1V23H7zM18 3.400h1V23h-1z" fill="#f7dc86"/>
+                <path d="M3 12h22" stroke="#2c1a0c" stroke-width="1.300"/>
+                <rect x="11.700" y="10" width="4.600" height="5.600" rx="1.200" fill="#f0c552" stroke="#2c1a0c" stroke-width=".900"/>
+                <path d="M14 11.900v1.900" stroke="#2c1a0c" stroke-width="1.300" stroke-linecap="round"/>
+                <path d="M3 12V9a6 6 0 0 1 6-6h10a6 6 0 0 1 6 6v3M3 12v10a1 1 0 0 0 1 1h20a1 1 0 0 0 1-1V12" fill="none" stroke="#2c1a0c" stroke-width="1.300" stroke-linejoin="round"/>
+              </g>
+              <g class="open">
+                <path d="M4.500 12V5.500a4 4 0 0 1 4-4h11a4 4 0 0 1 4 4V12z" fill="#55300f" stroke="#2c1a0c" stroke-width="1.300" stroke-linejoin="round"/>
+                <path d="M8 1.800h2.600V12H8zM17.400 1.800H20V12h-2.600z" fill="#b98a2e"/>
+                <path d="M5.500 12.500c.800-3 3-4.700 5.200-4 1.200-1.900 4.600-2.100 6 .100 2.600-.900 4.900.900 5.800 3.900z" fill="#f4c840" stroke="#2c1a0c" stroke-width=".900" stroke-linejoin="round"/>
+                <path d="M9.300 10.600c.700-.800 1.700-1 2.600-.600M15.600 9.600c.900-.500 1.800-.300 2.400.300" fill="none" stroke="#fff2b0" stroke-width="1" stroke-linecap="round"/>
+                <rect x="3" y="12" width="22" height="11" rx="1" fill="#7d4720"/>
+                <path d="M3.600 17.500h20.800" stroke="#562c11" stroke-width="1"/>
+                <path d="M7 12h3v11H7zM18 12h3v11h-3z" fill="#e3b445"/>
+                <path d="M7 12h1v11H7zM18 12h1v11h-1z" fill="#f7dc86"/>
+                <rect x="11.700" y="12" width="4.600" height="4" rx="1.200" fill="#f0c552" stroke="#2c1a0c" stroke-width=".900"/>
+                <rect x="3" y="12" width="22" height="11" rx="1" fill="none" stroke="#2c1a0c" stroke-width="1.300"/>
+              </g>
+            </svg>
+          </button>
+          <div id="stock" hidden></div>
         </div>
         <div class="panel" id="status">
           <div id="pop"></div>

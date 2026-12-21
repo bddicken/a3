@@ -293,6 +293,20 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
   }
   window.addEventListener('resize', () => fitStock(true));
 
+  // The stores are not up all the time: a key at the head of the board brings them out and puts them away
+  // again. They start put away; how the player last left them is kept.
+  function showStores(open, keep) {
+    const btn = $('stockbtn');
+    $('stock').hidden = !open;
+    btn.classList.toggle('on', open);
+    btn.setAttribute('aria-expanded', open);
+    btn.title = open ? 'Hide the stores' : 'Show the stores';
+    if (keep) try { localStorage.setItem('hv-stores', open ? '1' : '0'); } catch {}
+    fitStock(true);
+  }
+  $('stockbtn').onclick = () => { audio?.play('click'); showStores($('stock').hidden, true); };
+  { let open = false; try { open = localStorage.getItem('hv-stores') === '1'; } catch {} showStores(open); }
+
   // ---------------------------------------------------- selected building ----
 
   const icon = (r, cls = '') => `<span class="ico${cls}" title="${rName(r)}">${rIcon(r, P)}</span>`;

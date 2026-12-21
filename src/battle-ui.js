@@ -65,7 +65,9 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
   const [nBlue, nRed] = tally.querySelectorAll('.side span'), bar = tally.querySelector('.bar i');
   const start = [B.alive(0), B.alive(1)];
 
-  // --- your squads down the left
+  // --- your squads down the right. In a level of the game the board is not always up: only while a squad is
+  // chosen, or a building of the soldiers' (`atArms`: main.js says so when one is selected)
+  let atArms = false;
   const roster = el('div', { id: 'bt-roster', className: 'wood' });
   hud.appendChild(roster);
   const cards = new Map();
@@ -348,6 +350,7 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
   function refresh() {
     for (const s of sel) if (!s.units.length) sel.delete(s);
     const list = [...sel];
+    if (level) roster.hidden = !cards.size || !(list.length || atArms);
     if (linking && !partners().length) linking = false;
     orders.classList.toggle('none', !list.length);
     orders.classList.toggle('linking', linking);
@@ -397,10 +400,9 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
     // new squads (after a split) get a card; emptied ones fade
     B.squads.forEach((s) => { if (s.team === me && !cards.has(s.id)) card(s, cards.size); });
     if (level) {
-      // squads come and go over a long game: wiped-out ones leave the board, and the board itself shows only when there is someone on it
+      // squads come and go over a long game: wiped-out ones leave the board (when it shows at all: see refresh)
       for (const [id, c] of cards) if (!c.s.units.length) { c.b.remove(); cards.delete(id); }
       [...cards.values()].forEach((c, i) => { c.b.querySelector('.key').textContent = i < 9 ? i + 1 : ''; });
-      roster.hidden = !cards.size;
     }
     for (const c of cards.values()) {
       c.n.textContent = c.s.units.length;
@@ -418,5 +420,5 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
   }
 
   update();
-  return { click, key, update, sel, choose, hover, get linking() { return linking; } };
+  return { click, key, update, sel, choose, hover, get linking() { return linking; }, setAtArms(on) { atArms = !!on; refresh(); } };
 }
