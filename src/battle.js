@@ -616,11 +616,12 @@ export class Battle {
     // (laying a siege: nobody under the towers is gone for, and nobody goes under them, while the engines are at work)
     const towers = s.home ? null : this.siegeOf(s.team), shy = towers ? (o) => (this.covered(o, towers) ? 1e6 : 0) : null;
     const near = this.nearestSquad(s, Infinity, shy);
-    if (towers && !near && !this.alive(1 - s.team)) return this.thinkSack(s); // (nobody left to wait for: standing about under the towers is the worst of it)
     if (towers && (!near || this.covered(near, towers))) {
-      const b = towers.reduce((a, t) => (!a || Math.hypot(t.cx - s.cx, t.cz - s.cz) < Math.hypot(a.cx - s.cx, a.cz - s.cz) ? t : a), null);
-      if (Math.hypot(b.cx - s.cx, b.cz - s.cz) < (b.def.shoot || TOWER).range + 3) this.standOff(s, b);
-      else if (s.order === 'attack' || s.order === 'charge') this.halt(s);
+      // (and whoever finds themselves under the towers falls back on the engines, which stand out of reach)
+      if (this.covered(s, towers)) {
+        const e = this.squads.filter((o) => o.team === s.team && STATS[o.kind].ranged?.siege && o.units.length).reduce((a, o) => (!a || Math.hypot(o.cx - s.cx, o.cz - s.cz) < Math.hypot(a.cx - s.cx, a.cz - s.cz) ? o : a), null);
+        if (e && s.order !== 'move') this.move(s, e.cx + ((s.id * 37) % 9) - 4, e.cz + ((s.id * 53) % 5) - 2 + (e.cz > s.cz ? 2 : -2));
+      } else if (s.order === 'attack' || s.order === 'charge' || s.order === 'raze') this.halt(s);
       return;
     }
     if (!near && !s.home) return this.thinkSack(s);

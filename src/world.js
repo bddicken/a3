@@ -205,8 +205,8 @@ export const BUILDINGS = {
     desc: 'A great round tower for a corner of the wall: thicker, taller, and its archers shoot further and faster.',
   },
   keep: {
-    name: 'Keep', w: 3, h: 3, cost: { plank: 14, stone: 30 }, buildTime: 70, hp: 1300, keep: true, tower: true,
-    shoot: { range: 11.5, period: 0.95, power: 56, speed: 15, h: 5.0 },
+    name: 'Keep', w: 3, h: 3, cost: { plank: 14, stone: 30 }, buildTime: 70, hp: 1200, keep: true, tower: true,
+    shoot: { range: 11.5, period: 1.1, power: 56, speed: 15, h: 5.0 },
     desc: 'The heart of a castle, and the last of it to fall. Its archers command everything within eleven tiles.',
   },
   palace: {

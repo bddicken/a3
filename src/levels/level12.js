@@ -23,12 +23,12 @@ const RAIDS = [
   { at: 150, from: SOUTH, band: [['axeman', 12, 4], ['militia', 10, 5], ['bowman', 8, 4]] },
   { at: 400, from: SOUTH, band: [['axeman', 14, 5], ['spearman', 8, 4], ['bowman', 10, 5], ['ram', 1, 1]], say: 'They are coming up the valley road with a ram!' },
   { at: 680, from: WEST, band: [['swordsman', 10, 5], ['axeman', 12, 4], ['crossbowman', 8, 4], ['ram', 1, 1]], say: 'The western ramp! Swordsmen, and another ram',
-    also: [{ from: SOUTH, band: [['catapult', 2, 2], ['spearman', 8, 4]] }] },
+    also: [{ from: SOUTH, band: [['catapult', 1, 1], ['spearman', 8, 4]] }] },
   { at: 980, from: SOUTH, band: [['swordsman', 12, 4], ['axeman', 14, 5], ['bowman', 12, 4], ['ram', 2, 2], ['catapult', 2, 2]], say: 'Catapults on the valley road: they will bring the gate towers down unless they are stopped',
     also: [{ from: EAST, band: [['scout', 8, 4], ['axeman', 10, 5]] }] },
-  { at: 1300, from: WEST, band: [['swordsman', 12, 4], ['pikeman', 10, 5], ['crossbowman', 10, 5], ['ram', 2, 2], ['catapult', 2, 2]],
+  { at: 1300, from: WEST, band: [['swordsman', 12, 4], ['pikeman', 10, 5], ['crossbowman', 10, 5], ['ram', 2, 2], ['catapult', 1, 1]],
     also: [{ from: SOUTH, band: [['axeman', 16, 4], ['spearman', 10, 5], ['bowman', 12, 4], ['ram', 1, 1]] }] },
-  { at: 1660, from: SOUTH, band: [['knight', 6, 3], ['swordsman', 14, 5], ['crossbowman', 12, 4], ['axeman', 14, 5], ['ram', 2, 2], ['catapult', 3, 3]], say: 'The whole host is on the move, by every road!',
+  { at: 1660, from: SOUTH, band: [['knight', 4, 4], ['swordsman', 12, 4], ['crossbowman', 12, 4], ['axeman', 14, 5], ['ram', 2, 2], ['catapult', 2, 2]], say: 'The whole host is on the move, by every road!',
     also: [{ from: WEST, band: [['swordsman', 10, 5], ['pikeman', 8, 4], ['bowman', 10, 5], ['ram', 1, 1]] }, { from: EAST, band: [['scout', 8, 4], ['axeman', 12, 4], ['militia', 10, 5]] }] },
 ];
 for (const r of RAIDS) for (const a of [r, ...(r.also || [])]) a.way = WAY.get(a.from);
@@ -93,7 +93,7 @@ export default {
   tick(w) {
     raids(w, w._raidPlan);
     const sc = w.script;
-    if (!sc.relief && w.clock >= 1560) {
+    if (!sc.relief && w.clock >= 1500) {
       sc.relief = true;
       relief(w, [['knight', 8, 4], ['swordsman', 10, 5], ['crossbowman', 8, 4]], 36.5, 38.6, 0);
       w.note("The king's men have come over the mountain by the goat tracks: eight knights, ten swordsmen and eight crossbowmen stand in the lower ward", 36.5, 38.6, 'good');
