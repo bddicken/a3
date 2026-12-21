@@ -284,7 +284,7 @@ test('soldiers sent at a building behind a wall go at the wall first, and at the
 
 test('a wall can be carried right up to a crag and to the water: every tile a man can stand on will take one, and a wall across the whole country leaves no way round its ends', () => {
   let checked = 0;
-  for (const scenario of ['level11', 'level12', 'level13', 'castle', 'siege']) {
+  for (const scenario of ['level11', 'level12', 'level13', 'siege']) {
     const w = make(scenario);
     // every tile of open ground takes a wall, however steep it is or close to the water
     for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {

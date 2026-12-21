@@ -104,20 +104,18 @@ body.menu .liblink.menu { display: none; }
 .sign .begin + .begin { margin-top: 7px; }
 .sign .begin small { width: 30px; height: 30px; font-size: 15px; }
 .sign .begin span { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; font: 700 20px/1.1 var(--serif, Georgia, serif); white-space: nowrap; }
-.sign .begin .tick { flex: none; width: 17px; height: 17px; color: #3c7a26; }
 .sign .begin em {
   flex: none; padding: 7px 13px; border-radius: 2px; font: 700 12px/1 var(--sans, system-ui); font-style: normal; letter-spacing: 0.12em; text-transform: uppercase;
   color: #fff6d8; background: linear-gradient(180deg, #5fa53f, #3c7a26); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 0 1px #1f3d12; text-shadow: 0 1px 0 rgba(10, 40, 0, 0.7);
 }
 #menu .again { display: block; width: 100%; margin-top: 6px; padding: 6px 12px; font: 700 12.5px var(--sans, sans-serif); letter-spacing: 0.04em; cursor: pointer; }
-#menu .again.sure { color: #8c1c0c; }
+#menu .btn-stone.sure { color: #8c1c0c; }
 .sign .begin:hover em { background: linear-gradient(180deg, #70ba4c, #46892c); }
 /* (on the title menu everything is a quarter larger, and the stones are cut ones) */
 #menu .begin { gap: 12px; padding: 12px 15px; cursor: var(--cur-hand, pointer); }
 #menu .begin + .begin { margin-top: 8px; }
 #menu .begin small { width: 38px; height: 38px; font-size: 20px; }
 #menu .begin span { font: 700 25px/1.1 var(--serif, Georgia, serif); }
-#menu .begin .tick { width: 20px; height: 20px; }
 #menu .begin em {
   flex: none; padding: 9px 16px; border-radius: 2px; font: 700 15px/1 var(--sans, system-ui); font-style: normal; letter-spacing: 0.12em; text-transform: uppercase;
   color: #fff6d8; background: linear-gradient(180deg, #5fa53f, #3c7a26); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 0 1px #1f3d12; text-shadow: 0 1px 0 rgba(10, 40, 0, 0.7);
@@ -130,17 +128,42 @@ body.menu .liblink.menu { display: none; }
 }
 #menu .begin.real:hover em { background: linear-gradient(180deg, rgba(84, 160, 50, 0.9), rgba(52, 120, 30, 0.92)); }
 #menu .begin.real small { box-shadow: 0 0 0 1.5px rgba(46, 34, 14, 0.6), 0 1.5px 0 2px rgba(255, 255, 255, 0.32), inset 0 0 0 1px rgba(255, 244, 200, 0.6), inset 0 -2px 2px rgba(120, 70, 0, 0.45); }
-/* a level still shut: the same stone, dulled, with a padlock where "Begin" would be */
-.sign .begin.locked, .sign .begin.locked:hover, .sign .begin.locked:active { cursor: var(--cur-point, default); filter: saturate(0.45) brightness(0.72); transform: none; }
-.sign .begin em.lock, #menu .begin.real em.lock { padding: 0 12px 0 0; background: none; box-shadow: none; color: #3f3a30; text-shadow: none; }
-.sign .begin em.lock svg { display: block; width: 19px; height: 22px; filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5)); }
 #menu .again { display: block; width: 100%; margin-top: 8px; padding: 8px 15px; font: 700 15.5px var(--sans, sans-serif); letter-spacing: 0.04em; cursor: var(--cur-hand, pointer); }
-#menu .again.sure { color: #8c1c0c; --ink: #8a1808; }
+#menu .btn-stone.sure { color: #8c1c0c; --ink: #8a1808; }
 #menu .begin:not(.real):hover em { background: linear-gradient(180deg, #70ba4c, #46892c); }
 .sign nav { display: flex; gap: 8px; margin-top: 10px; }
 .sign nav > * { flex: 1; padding: 8px 6px; font: 700 12.5px/1 var(--sans, system-ui); letter-spacing: 0.06em; text-align: center; }
 #menu .sign nav { gap: 10px; margin-top: 12px; }
 #menu .sign nav > * { padding: 10px 8px; font-size: 15.5px; }
+
+/* ------------------------------------------------------ the settings page ---- */
+
+/* The sign has two faces, one in front of the other in the same place: the levels, and the settings. The board is as
+   tall as the taller of the two, so it is drawn once and stays the size it is when one gives way to the other. */
+#menu .pages { display: grid; }
+#menu .page { grid-area: 1 / 1; min-width: 0; display: flex; flex-direction: column; transition: opacity 0.2s, visibility 0.2s; }
+#menu .page[inert] { visibility: hidden; opacity: 0; }
+#menu .setup h2 { margin: 0 0 6px; font: 700 25px/1.1 var(--serif, Georgia, serif); color: var(--on-wood-gilt, #ffd98a); text-shadow: 0 -1px 1px rgba(6, 2, 0, 0.9), 0 2px 3px rgba(6, 2, 0, 0.8); }
+#menu .setup nav { margin-top: auto; padding-top: 16px; }
+/* sound on the left and graphics on the right: the options panel's own controls (style.css), a quarter larger */
+#menu #settings { display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; align-items: start; text-align: left; font: 600 15px/1.2 var(--sans, system-ui, sans-serif); }
+#menu #settings h3, #menu .keys h3 { display: flex; align-items: center; justify-content: space-between; min-height: 24px; margin: 8px 0 7px; font: 700 12.5px var(--sans, system-ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--on-wood-soft, #cdb78c); }
+#menu #settings h3 small { margin-left: 8px; font: inherit; letter-spacing: 0.06em; color: var(--on-wood-gilt, #ffd98a); }
+#menu #settings label { display: grid; grid-template-columns: 112px 1fr; align-items: center; gap: 10px; margin-top: 8px; color: var(--on-wood, #f1dfb4); }
+#menu #gfx label { grid-template-columns: 112px 1fr 58px; }
+#menu #gfx label:first-child { margin-top: 0; }
+#menu #gfx output { font-size: 13.5px; }
+#menu #gfxauto { padding: 3px 10px; font-size: 12px; cursor: var(--cur-hand, pointer); }
+#menu .seg { gap: 4px; padding: 4px; }
+#menu .seg button { flex: 1; height: 30px; gap: 7px; font-size: 15px; }
+#menu .seg button svg { width: 20px; height: 17.5px; }
+#menu .seg button:not(.on) svg .wave { display: none; }
+/* the keys, as on the controls card in a level: four to a row under the rest */
+#menu .keys { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 6px 20px; margin-top: 18px; text-align: left; font: 600 15px/1.2 var(--sans, system-ui, sans-serif); white-space: nowrap; }
+#menu .keys h3 { grid-column: 1 / -1; margin: 0; }
+#menu .keys kbd { min-width: 21px; padding: 2px 5px; font-size: 12.5px; }
+#menu .keys > div { display: flex; align-items: center; gap: 5px; height: 24px; }
+@media (max-width: 760px) { #menu #settings { grid-template-columns: 1fr; } #menu .keys { grid-template-columns: repeat(2, auto); } }
 
 /* -------------------------------------------------------------- victory ---- */
 
@@ -166,9 +189,14 @@ body.menu .liblink.menu { display: none; }
 #menu .levels .begin, #menu .levels .begin + .begin { margin: 0; gap: 9px; padding: 8px 10px; min-width: 0; }
 #menu .levels .begin small { width: 30px; height: 30px; font-size: 14px; }
 #menu .levels .begin span { font: 700 18.5px/1.1 var(--serif, Georgia, serif); min-width: 0; overflow: hidden; }
-#menu .levels .begin .tick { width: 17px; height: 17px; }
-#menu .levels .begin em { padding: 7px 10px; font-size: 12px; letter-spacing: 0.08em; }
-#menu .levels .begin em.lock { padding: 0 6px 0 0; }
+/* whether the level has been beaten: a green seal with a tick let into the stone, or the empty socket waiting for one */
+#menu .begin .mark { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: rgba(30, 24, 14, 0.2); box-shadow: inset 0 0 0 1.5px rgba(46, 38, 24, 0.5), inset 0 3px 3px rgba(20, 14, 4, 0.5), 0 1px 0 rgba(255, 255, 255, 0.6); }
+#menu .begin .mark.won { background: radial-gradient(circle at 35% 30%, #8ed662, #3f8a26 62%, #2a6417); box-shadow: 0 0 0 1px #1f3d12, 0 1px 0 2px rgba(255, 255, 255, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+#menu .begin .mark .tick { width: 14px; height: 14px; color: #fffbe8; filter: drop-shadow(0 1px 0 rgba(0, 30, 0, 0.8)); }
+/* ("Continue" is the longer word: small enough that the level's name keeps its room) */
+#menu .levels .begin em { padding: 6px 7px; font-size: 10.5px; letter-spacing: 0.05em; }
+/* (three columns are narrower stones: the longest names need a little more of them) */
+@media (min-width: 1041px) { #menu .levels .begin, #menu .levels .begin + .begin { gap: 7px; padding: 8px; } #menu .levels .begin small { width: 28px; height: 28px; font-size: 13px; } #menu .levels .begin span { font-size: 16px; } }
 @media (max-width: 760px) {
   #menu .levels { grid-template-columns: 1fr; grid-auto-flow: row; grid-template-rows: none; }
   #menu { overflow-y: auto; }

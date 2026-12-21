@@ -1,4 +1,4 @@
-// IX · The Siege of Harrowgate. A whole town this time, with its mines, its smithies and a garrison of fifty,
+// IX · Siege of Harrowgate. A whole town this time, with its mines, its smithies and a garrison of fifty,
 // standing on a rise among snow-topped hills. Three roads lead to it, and down them comes the enemy's host: eight
 // assaults, each heavier than the last, the last from all three roads at once. The town goes on working through
 // it all, so what is lost can be made good, if the storehouse stands.

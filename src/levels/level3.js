@@ -1,4 +1,4 @@
-// III · Iron in the Hills. A village in a high valley, the hills round it full of coal and iron, and a band of
+// III · The Iron Hills. A village in a high valley, the hills round it full of coal and iron, and a band of
 // well-armed robbers holding the pass to the north. Leather and wooden shields will not do against mail: the
 // village has to mine, smelt and forge before it can march.
 import { N } from '../world.js';

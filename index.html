@@ -76,12 +76,19 @@
           <h2 class="level-only">Options</h2>
           <label class="demo-only"><span>Time of day</span><input type="range" id="time" min="0.04" max="0.96" step="0.01" /></label>
           <label class="demo-only"><span>Villager size</span><input type="range" id="uscale" min="1" max="3" step="0.05" value="1.8" /></label>
-          <h3>Sound</h3>
-          <div id="sound" class="seg"></div>
-          <label><span>Volume</span><input type="range" id="volume" min="0" max="1" step="0.02" /></label>
-          <!-- four sliders (src/quality.js; ui.js makes them). The game sets them for itself until one is moved; "Auto" hands them back -->
-          <h3 class="next gfxhead"><span>Graphics <small id="gfxname"></small></span><button id="gfxauto" type="button" title="Let the game choose again: it starts from the best and steps down only if frames run long" hidden>Auto</button></h3>
-          <div id="gfx"></div>
+          <!-- sound and graphics. The title menu's settings page borrows these while it is up (campaign.js), and hands them back when a level begins -->
+          <div id="settings">
+            <section>
+              <h3>Sound</h3>
+              <div id="sound" class="seg"></div>
+              <label><span>Volume</span><input type="range" id="volume" min="0" max="1" step="0.02" /></label>
+            </section>
+            <section>
+              <!-- four sliders (src/quality.js; ui.js makes them). The game sets them for itself until one is moved; "Auto" hands them back -->
+              <h3 class="next gfxhead"><span>Graphics <small id="gfxname"></small></span><button id="gfxauto" type="button" title="Let the game choose again: it starts from the best and steps down only if frames run long" hidden>Auto</button></h3>
+              <div id="gfx"></div>
+            </section>
+          </div>
           <div class="links">
             <a class="liblink demo-only" href="/assets.html">Asset library <span aria-hidden="true">→</span></a>
             <a class="liblink battle demo-only" href="/?demo=battle">Battle <span aria-hidden="true">→</span></a>

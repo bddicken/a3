@@ -1,4 +1,4 @@
-// XII · The Siege of Highcrag. A whole castle to hold, already standing: Highcrag sits on a shelf of the mountain
+// XII · Siege of Highcrag. A whole castle to hold, already standing: Highcrag sits on a shelf of the mountain
 // with crags at its back, a curtain wall round the rest with two great towers and two gates, and inside it a keep,
 // a palace, a chapel and a working town. The enemy's host comes up the valley road and round by the western ramp,
 // six assaults in all, with rams from the second and catapults from the third: the catapults throw from beyond

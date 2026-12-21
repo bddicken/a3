@@ -9,7 +9,6 @@ import { LEVELS, goalState } from './level-list.js';
 
 export { LEVELS };
 
-const LOCK = '<svg viewBox="0 0 16 18" aria-hidden="true"><path d="M4.500 8V5.500a3.500 3.500 0 0 1 7 0V8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="2.500" y="8" width="11" height="8.500" rx="1.500" fill="currentColor"/></svg>';
 const TICK = '<svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.6l3.3 3.3L13 4.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const CREST = `<img class="crest" src="${import.meta.env.BASE_URL}emblem.svg" alt="">`; // the game's emblem (public/emblem.svg)
 // two sprays of leaves curving up round a star
@@ -39,14 +38,14 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
   // ---------------------------------------------------------------- menu ----
   let any = false; // is there anything to reset? (a game in progress, or a win)
   const stones = Object.values(LEVELS).map((L) => {
-    const st = status(L), inner = `<small>${L.n}</small><span>${L.name}${st.won ? TICK : ''}</span>`;
+    // every level is open from the start; at the end of its stone is whether it has been beaten: a green seal with a tick, or an empty socket
+    const st = status(L), inner = `<small>${L.n}</small><span>${L.name}</span>`;
+    const mark = st.won ? `<i class="mark won" title="Beaten">${TICK}</i>` : '<i class="mark" title="Not beaten yet"></i>';
     any ||= st.saved || st.won;
-    // a level is shut until the one before it has been won
-    if (st.locked && L !== level) return `<div class="begin btn-stone locked" title="Win ${st.before.name} first">${inner}<em class="lock">${LOCK}</em></div>`;
     // the level standing behind the menu begins where it is; another one loads its own valley
     return L === level
-      ? `<button class="begin btn-stone" id="begin" title="${L.brief}">${inner}<em>${resumed ? 'Continue' : 'Begin'}</em></button>`
-      : `<a class="begin btn-stone" href="${link(L)}" title="${L.brief}">${inner}<em>${st.saved ? 'Continue' : 'Begin'}</em></a>`;
+      ? `<button class="begin btn-stone" id="begin" title="${L.brief}">${inner}<em>${resumed ? 'Continue' : 'Begin'}</em>${mark}</button>`
+      : `<a class="begin btn-stone" href="${link(L)}" title="${L.brief}">${inner}<em>${st.saved ? 'Continue' : 'Begin'}</em>${mark}</a>`;
   }).join('');
   menuEl.innerHTML = `
     <div class="hang">
@@ -54,22 +53,44 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
     <div class="sign wood">
       ${CREST}
       <h1>Axe <i>&amp;</i> Acre</h1>
+      <div class="pages">
+      <div class="page front">
       <div class="levels">${stones}</div>
-      ${any ? `<button class="again btn-stone" id="reset" title="Forget every game and every win, and start again from the first level">Reset progress</button>` : ''}
+      <button class="again btn-stone" id="setup" title="Sound and graphics">Settings</button>
       <nav>
-        <a class="btn-stone" href="./?demo=town" title="A finished village to look around">Village</a>
+        <a class="btn-stone" href="./?demo=town" title="A finished village and its castle to look around and add to">Village</a>
         <a class="btn-stone" href="./?demo=battle" title="Two armies on an open field">Battle</a>
-        <a class="btn-stone" href="./?demo=castle" title="A finished castle to look round and add to">Castle</a>
         <a class="btn-stone" href="./?demo=siege" title="An army before the walls of an enemy castle">Siege</a>
         <a class="btn-stone" href="./assets.html" title="Every model in the game">Models</a>
       </nav>
+      </div>
+      <div class="page setup" inert>
+        <h2>Settings</h2>
+        <div class="keys"><h3>Controls</h3>${$('help')?.innerHTML || ''}</div>
+        <nav>
+          ${any ? `<button class="btn-stone" id="reset" title="Forget every game and every win, and start again from the first level">Reset progress</button>` : ''}
+          <button class="btn-stone" id="setback">Back</button>
+        </nav>
+      </div>
+      </div>
     </div>
     </div>`;
   menuEl.hidden = !menu;
+  // The sign has two faces, one behind the other: the levels, and the settings. The settings page borrows the sound
+  // and graphics controls from the options panel (index.html: #settings; ui.js runs them) for as long as the menu is
+  // up, and they go back there when the level begins.
+  const [front, setup] = menuEl.querySelectorAll('.page');
+  const controls = $('settings'), home = controls?.parentNode, homeNext = controls?.nextSibling;
+  if (menu && controls) setup.querySelector('h2').after(controls);
+  const page = (settings) => { front.inert = settings; setup.inert = !settings; audio.play('click'); };
+  $('setup').onclick = () => page(true);
+  $('setback').onclick = () => page(false);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && open && front.inert) page(false); });
   const signReady = dressSign(menuEl.querySelector('.sign'), { ropeAt: ROPE_AT, scale: ROPE_SCALE });
   // (a sandbox with goals is not one of the campaign's levels: there is no stone for it on the menu)
   ($('begin') || {}).onclick = () => {
     open = false;
+    if (controls?.parentNode !== home) home.insertBefore(controls, homeNext);
     menuEl.classList.add('away');
     setTimeout(() => { menuEl.hidden = true; }, 500);
     if (!resumed) t0 = world.time;

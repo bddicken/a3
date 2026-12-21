@@ -16,11 +16,11 @@ import { waitFor, allAsked, loadingNow } from './loading.js';
 import { artReady } from './ui-relief.js';
 
 // The game opens on its title menu, with a level waiting behind it: the one last played, or the first
-// (?level=2 goes straight into that level). ?demo=town is the finished demo village and ?demo=battle the battle sandbox.
+// (?level=2 goes straight into that level). ?demo=town is the finished demo village with its castle and ?demo=battle the battle sandbox.
 const QUERY = new URLSearchParams(location.search);
 const DEMO = QUERY.get('demo');
 const BATTLE = DEMO === 'battle';
-const SANDBOX = { castle: 'castle', siege: 'siege' }[DEMO] || null; // the castle sandboxes (levels.js: DEMOS)
+const SANDBOX = { siege: 'siege' }[DEMO] || null; // the siege sandbox (levels.js: DEMOS)
 // A level is kept in the browser's storage as it is played and picked up again on the next visit
 // (the demos are not; ?slot=name keeps saves and wins of its own, apart from the player's).
 const SLOT = (QUERY.get('slot') || '').replace(/[^a-z0-9]/gi, '');
@@ -28,16 +28,16 @@ const saveKey = (L) => `hv-save-${L.scenario}${SLOT ? `-${SLOT}` : ''}`;
 const wonKey = (L) => `${saveKey(L)}-won`;
 const LAST_KEY = `hv-level${SLOT ? `-${SLOT}` : ''}`;
 const levelLink = (L) => `./?level=${L.id}${SLOT ? `&slot=${SLOT}` : ''}`;
-// What the player has of each level: a game in progress (`saved`), a win (`won`), and whether it is still shut
-// to them (`locked`): the first level is open from the start, and each one after it opens when the one before is won.
+// What the player has of each level: a game in progress (`saved`) and a win (`won`). Every level is open from the
+// start, to be played in any order; the menu only shows which are beaten.
 function levelStatus(L) {
-  const has = (X) => { let won = false; try { won = !!localStorage.getItem(wonKey(X)); } catch {} return { saved: hasGame(saveKey(X)), won }; };
-  const st = has(L), before = LEVELS[L.id - 1];
-  return { ...st, locked: !!before && !has(before).won && !st.saved && !st.won, before };
+  let won = false;
+  try { won = !!localStorage.getItem(wonKey(L)); } catch {}
+  return { saved: hasGame(saveKey(L)), won };
 }
 let lastLevel = 1;
 try { lastLevel = localStorage.getItem(LAST_KEY) || 1; } catch {}
-if (!LEVELS[lastLevel] || levelStatus(LEVELS[lastLevel]).locked) lastLevel = 1; // (never a level that is still shut)
+if (!LEVELS[lastLevel]) lastLevel = 1;
 const LEVEL = DEMO ? null : LEVELS[QUERY.get('level')] || LEVELS[lastLevel];
 const MENU = !!LEVEL && !LEVELS[QUERY.get('level')];
 document.body.classList.toggle('battle', BATTLE);
@@ -78,7 +78,7 @@ for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, () => a
 
 // ---------------------------------------------------------------- camera ----
 
-const cam = BATTLE ? { tx: 32, tz: 33.5, yaw: 0.3, pitch: 0.67, dist: 46 } : SANDBOX ? { ...world._def.cam } : MENU ? { ...LEVEL.menuCam } : LEVEL ? { ...(savedCam || LEVEL.cam) } : { tx: 31.5, tz: 35.5, yaw: 0.36, pitch: 0.59, dist: 34 };
+const cam = BATTLE ? { tx: 32, tz: 33.5, yaw: 0.3, pitch: 0.67, dist: 46 } : SANDBOX ? { ...world._def.cam } : MENU ? { ...LEVEL.menuCam } : LEVEL ? { ...(savedCam || LEVEL.cam) } : { tx: 32, tz: 30.5, yaw: 0.36, pitch: 0.59, dist: 44 }; // (the demo village, with its castle at the head of it)
 // The view turns an eighth of a turn either way from straight up the map (yaw 0, looking north) and no further, so
 // the map always has the same side up. (The title menu's slow turn is let alone.)
 const YAW_SWING = Math.PI / 4;
@@ -577,7 +577,7 @@ const campaign = GOALS ? initCampaign({
     glide = 2.5;
     try { history.replaceState(null, '', levelLink(LEVEL)); } catch {}
   },
-  // wipe the slate: every level's save and every win go, and the page comes back to the title with only the first level open
+  // wipe the slate: every level's save and every win go, and the page comes back to the title
   onReset() {
     saving = false;
     for (const L of Object.values(LEVELS)) {

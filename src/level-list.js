@@ -41,7 +41,7 @@ export const LEVELS = {
     ],
   },
   3: {
-    id: 3, n: 'III', name: 'Iron in the Hills', scenario: 'level3',
+    id: 3, n: 'III', name: 'The Iron Hills', scenario: 'level3',
     brief: "Robbers in mail hold the pass up high,\nand smoke will draw them by and by.\nDig coal and iron, smelt, and smith\narms for twelve to rout them with.",
     cam: { tx: 22, tz: 43, yaw: 0.3, pitch: 0.6, dist: 36 },
     menuCam: { tx: 22, tz: 43, yaw: 0.75, pitch: 0.5, dist: 42 },
@@ -89,7 +89,7 @@ export const LEVELS = {
     goals: [{ camp: 0 }, { camp: 1 }],
   },
   9: {
-    id: 9, n: 'IX', name: 'The Siege of Harrowgate', scenario: 'level9',
+    id: 9, n: 'IX', name: 'Siege of Harrowgate', scenario: 'level9',
     brief: "Road by road the host comes down\non Harrowgate, the hilltop town.\nThrough eight assaults the storehouse must stand.\nHold on: the king has word in hand.",
     cam: { tx: 32, tz: 35, yaw: 0.3, pitch: 0.64, dist: 48 },
     menuCam: { tx: 32, tz: 35, yaw: 0.8, pitch: 0.46, dist: 60 },
@@ -111,7 +111,7 @@ export const LEVELS = {
     goals: [{ build: 'keep' }, { build: 'gate' }, { build: 'walltower', n: 2 }, { walled: 'keep' }, { waves: 4 }],
   },
   12: {
-    id: 12, n: 'XII', name: 'The Siege of Highcrag', scenario: 'level12',
+    id: 12, n: 'XII', name: 'Siege of Highcrag', scenario: 'level12',
     brief: "Highcrag is yours: wall, tower and keep.\nThe host climbs the road and the western steep\nsix times, with rams and then catapults\nthat out-range your towers in their assaults.\nRide out and break them before the wall:\ncome what may, the keep must not fall.",
     cam: { tx: 36, tz: 33, yaw: 0.3, pitch: 0.64, dist: 50 },
     menuCam: { tx: 36, tz: 31, yaw: 0.8, pitch: 0.46, dist: 62 },

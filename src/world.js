@@ -4,6 +4,7 @@
 import { mulberry32, makeNoise, fbm, lerp, clamp, smoothstep } from './noise.js';
 import { Battle, ENGINES } from './battle.js';
 import { SCENARIOS, DEMOS } from './levels.js';
+import { fort, curtain } from './levels/tools.js';
 
 export const N = 64; // map is N x N tiles, one tile = one world unit
 export const GROUND = { GRASS: 0, SAND: 1, WATER: 2, ROCK: 3 }; // (water and bare rock, 2 and up, cannot be walked or built on)
@@ -244,6 +245,8 @@ export const SOLDIERS = {
 export const SOLDIER_KINDS = ['guard', ...Object.keys(SOLDIERS)];
 
 const VILLAGE = { x: 31.5, z: 35.5, r: 9.5 };
+// the demo village's castle, on a rise north of it: the corners of its curtain wall (tiles), and the gate on the avenue
+const CASTLE = { x0: 24, z0: 10, x1: 42, z1: 22, gate: 33 };
 const LEVEL1 = { x: 33.5, z: 35.5, r: 5.5 };
 // The second level: a village south of a river, a raiders' camp on the rise beyond it, one ford between.
 const LEVEL2 = { x: 30.5, z: 42.5, r: 7 };
@@ -323,7 +326,7 @@ class Heap {
 }
 
 export class World {
-  // scenario: 'town' (the demo village), 'battle' (two armies on an open field), or a level of the game:
+  // scenario: 'town' (the demo village and its castle), 'battle' (two armies on an open field), or a level of the game:
   // 'level1' (an empty valley to settle), 'level2' (a village to arm against the raiders over the river), or one of
   // 'level3' to 'level10', which are each described in a file of their own (levels.js)
   constructor(seed = 11, opts = {}) {
@@ -449,6 +452,9 @@ export class World {
     h += this.blob(x, z, 12, 13, 13) * 2.4;
     // level ground for the town
     h = lerp(h, 0.8, this.blob(x, z, VILLAGE.x, VILLAGE.z, 30) * 0.94);
+    // and a broad flat rise north of it for the castle, falling gently to the village and the shore
+    const C = CASTLE, cx = (C.x0 + C.x1 + 1) / 2, cz = (C.z0 + C.z1) / 2 + 0.25;
+    h = lerp(h, 1.4, 1 - smoothstep(0, 5, Math.hypot(Math.max(Math.abs(x - cx) - (C.x1 - C.x0) / 2 - 2.5, 0), Math.max(Math.abs(z - cz) - (C.z1 - C.z0) / 2 - 2.25, 0))));
     // a lake to the south-west and a pond to the north-east
     h = lerp(h, -1.3, this.blob(x, z, 15, 50, 10));
     h = lerp(h, -0.8, this.blob(x, z, 50, 14, 6));
@@ -1439,11 +1445,25 @@ export class World {
   }
 
   // The demo town: every kind of building standing and staffed, on a plan of
-  // three streets and three avenues, with every kind of soldier mustered.
+  // three streets and three avenues, with every kind of soldier mustered, and a castle on the rise north of it.
   setupStart() {
     // streets run east-west, buildings stand on their north side with the door on the street
     this.street(13, 28, 49, 28); this.street(12, 34, 49, 34); this.street(22, 40, 49, 40); this.street(22, 46, 49, 46);
     this.street(22, 28, 22, 46); this.street(33, 28, 33, 46); this.street(44, 28, 44, 46);
+
+    // The castle: a curtain wall with a great tower at each corner and a gate where the middle avenue comes up to
+    // it, the keep at the head of the yard, the chapel and the palace either side. (Before the village's own
+    // buildings, so that those leave the avenue and the walls their room.)
+    const C = CASTLE;
+    for (let z = C.z0 - 1; z <= C.z1 + 2; z++) for (let x = C.x0 - 1; x <= C.x1 + 1; x++) this.clearTile(x, z); // (and the ground before the gate)
+    this.street(C.gate, C.z0 + 5, C.gate, 28); this.street(C.gate - 5, C.z0 + 7, C.gate + 5, C.z0 + 7);
+    for (const [x, z] of [[C.x0 - 1, C.z0 - 1], [C.x1, C.z0 - 1], [C.x1, C.z1], [C.x0 - 1, C.z1]]) fort(this, 'bastion', x, z);
+    fort(this, 'keep', C.gate - 1, C.z0 + 2);
+    curtain(this, [[C.x0, C.z0], [C.x1, C.z0], [C.x1, C.z1], [C.x0, C.z1]], {
+      gates: [[C.gate, C.z1]],
+      towers: [[C.gate - 1, C.z1], [C.gate + 1, C.z1], [C.gate, C.z0], [C.x0, C.z0 + 6], [C.x1, C.z0 + 6], [C.x0 + 4, C.z1], [C.x1 - 4, C.z1]],
+    });
+    this.found('chapel', C.gate - 6, C.z0 + 5); this.found('palace', C.gate + 3, C.z0 + 4);
 
     this.store = this.found('storehouse', 29, 31);
     const plan = [
@@ -1479,6 +1499,12 @@ export class World {
     for (let i = 0; i < 3; i++) {
       const u = this.spawn('guard', hall.ex - 1.5 + i * 1.5 + 0.5, hall.ez + 1.5);
       u.post = { x: hall.ex - 1 + i, z: hall.ez + 1 };
+      u.timer = this.rng() * 4;
+    }
+    // and a guard either side of the castle gate, and of the keep's door
+    for (const [x, z] of [[C.gate - 1, C.z1 + 1], [C.gate + 1, C.z1 + 1], [C.gate - 1, C.z0 + 5], [C.gate + 1, C.z0 + 5]]) {
+      const u = this.spawn('guard', x + 0.5, z + 0.5);
+      u.post = { x, z };
       u.timer = this.rng() * 4;
     }
     const bar = this.buildings.find((b) => b.type === 'barracks');
