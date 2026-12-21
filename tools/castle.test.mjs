@@ -172,14 +172,15 @@ test('the siege workshop builds engines from planks and iron, and the enemy brin
   w.stock.plank = 20; w.stock.iron = 6;
   run(w, 3);
   assert.equal(w.buildEngine(shop, 'catapult'), true);
-  assert.equal(w.stock.iron, 3);
   assert.equal(w.buildEngine(shop, 'ram'), false); // one at a time
+  assert.equal(w.stock.iron, 6); // (nothing is taken until the carriers come for it)
   const b = w.buildings.reduce((a, o) => ({ x0: Math.min(a.x0, o.x - 2), z0: Math.min(a.z0, o.z - 2), x1: Math.max(a.x1, o.x + o.w + 1), z1: Math.max(a.z1, o.ez + 2) }), { x0: 99, z0: 99, x1: 0, z1: 0 });
   for (let x = b.x0; x <= b.x1; x++) for (const z of [b.z0, b.z1]) if (w.ground[w.idx(x, z)] < 2 && !w.buildingAt(x, z)) { w.clearTile(x, z); w.road[w.idx(x, z)] = 0; w.roadSites.delete(w.idx(x, z)); w.addBuilding('wall', x, z, true); }
   for (let z = b.z0 + 1; z < b.z1; z++) for (const x of [b.x0, b.x1]) if (w.ground[w.idx(x, z)] < 2 && !w.buildingAt(x, z)) { w.clearTile(x, z); w.road[w.idx(x, z)] = 0; w.roadSites.delete(w.idx(x, z)); w.addBuilding('wall', x, z, true); }
   const walls = w.buildings.filter((o) => o.def.wall).length;
-  run(w, 60);
+  run(w, 170);
   assert.equal(w.battle.squads.filter((q) => q.team === 0 && q.kind === 'catapult').length, 1);
+  assert.equal(w.stock.iron, 4);
   run(w, 400, () => w.buildings.filter((o) => o.def.wall).length < walls);
   assert.ok(w.buildings.filter((o) => o.def.wall).length < walls, 'his engines never made a breach');
 });

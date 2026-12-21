@@ -10,6 +10,9 @@
 //   { camp: i }              the enemy's i-th camp beaten to the last man
 //   { waves: n }             so many raids beaten off
 //   { due: i }               the i-th of the goods the level's rules call for, handed over (world.rules.dues)
+//   { walled: type }         a finished building of that kind standing inside a closed ring of walls
+//   { fall: type, name }     every building of that kind the enemy has, broken down (called `name` among the goals)
+//   { engines: n }           siege engines built at the siege workshop
 // A level may also have a `deadline` (seconds of play, and `late`, what to say when it has passed), and `march: true`
 // where there is no village to build, only soldiers to command. `cam` is where the camera starts, `menuCam` the
 // view behind the title menu.
@@ -98,6 +101,28 @@ export const LEVELS = {
     menuCam: { tx: 15, tz: 46, yaw: 0.8, pitch: 0.5, dist: 40 },
     goals: [{ camp: 0 }, { camp: 1 }, { camp: 2 }],
   },
+  // ---- the castle levels
+  11: {
+    id: 11, n: 'XI', name: 'Stone upon Stone', scenario: 'level11',
+    brief: "The king's charter: fortify the river bend. Wall off the neck of land to the north and the ford to the south (river and crag do the rest), set a gate and towers in the wall, and raise a keep behind it. Then hold it, when the raiders come to see what you have built.",
+    cam: { tx: 32, tz: 36, yaw: 0.3, pitch: 0.62, dist: 44 },
+    menuCam: { tx: 32, tz: 36, yaw: 0.8, pitch: 0.5, dist: 56 },
+    goals: [{ build: 'keep' }, { build: 'gate' }, { build: 'walltower', n: 2 }, { walled: 'keep' }, { waves: 4 }],
+  },
+  12: {
+    id: 12, n: 'XII', name: 'The Siege of Highcrag', scenario: 'level12',
+    brief: 'Highcrag is yours to hold: walls, towers, two gates and the keep. The host comes up the valley road and round by the western ramp, six assaults, with rams and then catapults. Catapults out-range every tower: ride out and break them. The keep must not fall.',
+    cam: { tx: 36, tz: 33, yaw: 0.3, pitch: 0.64, dist: 50 },
+    menuCam: { tx: 36, tz: 31, yaw: 0.8, pitch: 0.46, dist: 62 },
+    goals: [{ waves: 6 }],
+  },
+  13: {
+    id: 13, n: 'XIII', name: 'The Black Keep', scenario: 'level13',
+    brief: 'This time the castle is his. He has walled the pass above the ford, and beyond it stands the Black Keep, whose garrison raids you while it lasts. Build a siege workshop: catapults for his towers, rams for his gates, soldiers to guard them. Break the pass, then the castle, then the keep itself.',
+    cam: { tx: 16, tz: 46, yaw: 0.3, pitch: 0.6, dist: 40 },
+    menuCam: { tx: 15, tz: 47, yaw: 0.8, pitch: 0.5, dist: 40 },
+    goals: [{ build: 'siegeshop' }, { engines: 2 }, { camp: 0 }, { camp: 1 }, { fall: 'keep', name: 'The Black Keep' }],
+  },
 };
 
 // How a goal stands in a world: { done, busy (begun but not finished), count (what to show beside it) }.
@@ -105,8 +130,20 @@ const count = (have, need) => ({ done: have >= need, busy: have > 0, count: `${M
 export function goalState(world, g) {
   const B = world.battle;
   if (g.build) {
-    const n = world.buildings.filter((b) => b.type === g.build && b.state === 'done').length, need = g.n || 1;
-    return { done: n >= need, busy: n < need && world.buildings.some((b) => b.type === g.build && b.state !== 'done'), count: need > 1 ? `${Math.min(n, need)}/${need}` : '' };
+    const n = world.buildings.filter((b) => b.type === g.build && b.state === 'done' && !b.team).length, need = g.n || 1;
+    return { done: n >= need, busy: n < need && world.buildings.some((b) => b.type === g.build && b.state !== 'done' && !b.team), count: need > 1 ? `${Math.min(n, need)}/${need}` : '' };
+  }
+  if (g.walled) {
+    const mine = world.buildings.filter((b) => b.type === g.walled && !b.team);
+    return { done: mine.some((b) => b.state === 'done' && world.enclosed(b)), busy: mine.length > 0, count: '' };
+  }
+  if (g.fall) {
+    const left = world.buildings.filter((b) => b.type === g.fall && b.team === 1), b = left[0];
+    return { done: !left.length, busy: !!b && (b.hp ?? world.maxHp(b)) < world.maxHp(b), count: b && b.hp != null && b.hp < world.maxHp(b) ? `${Math.round((1 - b.hp / world.maxHp(b)) * 100)}%` : '' };
+  }
+  if (g.engines) {
+    const n = world.engines || 0;
+    return { done: n >= g.engines, busy: n > 0 || world.buildings.some((b) => b.making), count: `${Math.min(n, g.engines)}/${g.engines}` };
   }
   if (g.rout) {
     const all = B?.foes0 || 0, left = B ? B.alive(1) : 0;

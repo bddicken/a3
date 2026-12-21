@@ -10,20 +10,23 @@ const make = (level, opts = {}) => new World(11, { scenario: `level${level}`, fo
 const run = (w, seconds, until = () => false) => { for (let t = 0; t < seconds && !until(); t += 0.05) { w.update(0.05); w.events.length = 0; } };
 const LEVELS = Object.keys(SCENARIOS).map((k) => +k.slice(5));
 
-test('there are eight of them, III to X', () => assert.deepEqual(LEVELS, [3, 4, 5, 6, 7, 8, 9, 10]));
+test('there are eleven of them, III to XIII', () => assert.deepEqual(LEVELS, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]));
 
 for (const L of LEVELS) {
   test(`level ${L}: every camp and every raid can reach the village (or the army), and nothing stands in water or on a crag`, () => {
     const w = make(L), B = w.battle;
+    for (const b of w.buildings) assert.ok(!b.def.wall || w.wallLinks(b.x, b.z, b.team || 0), `a piece of wall by itself at ${b.x},${b.z}`);
     for (const b of w.buildings) for (let dz = 0; dz < b.h; dz++) for (let dx = 0; dx < b.w; dx++) assert.ok(w.ground[w.idx(b.x + dx, b.z + dz)] < 2, `${b.type} at ${b.x},${b.z}`);
     for (const u of w.units) assert.ok(w.ground[w.idx(Math.floor(u.x), Math.floor(u.z))] < 2, `${u.kind} at ${u.x.toFixed(1)},${u.z.toFixed(1)}`);
     if (!B) return;
     const home = w.store ? [w.store.ex, w.store.ez] : [Math.floor(w.centre.x), Math.floor(w.centre.z)];
     const from = [...B.camps.map((c) => [c.x, c.z, c.name]), ...(w._raidPlan || []).flatMap((r) => [r, ...(r.also || [])]).map((r) => [...r.from, 'a raid'])];
+    w.side = 1; // (the enemy's own steps: his gates stand open to him)
     for (const [x, z, name] of from) {
       const p = B.openNear(x, z);
       assert.ok(w.findPath(Math.floor(p.x), Math.floor(p.z), home[0], home[1], false, B.margin), `no way from ${name} at ${x},${z}`);
     }
+    w.side = 0;
   });
 
   test(`level ${L}: a game half played can be saved and picked up again`, () => {

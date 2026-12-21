@@ -23,7 +23,7 @@ const LAUREL = '<svg class="laurel" viewBox="0 0 64 46" aria-hidden="true"><g fi
 const ROPE_AT = 52 * ROPE_SCALE; // how far in from each end of the menu board its ropes hang (campaign.css places them to match)
 
 const SKULL = '<svg class="laurel" viewBox="0 0 64 46" aria-hidden="true"><g fill="none" stroke="#c9b48c" stroke-width="3" stroke-linecap="round"><path d="M14 8l36 30M50 8L14 38"/></g><g fill="#8a5a12" stroke="#f0c45a" stroke-width="1.4"><path d="M32 6l9 5v12c0 8-4 13-9 17-5-4-9-9-9-17V11z"/></g></svg>';
-const LOST = { store: 'The storehouse has burnt to the ground', army: 'Your last soldier has fallen', time: 'Time has run out' };
+const LOST = { store: 'The storehouse has burnt to the ground', army: 'Your last soldier has fallen', time: 'Time has run out', keep: 'The keep has fallen' };
 
 const $ = (id) => document.getElementById(id);
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -108,9 +108,11 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
   // --------------------------------------------------------------- goals ----
   const B = world.battle;
   const state = (g) => goalState(world, g);
-  const label = (g) => g.build ? BUILDINGS[g.build].short || BUILDINGS[g.build].name : g.road ? 'Roads' : g.muster ? g.name || 'Soldiers' : g.rout ? 'Raiders beaten' :
+  const label = (g) => g.walled ? `${BUILDINGS[g.walled].short || BUILDINGS[g.walled].name} walled in` : g.fall ? g.name || `Their ${BUILDINGS[g.fall].name.toLowerCase()}` : g.engines ? 'Siege engines' :
+    g.build ? BUILDINGS[g.build].short || BUILDINGS[g.build].name : g.road ? 'Roads' : g.muster ? g.name || 'Soldiers' : g.rout ? 'Raiders beaten' :
     g.camp != null ? B.camps[g.camp].name : g.waves ? 'Raids beaten off' : RES_NAMES[g.due != null ? world.rules.dues[g.due].res : g.make || g.stock];
-  const icon = (g) => g.build ? bIcon(g.build, P) : g.road ? bIcon('road', P) : g.muster ? uIcon(g.of ? g.of[0] : 'axeman', P, 0) : g.rout ? uIcon('militia', P, 1) :
+  const icon = (g) => g.walled ? bIcon('wall', P) : g.fall ? bIcon(g.fall, P) : g.engines ? bIcon('catapult', P) :
+    g.build ? bIcon(g.build, P) : g.road ? bIcon('road', P) : g.muster ? uIcon(g.of ? g.of[0] : 'axeman', P, 0) : g.rout ? uIcon('militia', P, 1) :
     g.camp != null ? uIcon(B.camps[g.camp].kind || 'axeman', P, 1) : g.waves ? uIcon('axeman', P, 1) : rIcon(g.due != null ? world.rules.dues[g.due].res : g.make || g.stock, P);
 
   goalsEl.innerHTML = `<div class="wood">

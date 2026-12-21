@@ -51,6 +51,24 @@ const BOTS = {
       [480, 'coalmine'], [540, 'farm'], [600, 'smelter'], [660, 'ironmine'], [740, 'watchtower', 26, 33], [840, 'pigfarm'], [940, 'armorshop'], [1040, 'coalmine']],
     recruit: [...IRON, 'knight', ...LEATHER], camps: [[0, 48, 14], [1, 56, 20], [2, 74, 36]],
   },
+  // (the castle levels: `put` is what is set down at an exact tile, [seconds, building, x, z]; `walls` runs of wall, [seconds, x0, z0, x1, z1])
+  11: {
+    put: [[3, 'keep', 31, 27], [20, 'gate', 32, 23], [22, 'walltower', 30, 23], [24, 'walltower', 34, 23], [200, 'walltower', 32, 51], [420, 'walltower', 26, 23], [440, 'walltower', 38, 23]],
+    walls: [[5, 24, 23, 40, 23], [60, 29, 51, 36, 51]],
+    build: [[90, 'tannery'], [92, 'armorshop'], [94, 'weaponshop'], [240, 'pigfarm'], [300, 'butcher'], [400, 'farm']],
+    recruit: [...LEATHER, 'militia'], posts: [[32.5, 26.5], [32.5, 48.5]],
+  },
+  12: {
+    build: [[100, 'coalmine'], [200, 'farm']],
+    recruit: ['knight', ...IRON, ...LEATHER, 'militia'], posts: [[36.5, 39.5], [21.5, 27.5]],
+  },
+  // (`engines`: what it asks the siege workshop for, in order, as the planks and iron come in)
+  13: {
+    build: [[3, 'siegeshop'], [5, 'farm'], [60, 'smelter'], [120, 'ironmine'], [300, 'weaponsmith'], [360, 'armorsmith'], [460, 'sawmill'], [520, 'woodcutter'], [600, 'smelter'], [800, 'pigfarm']],
+    put: [[240, 'walltower', 27, 46], [640, 'walltower', 28, 51]],
+    engines: { catapult: 3, ram: 2 },
+    recruit: [...IRON, ...LEATHER], camps: [[0, 50, 14], [1, 70, 26]], siege: true, needs: [2, 5], // (`needs`: engines to have before marching on each)
+  },
 };
 
 // the nearest spot to (x, z) where the building can go, with a tile of elbow room so that doors are not walled in
@@ -77,6 +95,7 @@ function place(w, type, x = w.centre.x, z = w.centre.z) {
 function play(seed) {
   play.taken = 0;
   const bot = BOTS[level] || {}, idle = !!opt.idle;
+  for (const p of [...(bot.put || []), ...(bot.walls || [])]) p.done = false;
   const w = new World(11, { scenario: `level${level}`, battle: { rng: mulberry32(seed) }, fog: false, ...JSON.parse(opt.opts || '{}') }); // (the bot knows the map: no fog of war) // opts: what the level's own set-up can be told (garrison, camps, raids, army)
   const B = w.battle, log = [], minutes = +opt.minutes || 75, MUSTER = +opt.muster || bot.muster || 0;
   const say = (t, text) => log.push(`${(t / 60).toFixed(1)}m ${text}`);
@@ -100,15 +119,24 @@ function play(seed) {
     if (level === 7 && Math.round(t * 20) % 3600 === 0 && t > 1) say(t, `bread ${w.stock.bread} sausage ${w.stock.sausage} wine ${w.stock.wine} fish ${w.stock.fish} gold ${w.stock.gold} · buildings ${w.buildings.filter((b) => b.state === 'done').length}`);
     if (Math.round(t * 20) % 20) continue;
     // --- once a second
-    if (opt.trace && B && Math.round(t) % 120 === 0) say(t, `· ours ${B.alive(0)} theirs ${B.alive(1)} · buildings ${w.buildings.filter((b) => b.state === 'done').length} · burnt ${w.scorch ? w.scorch.length : 0}`);
+    if (opt.trace && B && Math.round(t) % 120 === 0) say(t, `· ours ${B.alive(0)} theirs ${B.alive(1)} · buildings ${w.buildings.filter((b) => b.state === 'done').length} · burnt ${w.scorch ? w.scorch.length : 0} · ${phase} · mailed ${B.squads.reduce((n, sq) => n + (sq.team === 0 && (IRON.includes(sq.kind) || sq.kind === 'knight') ? sq.units.length : 0), 0)} engines ${B.squads.reduce((n, sq) => n + (sq.team === 0 && STATS[sq.kind].engine ? sq.units.length : 0), 0)} raiders ${B.squads.filter((sq) => sq.team === 1 && sq.raid && sq.units.length).map((sq) => `${sq.kind}${sq.units.length}@${sq.cx | 0},${sq.cz | 0}:${sq.order}`).join(' ')} iron ${w.stock.iron} plank ${w.stock.plank}`);
     goals.forEach((g, i) => { if (!met[i] && goalState(w, g).done) { met[i] = true; say(t, `goal: ${Object.entries(g).map(([k, v]) => `${k} ${Array.isArray(v) ? '' : v}`).join(' ').trim()}`); } });
     if (!idle && !opt.fight) {
+      // what goes at an exact tile, and runs of wall (the castle levels)
+      for (const p of bot.put || []) if (!p.done && p[0] <= t) { p.done = true; const [, type, x, z] = p; if (w.canPlace(type, x, z)) w.addBuilding(type, x, z); else say(t, `cannot put ${type} at ${x},${z}`); }
+      for (const l of bot.walls || []) if (!l.done && l[0] <= t) {
+        l.done = true;
+        for (let x = l[1], z = l[2]; ; x += Math.sign(l[3] - x), z += Math.sign(l[4] - z)) { if (w.canPlace('wall', x, z)) w.addBuilding('wall', x, z); if (x === l[3] && z === l[4]) break; }
+      }
       while (bot.build && step < bot.build.length && bot.build[step][0] <= t) {
         const [, type, x, z] = bot.build[step++];
         if (!place(w, type, x, z)) say(t, `no room for ${type}`);
       }
+      const shop = w.buildings.find((b) => b.type === 'siegeshop' && b.state === 'done');
+      // (engines are kept up to strength: so many of each kind, the catapults first)
+      if (shop && bot.engines && !shop.making) for (const [k, n] of Object.entries(bot.engines)) if (B.squads.reduce((a, sq) => a + (sq.team === 0 && sq.kind === k ? sq.units.length : 0), 0) < n && w.buildEngine(shop, k)) break;
       const bar = w.buildings.find((b) => b.type === 'barracks' && b.state === 'done');
-      if (bar && bot.recruit) for (const k of bot.recruit) while (w.canRecruit(k) && (k !== 'militia' || w.stock.axe - w.stockRes.axe >= 3)) w.recruit(bar, k);
+      if (bar && bot.recruit && !opt.norecruit) for (const k of bot.recruit) while (w.canRecruit(k) && (k !== 'militia' || w.stock.axe - w.stockRes.axe >= 3)) w.recruit(bar, k);
     }
     if (goals.length && met.every(Boolean)) { say(t, 'every goal met'); won = true; break; }
     if (!B) continue;
@@ -124,11 +152,12 @@ function play(seed) {
     // on its list it draws them all up short of it, goes in together, and comes home again to mend and recruit
     const raiders = B.squads.filter((s) => s.team === 1 && s.raid && s.units.length);
     const mine = B.squads.filter((s) => s.team === 0 && s.units.length);
-    const strength = B.alive(0), threat = raiders.filter((r) => Math.hypot(r.cx - home.x, r.cz - home.z) < 24);
+    const strength = B.alive(0), threat = raiders.filter((r) => Math.hypot(r.cx - home.x, r.cz - home.z) < 24 || (STATS[r.kind].engine && !raiders.some((o) => !STATS[o.kind].engine))); // (an engine left by itself is ridden down wherever it stands)
     const standTo = () => {
       const posts = bot.posts || [[home.x, home.z + 4]];
       mine.forEach((s, i) => { const p = posts[i % posts.length], x = p[0] + ((i / posts.length) | 0) * 2.5 - 2, z = p[1] + ((i / posts.length) | 0) % 2; if (s.order === 'hold' && Math.hypot(s.cx - x, s.cz - z) > 4) B.move(s, x, z, Math.PI); });
     };
+    if (phase === 'sack') continue;
     if (threat.length) {
       if (phase !== 'home') { phase = 'home'; B.ai[0] = false; say(t, `called home with ${strength}`); for (const s of mine) B.halt(s); }
       for (const s of mine) {
@@ -137,19 +166,44 @@ function play(seed) {
         if (near && s.target !== near) B.attack(s, near, !STATS[s.kind].ranged && nd < 7);
       }
     } else if (phase === 'home') {
+      // (recruits who fell in while the others were away are brought into the squads of their kind)
+      for (const a of mine) for (const b of mine) if (a !== b && a.kind === b.kind && a.units.length && b.units.length && a.units.length + b.units.length <= (STATS[a.kind].engine ? 2 : 12) && a.order === 'hold' && b.order === 'hold') B.link(a, b);
       standTo();
       const next = (bot.camps || B.camps.map((_, i) => [i, MUSTER])).find(([i]) => B.campLeft(B.camps[i]));
       const hale = mine.every((sq) => sq.units.every((u) => u.hp >= u.maxHp * 0.8));
       const mailed = mine.reduce((n, sq) => n + (IRON.includes(sq.kind) || sq.kind === 'knight' ? sq.units.length : 0), 0);
-      if (next && next[1] && strength >= (+opt.muster || next[1]) && mailed >= (next[2] || 0) && (hale || t - since > 200)) {
-        goal = B.camps[next[0]]; phase = 'rally'; since = t; marched = strength;
+      const engines = mine.filter((sq) => STATS[sq.kind].engine).reduce((n, sq) => n + sq.units.length, 0);
+      if (next && next[1] && strength >= (+opt.muster || next[1]) && mailed >= (next[2] || 0) && engines >= (bot.needs?.[next[0]] || 0) && (hale || t - since > 200)) {
+        goal = B.camps[next[0]]; phase = 'rally'; since = t; marched = strength; play.breach = null;
         const d = Math.hypot(home.x - goal.x, home.z - goal.z), ux = (home.x - goal.x) / d, uz = (home.z - goal.z) / d;
-        rally = B.openNear(goal.x + ux * (goal.leash + 6), goal.z + uz * (goal.leash + 6));
+        // (before a wall, they draw up out of reach of its towers)
+        rally = B.openNear(goal.x + ux * (bot.siege ? goal.leash + 17 : goal.leash + 6), goal.z + uz * (bot.siege ? goal.leash + 17 : goal.leash + 6));
         mine.forEach((sq, i) => B.move(sq, rally.x + (i % 4 - 1.5) * 2.6 * uz - ((i / 4) | 0) * 2.4 * -ux, rally.z - (i % 4 - 1.5) * 2.6 * ux + ((i / 4) | 0) * 2.4 * uz, Math.atan2(-ux, -uz)));
         say(t, `marches on ${goal.name} with ${strength}: ${mine.map((sq) => `${sq.kind.slice(0, 4)}${sq.units.length}`).join(' ')}`);
       }
     } else if (phase === 'rally') {
-      if (mine.filter((sq) => Math.hypot(sq.cx - rally.x, sq.cz - rally.z) < 7).length >= mine.length * 0.8 || t - since > 70) { phase = 'assault'; B.ai[0] = true; }
+      if (mine.filter((sq) => Math.hypot(sq.cx - rally.x, sq.cz - rally.z) < 7).length >= mine.length * 0.8 || t - since > (bot.siege ? 200 : 70)) { phase = bot.siege ? 'siege' : 'assault'; since = t; if (phase === 'assault') B.ai[0] = true; }
+    } else if (phase === 'siege') {
+      // A siege as a patient commander lays it: the catapults knock down the towers that cover the way in, then
+      // they and the rams open the wall, the soldiers standing by to keep his men off the engines; and when
+      // there is a way through (or no engine left to make one), in they all go.
+      const eng = mine.filter((sq) => STATS[sq.kind].engine), foot = mine.filter((sq) => !STATS[sq.kind].engine);
+      const towers = w.buildings.filter((b) => b.team === 1 && b.def.tower && b.def.ring && b.state === 'done' && Math.hypot(b.cx - goal.x, b.cz - goal.z) < 17);
+      const nearest = (list, sq) => list.reduce((a, b) => (!a || Math.hypot(b.cx - sq.cx, b.cz - sq.cz) < Math.hypot(a.cx - sq.cx, a.cz - sq.cz) ? b : a), null);
+      const way = foot.length ? B.inTheWay(foot[0], goal.x, goal.z) : null;
+      if (way && !play.breach) play.breach = { x: way.cx, z: way.cz }; // (where they mean to go in: the towers that cover that spot come down first)
+      const cover = play.breach ? towers.filter((b) => Math.hypot(b.cx - play.breach.x, b.cz - play.breach.z) < 13) : [];
+      for (const sq of eng) {
+        if (sq.order === 'raze' && sq.prey && sq.prey.state !== 'gone') continue;
+        if (STATS[sq.kind].ranged) { const b = nearest(cover, sq) || way; if (b) B.raze(sq, b); }
+        else if (way && (!cover.length || t - since > 900)) B.raze(sq, way);
+      }
+      for (const sq of foot) { const foe = B.nearestSquad(sq, 9); if (foe && sq.target !== foe && sq.order !== 'attack' && sq.order !== 'charge' && B.canReach(sq, foe.cx, foe.cz)) B.attack(sq, foe); }
+      // (a way through, that is: not the long way round by the other ford)
+      const far = foot.length ? Math.hypot(foot[0].cx - goal.x, foot[0].cz - goal.z) : 0;
+      const path = foot.length ? w.findPath(Math.floor(foot[0].cx), Math.floor(foot[0].cz), Math.floor(goal.x), Math.floor(goal.z), true, B.margin) : null;
+      const open = !!path && path.length < far * 2 + 8;
+      if ((open && (!cover.length || t - since > 900)) || !eng.length || t - since > 1500) { say(t, open ? `the way is open: in with ${strength}` : `storms it with ${strength}`); phase = 'assault'; B.ai[0] = true; }
     } else if (phase === 'assault') {
       // (the fighting itself is left to the game's own sense of a battle: who shoots, who charges, where the riders go)
       const left = B.campLeft(goal);
@@ -158,6 +212,12 @@ function play(seed) {
         phase = 'home'; since = t; B.ai[0] = false;
         for (const sq of mine) B.move(sq, home.x, home.z + 4, Math.PI);
       }
+    }
+    const keeps = w.buildings.filter((b) => b.team === 1 && b.def.keep);
+    if (B.camps.length && B.camps.every((c) => !B.campLeft(c)) && keeps.length) {
+      // every man of his is down, and the keep still stands: all of ours go at it (the game's own sense of that: Battle.thinkSack)
+      if (phase !== 'sack') { phase = 'sack'; B.ai[0] = true; say(t, `goes at the keep with ${strength}`); }
+      continue;
     }
     if (B.camps.length && B.camps.every((c) => !B.campLeft(c))) { say(t, 'every camp taken'); break; }
     if (w._def.nextRaid && w.nextRaid() == null && !B.alive(1) && !B.camps.length) { say(t, 'every raid beaten'); break; }

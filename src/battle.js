@@ -30,12 +30,13 @@ export const STATS = {
   knight: { name: 'Knight', hp: 5, att: 55, def: 3, shield: 1, mounted: 1, speed: 2.15, period: 1.2, at: 0.68 },
   // Siege engines (`engine`): slow, and no use against soldiers, who must be kept off them. They are for walls.
   // The catapult throws from beyond the reach of any tower's archers; the ram has to be brought up to the gate.
-  // (`batter`: the attack a ram's blow is worth against a building; a catapult's stone is its `ranged.power`)
-  catapult: { name: 'Catapult', hp: 7, att: 0, def: 3, engine: 1, speed: 0.62, period: 3, at: 0.5,
+  // (`batter`: the attack a ram's blow is worth against a building; a catapult's stone is its `ranged.power`;
+  // `proof`: how much of an arrow's force gets through its timbers and wet hides)
+  catapult: { name: 'Catapult', hp: 7, att: 0, def: 3, engine: 1, proof: 0.5, speed: 0.62, period: 3, at: 0.5,
     ranged: { range: 19, min: 4.5, period: 7.5, at: 0.55, power: 1150, speed: 8.5, kind: 'stone', siege: true } },
-  ram: { name: 'Battering Ram', hp: 10, att: 0, def: 4, engine: 1, speed: 0.72, period: 2.4, at: 0.62, reach: 1.0, batter: 560 },
+  ram: { name: 'Battering Ram', hp: 12, att: 0, def: 3, engine: 1, proof: 0.3, speed: 0.72, period: 2.4, at: 0.62, reach: 1.0, batter: 560 },
 };
-export const ENGINES = { catapult: { name: 'Catapult', cost: { plank: 8, iron: 3 } }, ram: { name: 'Battering Ram', cost: { plank: 8, iron: 2 } } };
+export const ENGINES = { catapult: { name: 'Catapult', cost: { plank: 12, iron: 2 }, time: 75 }, ram: { name: 'Battering Ram', cost: { plank: 10, iron: 2 }, time: 60 } };
 export const TEAMS = [
   { name: 'Blue', color: '#2c5fd0', dark: '#1d3f8c', trim: '#f2d24a' },
   { name: 'Red', color: '#cc342c', dark: '#8a211c', trim: '#f4efe2' },
@@ -530,11 +531,12 @@ export class Battle {
         // down it comes (or it is no longer there to burn): on with whatever they were about when it stood in their way
         const was = s.resume;
         s.order = 'hold'; s.prey = null; s.resume = null; s.byT = 0;
+        s.x = s.cx; s.z = s.cz; // (they stand where they are: not on into whatever else can reach them)
         if (was && was.target && was.target.units.length && !this.w.lost) { s.order = was.order; s.target = was.target; }
         else if (was && was.dest) { s.order = 'move'; s.dest = was.dest; }
       } else {
         const px = clamp(s.cx, b.x, b.x + b.w), pz = clamp(s.cz, b.z, b.z + b.h);
-        if (Math.hypot(px - s.cx, pz - s.cz) > (st.ranged ? st.ranged.range * (st.ranged.siege ? 0.6 : 0.45) : st.engine ? 2.1 : 1.7)) { const p = this.standBy(s, b, dt); tx = p.x; tz = p.z; }
+        if (Math.hypot(px - s.cx, pz - s.cz) > (st.ranged ? st.ranged.range * (st.ranged.siege ? 0.76 : 0.45) : st.engine ? 2.1 : 1.7)) { const p = this.standBy(s, b, dt); tx = p.x; tz = p.z; }
         else { s.x = s.cx; s.z = s.cz; tx = s.x; tz = s.z; }
         faceTo = Math.atan2(b.cx - s.cx, b.cz - s.cz);
       }
@@ -579,6 +581,7 @@ export class Battle {
     if (st.engine) return this.thinkEngine(s);
     if (s.raid) return this.thinkRaid(s);
     const near = this.nearestSquad(s);
+    if (!near && !s.home) return this.thinkSack(s);
     if (s.home) {
       if (!near) {
         // nobody within reach of the camp: back to the post
@@ -628,6 +631,23 @@ export class Battle {
       return v + Math.max(0, busy - o.units.length) * 0.6;
     });
     if (pick && (pick !== s.target || (s.order !== 'attack' && s.order !== 'charge'))) this.attack(s, pick, !!st.mounted || nd < 9);
+  }
+
+  // Nobody left to fight, and the other side's buildings still standing: the nearest of them is pulled down (its
+  // keep before anything else), through whatever wall is in the way. (The enemy's own bands do this as raiders:
+  // see thinkRaid. This is for an army that is commanded by the game: the battle sandbox, a siege left to run.)
+  thinkSack(s) {
+    const w = this.w;
+    if (w.lost || !this.paths || (s.order === 'raze' && s.prey && s.prey.state !== 'gone')) return;
+    let best = null, bd = Infinity;
+    for (const b of w.buildings) {
+      if ((b.team || 0) === s.team || b.def.ring) continue;
+      const d = Math.hypot(b.cx - s.cx, b.cz - s.cz) - (b.def.keep ? 30 : 0);
+      if (d < bd) { bd = d; best = b; }
+    }
+    if (!best) return;
+    const by = this.standBy(s, best);
+    this.raze(s, this.canReach(s, by.x, by.z) ? best : this.inTheWay(s, best.cx, best.cz) || best);
   }
 
   // An engine left to itself: at whatever of the other side's walls stands in the way to the heart of their
@@ -705,7 +725,7 @@ export class Battle {
   batter(u, b, dt) {
     const st = STATS[u.kind], R = st.ranged;
     const px = clamp(u.x, b.x, b.x + b.w), pz = clamp(u.z, b.z, b.z + b.h), d = Math.hypot(px - u.x, pz - u.z);
-    const reach = R ? R.range * (R.siege ? 0.66 : 0.6) : (st.reach || 0.74) + (st.mounted ? 0.3 : 0.1); // (archers stand off, but not beyond a tower's own reach; a catapult, beyond it)
+    const reach = R ? R.range * (R.siege ? 0.72 : 0.6) : (st.reach || 0.74) + (st.mounted ? 0.3 : 0.1); // (archers stand off, but not beyond a tower's own reach; a catapult, beyond it)
     if (d > reach) {
       this.goTo(u, px, pz, st.speed * 1.1, dt, d - reach * 0.85);
       u.atk = 0;
@@ -1047,7 +1067,7 @@ export class Battle {
       // a shield only helps against what comes from the front
       const front = Math.abs(angDiff(Math.atan2(a.x0 - hit.x, a.z0 - hit.z), hit.dir)) < 1.2;
       const def = fs.def + (fs.shield && front ? 1 : 0);
-      const p = clamp((a.power * (1 - 0.3 * (a.dist / a.range))) / (38 * def), 0.08, 0.9);
+      const p = clamp((a.power * (fs.proof ?? 1) * (1 - 0.3 * (a.dist / a.range))) / (38 * def), fs.proof ? 0.04 : 0.08, 0.9);
       if (this.rng() < p) this.wound(hit, a.by, 0.05, a.kind);
       else { hit.block = 0.4; this.fx.push({ type: 'block', x: hit.x, z: hit.z, steel: false, by: a.kind }); }
     }

@@ -1,11 +1,13 @@
 // Prints a level's map as text, to look a layout over without the renderer.
 // Usage: node tools/map.mjs <scenario> [heights]
 //   ~ water   . grass   : dry ground   # crag   ^ snow on walkable ground   t tree   o stone   c i g seams of coal, iron, gold
-//   = road   " field   capitals: buildings (S storehouse, otherwise the first letter)   * camp props   E enemy   P our soldiers   @ villagers
+//   = road   " field   capitals: buildings (S storehouse, otherwise the first letter; the enemy's in small letters)   % wall  & gate  ! wall tower  0 great tower
+//     * camp props   E enemy   P our soldiers   @ villagers
 import { World, N } from '../src/world.js';
 
 const [, , scenario = 'level3', mode] = process.argv;
 const w = new World(11, { scenario, fog: false });
+if (mode === 'walled') { const m = w.walledIn(+(process.argv[4] || 0)); console.log('walled in:', m.count); }
 const rows = [];
 for (let z = 0; z < N; z++) {
   let row = '';
@@ -20,7 +22,7 @@ for (let z = 0; z < N; z++) {
     if (w.fieldAt[i]) c = '"';
     if (w.road[i]) c = '=';
     if (w.propAt[i]) c = '*';
-    if (w.bld[i]) { const b = w.buildings.find((b) => b.id === w.bld[i] - 1); c = b.type === 'storehouse' ? 'S' : b.type[0].toUpperCase(); }
+    if (w.bld[i]) { const b = w.buildings.find((b) => b.id === w.bld[i] - 1); c = b.def.wall ? '%' : b.def.gate ? '&' : b.type === 'walltower' ? '!' : b.type === 'bastion' ? '0' : b.type === 'storehouse' ? 'S' : b.type[0].toUpperCase(); if (b.team && !b.def.ring) c = c.toLowerCase(); }
     row += c;
   }
   rows.push(row.split(''));

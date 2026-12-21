@@ -326,7 +326,7 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
       }
     } else {
       const ins = d.in || [], outs = Object.keys(b.out);
-      if (d.accept) html += `<h3>${b.type === 'inn' ? 'Larder' : 'In stock'}</h3>` + goods(d.accept, (r) => b.inp[r]);
+      if (d.accept && !d.engines) html += `<h3>${b.type === 'inn' ? 'Larder' : 'In stock'}</h3>` + goods(d.accept, (r) => b.inp[r]);
       if (ins.length || outs.length) {
         html += '<div class="flow">' +
           (ins.length ? `<div class="slot"><h3>Needs</h3>${goods(ins, (r) => b.inp[r])}</div>${ARROW}` : '') +
@@ -384,15 +384,21 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
         }).join('') + '</div>';
       }
       if (d.engines) {
-        // the siege workshop: one engine at a time, from what is in store
+        // the siege workshop: one engine at a time, brought its planks and iron as a building site is
         if (!world.battle) html += '<p class="note">There is nobody here to lay siege to.</p>';
         else {
-          if (b.making) { frac = b.work / 45; html += `<h3>Building a ${ENGINES[b.making].name.toLowerCase()}</h3><div class="bar"><i></i></div>`; }
+          if (b.making) {
+            const cost = ENGINES[b.making].cost, short = Object.keys(world.engineLacks(b)).length > 0;
+            frac = b.work / ENGINES[b.making].time;
+            html += `<h3>Building a ${ENGINES[b.making].name.toLowerCase()}</h3>` + goods(Object.keys(cost), (r) => Math.min(b.inp[r], cost[r]), (r) => cost[r]) +
+              `<div class="bar"><i></i></div><div class="state${short ? ' wait' : ' ok'}">${short ? 'Waiting for planks and iron' : b.staffed ? 'At work on it' : 'Waiting for the carpenter'}</div>`;
+          }
           html += '<h3>Siege engines</h3><div class="acts">' + Object.entries(ENGINES).map(([k, e]) => {
-            const kit = Object.entries(e.cost).map(([r, n]) => `<span class="ico${free(r) < n ? ' lack' : ''}" title="${rName(r)}: ${n} needed, ${free(r)} in store">${rIcon(r, P)}</span>`).join('');
+            const kit = Object.entries(e.cost).map(([r, n]) => `<span class="ico" title="${n} ${rName(r).toLowerCase()}">${rIcon(r, P)}</span>`).join('');
             const note = k === 'catapult' ? 'Throws stones at walls and towers from out of bowshot' : 'Breaks gates and walls, once it is brought up to them';
-            return `<button class="act soldier" data-act="engine" data-arg="${k}" title="${note}" ${!b.making && b.staffed && world.canBuildEngine(k) ? '' : 'disabled'}>${uIcon(k, P)}<span class="nm"><span>${e.name}</span><span class="stats">${Object.entries(e.cost).map(([r, n]) => `${n} ${rName(r).toLowerCase()}`).join(', ')}</span></span><span class="kit">${kit}</span></button>`;
-          }).join('') + '</div><p class="note">Engines are commanded like squads. Keep soldiers by them: they cannot fight.</p>';
+            return `<button class="act soldier" data-act="engine" data-arg="${k}" title="${note}" ${b.making ? 'disabled' : ''}>${uIcon(k, P)}<span class="nm"><span>${e.name}</span><span class="stats">${Object.entries(e.cost).map(([r, n]) => `${n} ${rName(r).toLowerCase()}`).join(', ')}</span></span><span class="kit">${kit}</span></button>`;
+          }).join('') + '</div>' + (b.making && !b.work ? '<button class="send" data-act="engine" data-arg="">Call it off</button>' : '') +
+            '<p class="note">Engines are commanded like squads. Keep soldiers by them: they cannot fight.</p>';
         }
       }
       if (d.trade) {

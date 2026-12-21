@@ -12,12 +12,15 @@ import level7 from './levels/level7.js';
 import level8 from './levels/level8.js';
 import level9 from './levels/level9.js';
 import level10 from './levels/level10.js';
+import level11 from './levels/level11.js';
+import level12 from './levels/level12.js';
+import level13 from './levels/level13.js';
 
 import castle from './levels/castle.js';
 
 import { after } from './levels/tools.js';
 
-export const SCENARIOS = { level3, level4, level5, level6, level7, level8, level9, level10 };
+export const SCENARIOS = { level3, level4, level5, level6, level7, level8, level9, level10, level11, level12, level13 };
 // (whatever a level does of its own as it is played, these are seen to in all of them: camps that fall, things found)
 for (const def of Object.values(SCENARIOS)) { const own = def.tick; def.tick = (w, dt) => { own?.(w, dt); after(w); }; }
 // How many times these maps have been redrawn: a game saved on an earlier drawing is not picked up again (save.js),

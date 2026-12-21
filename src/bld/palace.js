@@ -10,9 +10,10 @@ import {
 import { onFace, hipRoof, coneRoof, roundStone, bell, bench } from './civic.js';
 import { LIV } from './livery.js';
 
-const ASH = ['#e8dec6', '#dfd4b8', '#ece4cf', '#d8ccb0', '#e3d7bb', '#d5cbb4', '#e6dcc2']; // cut limestone
-const COPE = '#efe9d8', BED = '#a69c86', LEAD = '#d6cdb8';
+const ASH = ['#d0bd9f', '#c5b193', '#d8c8ad', '#bca98a', '#cdb999', '#c2b094', '#d3c0a3']; // cut limestone
+const COPE = '#dccfb6', BED = '#857a64', LEAD = '#e4d9c2';
 const GREENS = ['#3f7a30', '#356c2a', '#4a8636', '#2f6226'];
+const AK = 'plaster'; // what the cut stone is drawn in
 const pick = (g, list) => list[Math.floor(g.rng() * list.length)];
 
 // ---------------------------------------------------------------- pieces ----
@@ -23,8 +24,8 @@ const pick = (g, list) => list[Math.floor(g.rng() * list.length)];
 // or a round one { r, cx, cy }.
 function laid(g, w, h, o = {}) {
   const holes = o.holes || [], size = o.size || 1, inset = o.inset || 0, rubble = !!o.rubble, pal = rubble ? STONES : ASH;
-  const nA = Math.max(1, Math.round(h / (0.115 * size))), bl = 0.25 * size, gap = rubble ? 0.012 : 0.008;
-  g.mat('rock');
+  const nA = Math.max(1, Math.round(h / (0.125 * size))), bl = 0.29 * size, gap = rubble ? 0.012 : 0.011;
+  g.mat(rubble ? 'rock' : AK);
   for (let y = 0, k = 0; y < h - 0.015; k++) {
     let ch = rubble ? (0.105 - 0.03 * Math.min(1, y / 0.6) + g.rng() * 0.03) * size : h / nA;
     if (h - y - ch < 0.05 * size) ch = h - y;
@@ -62,7 +63,7 @@ function laid(g, w, h, o = {}) {
           if (x1 - x < 0.07 * size) x1 += bl;
           if (e - x1 < 0.07 * size) x1 = e;
         }
-        const proud = rubble ? 0.007 + g.rng() * 0.026 * Math.min(1.4, size) : 0.008 + g.rng() * 0.011;
+        const proud = rubble ? 0.007 + g.rng() * 0.026 * Math.min(1.4, size) : 0.006 + g.rng() * 0.018;
         g.box((x + x1) / 2, y + gap / 2, proud - 0.035, x1 - x - gap, ch - gap, 0.07, { tint: pick(g, pal), rz: rubble ? (g.rng() - 0.5) * 0.045 : 0 });
         x = x1;
       }
@@ -84,8 +85,8 @@ function laidWall(g, cx, y0, cz, w, h, d, o = {}) {
     g.pop().pop();
   }
   if (quoins) {
-    const n = Math.max(1, Math.round(h / ((rubble ? 0.118 : 0.115) * size))), hq = h / n;
-    g.mat('rock', rubble ? DRESSED : COPE);
+    const n = Math.max(1, Math.round(h / ((rubble ? 0.118 : 0.125) * size))), hq = h / n;
+    g.mat(rubble ? 'rock' : AK, rubble ? DRESSED : COPE);
     for (const sx of [-1, 1])
       for (const sz of [-1, 1])
         for (let i = 0; i < n; i++) {
@@ -102,7 +103,7 @@ function voussoirs(g, a, hs, rise, tk, deep = 0.09, z = 0.008) {
   for (let i = 0; i < n; i++) {
     const th = (Math.PI * (i + 0.5)) / n, key = i === (n - 1) / 2;
     const seg = (Math.PI / n) * Math.hypot(ea * Math.sin(th), eb * Math.cos(th)) + 0.004, tkk = key ? tk + 0.028 : tk;
-    g.mat('rock', key ? '#f3eddc' : i % 2 ? COPE : '#ddd4be').box(-ea * Math.cos(th), hs + eb * Math.sin(th) - tkk / 2 + (key ? 0.01 : 0), z + (key ? 0.008 : 0), seg, tkk, deep, { rz: Math.atan2(eb * Math.cos(th), ea * Math.sin(th)) });
+    g.mat(AK, key ? '#e6dac2' : i % 2 ? COPE : '#cdbea2').box(-ea * Math.cos(th), hs + eb * Math.sin(th) - tkk / 2 + (key ? 0.01 : 0), z + (key ? 0.008 : 0), seg, tkk, deep, { rz: Math.atan2(eb * Math.cos(th), ea * Math.sin(th)) });
   }
 }
 
@@ -124,8 +125,11 @@ function archWin(g, x, y, z, face, w, h, o = {}) {
     }
     g.mat('paint', o.stain[n % o.stain.length]).cyl(0, 0, 0, a * 0.72, a * 0.72, 0.004, { x: 0, y: hs + rise * 0.3, z: 0.01, rx: HP, seg: 10, sy: Math.min(1.6, rise / a) });
   } else {
-    if (w > 0.13) g.mat('rock', LEAD).box(0, 0, 0.012, 0.015, h - rise * 0.15, 0.016);
-    if (h > 0.3) g.mat('rock', LEAD).box(0, hs - 0.008, 0.012, w, 0.015, 0.016);
+    if (w > 0.13) g.mat(AK, LEAD).box(0, 0, 0.012, 0.02, h - rise * 0.15, 0.018);
+    if (h > 0.3) {
+      g.mat(AK, LEAD).box(0, hs - 0.01, 0.012, w, 0.02, 0.018);
+      for (const k of [0.33, 0.66]) g.mat('iron', '#2a2c30').box(0, hs * k - 0.005, 0.009, w, 0.008, 0.006);
+    }
     if (o.head) g.mat('paint', o.head).cyl(0, 0, 0, rise * 0.4, rise * 0.4, 0.006, { x: 0, y: hs + rise * 0.42, z: 0.014, rx: HP, seg: 10 });
   }
   g.stage(ST.walls);
@@ -133,10 +137,10 @@ function archWin(g, x, y, z, face, w, h, o = {}) {
   for (const sx of [-1, 1])
     for (let i = 0; i < nj; i++) {
       const jw = i % 2 ? tk : tk + 0.03;
-      g.mat('rock', i % 2 ? COPE : '#ddd4be').box(sx * (a + jw / 2), i * hj + 0.003, 0.008, jw, hj - 0.006, 0.085);
+      g.mat(AK, i % 2 ? COPE : '#cdbea2').box(sx * (a + jw / 2), i * hj + 0.003, 0.008, jw, hj - 0.006, 0.085);
     }
   voussoirs(g, a, hs, rise, tk);
-  if (o.sill !== false) g.mat('rock', COPE).box(0, -0.04, 0.016, w + 2 * tk + 0.05, 0.04, 0.1);
+  if (o.sill !== false) g.mat(AK, COPE).box(0, -0.04, 0.016, w + 2 * tk + 0.05, 0.04, 0.1);
   g.pop().stage(stage);
 }
 
@@ -145,8 +149,9 @@ function crossWin(g, x, y, z, face, w, h) {
   const stage = g.stageId;
   g.push({ x, y, z, ry: FACE[face] });
   g.stage(ST.fit).mat('glass', g.rng() < 0.8 ? '#ffffff' : '#6a6a6a').box(0, 0, 0.004, w, h, 0.008);
-  g.mat('rock', LEAD).box(0, 0, 0.012, 0.015, h, 0.016);
-  g.box(0, h * 0.62, 0.012, w, 0.015, 0.016);
+  g.mat(AK, LEAD).box(0, 0, 0.012, 0.02, h, 0.018);
+  g.box(0, h * 0.62, 0.012, w, 0.02, 0.018);
+  g.mat('iron', '#2a2c30').box(0, h * 0.3, 0.009, w, 0.008, 0.006);
   g.stage(ST.walls).mat('rock', COPE);
   for (const sx of [-1, 1]) g.box(sx * (w / 2 + 0.024), 0, 0.008, 0.048, h, 0.08);
   g.box(0, h, 0.012, w + 0.13, 0.05, 0.085);
@@ -173,7 +178,7 @@ function laidBox(g, cx, y0, cz, w, h, d, o = {}, wins = []) {
 function roundAshlar(g, cx, y0, cz, r, h, o = {}) {
   const size = o.size || 1, holes = o.holes || [];
   g.mat('plaster', BED).cyl(cx, y0, cz, r - 0.03, r - 0.03, h, { seg: 18 });
-  const nC = Math.max(1, Math.round(h / (0.115 * size))), ch = h / nC, n = Math.max(8, Math.round((TAU * r) / (0.21 * size))), da = TAU / n;
+  const nC = Math.max(1, Math.round(h / (0.125 * size))), ch = h / nC, n = Math.max(8, Math.round((TAU * r) / (0.24 * size))), da = TAU / n;
   for (let k = 0; k < nC; k++) {
     const y = y0 + k * ch;
     for (let i = 0; i < n; i++) {
@@ -188,7 +193,7 @@ function roundAshlar(g, cx, y0, cz, r, h, o = {}) {
       }
       for (const [s, e] of spans) {
         const am = (s + e) / 2, len = 2 * r * Math.sin((e - s) / 2), rc = r * Math.cos((e - s) / 2) + 0.008 + g.rng() * 0.01 - 0.035;
-        g.mat('rock', pick(g, ASH)).box(cx + Math.sin(am) * rc, y + 0.004, cz + Math.cos(am) * rc, len - 0.008, ch - 0.008, 0.07, { ry: am });
+        g.mat(AK, pick(g, ASH)).box(cx + Math.sin(am) * rc, y + 0.004, cz + Math.cos(am) * rc, len - 0.008, ch - 0.008, 0.07, { ry: am });
       }
     }
   }
@@ -203,27 +208,27 @@ function crowGable(g, wd, rise, o = {}) {
   for (let i = 0; i <= n; i++) {
     const hw = half(i);
     for (let c = 0; c < nc; c++) {
-      const nb = Math.max(1, Math.round((2 * hw) / 0.24)), bl = (2 * hw) / nb, odd = (i * nc + c) % 2 === 1 && nb > 1;
+      const nb = Math.max(1, Math.round((2 * hw) / 0.29)), bl = (2 * hw) / nb, odd = (i * nc + c) % 2 === 1 && nb > 1;
       let x = -hw;
       for (let b = 0; b < nb + (odd ? 1 : 0); b++) {
         const len = odd && (b === 0 || b === nb) ? bl / 2 : bl;
-        g.mat('rock', pick(g, ASH)).box(x + len / 2, i * sh + c * ch + 0.003, -t / 2 + (g.rng() - 0.5) * 0.008, len - 0.008, ch - 0.006, t);
+        g.mat(AK, pick(g, ASH)).box(x + len / 2, i * sh + c * ch + 0.003, -t / 2 + (g.rng() - 0.5) * 0.008, len - 0.008, ch - 0.006, t);
         x += len;
       }
     }
-    g.mat('rock', COPE);
+    g.mat(AK, COPE);
     if (i === n) g.box(0, (i + 1) * sh, -t / 2, 2 * hw + 0.03, 0.028, t + 0.035);
     else for (const s of [-1, 1]) g.box(s * (hw + half(i + 1)) / 2, (i + 1) * sh, -t / 2, hw - half(i + 1) + 0.03, 0.028, t + 0.035);
   }
-  for (const s of [-1, 1]) g.mat('rock', COPE).box(s * (wd / 2 + ext / 2 - 0.004), -0.06, -t / 2, ext + 0.008, 0.06, t - 0.01);
+  for (const s of [-1, 1]) g.mat(AK, COPE).box(s * (wd / 2 + ext / 2 - 0.004), -0.06, -t / 2, ext + 0.008, 0.06, t - 0.01);
   if (o.finial) finial(g, 0, (n + 1) * sh + 0.028, -t / 2, o.finial);
 }
 
 // A gilded ball and spike.
 function finial(g, x, y, z, col, s = 1) {
   g.mat('paint', col).cyl(x, y, z, 0.012 * s, 0.022 * s, 0.03 * s, { seg: 6 });
-  g.sphere(x, y + 0.055 * s, z, 0.032 * s, { seg: 8, rings: 6 });
-  g.cone(x, y + 0.08 * s, z, 0.013 * s, 0.11 * s, { seg: 6 });
+  g.sphere(x, y + 0.055 * s, z, 0.032 * s, { seg: 7, rings: 5 });
+  g.cone(x, y + 0.08 * s, z, 0.013 * s, 0.11 * s, { seg: 5 });
 }
 
 // A stack of flues in cut stone, with a moulded cap and a row of pots.
@@ -231,9 +236,9 @@ function stack(g, x, y0, z, w, d, h, pots = 2) {
   const stage = g.stageId;
   g.stage(ST.roof);
   laidWall(g, x, y0, z, w, h, d, { size: 0.8, quoins: false });
-  g.mat('rock', COPE).box(x, y0 + h * 0.62, z, w + 0.035, 0.025, d + 0.035);
+  g.mat(AK, COPE).box(x, y0 + h * 0.62, z, w + 0.035, 0.025, d + 0.035);
   g.box(x, y0 + h, z, w + 0.07, 0.035, d + 0.07);
-  g.mat('rock', '#cfc6ae').box(x, y0 + h + 0.035, z, w + 0.01, 0.028, d + 0.01);
+  g.mat(AK, '#dccfb6').box(x, y0 + h + 0.035, z, w + 0.01, 0.028, d + 0.01);
   for (let i = 0; i < pots; i++) g.mat('roofTile', '#b08666').cyl(x + (i - (pots - 1) / 2) * 0.095, y0 + h + 0.06, z, 0.03, 0.04, 0.085, { seg: 8, open: true });
   g.stage(stage);
 }
@@ -244,25 +249,25 @@ function ashButtress(g, x, y0, z, face, w, h, depth) {
   const n = Math.max(3, Math.round(h / 0.115));
   for (let i = 0; i < n; i++) {
     const k = i / n, dd = depth * (k < 0.55 ? 1 : 0.6), hh = h / n;
-    g.mat('rock', ASH[(i * 3 + 1) % ASH.length]).box(0, i * hh, dd / 2 - 0.01, w - (i % 2) * 0.016, hh - 0.007, dd);
+    g.mat(AK, ASH[(i * 3 + 1) % ASH.length]).box(0, i * hh, dd / 2 - 0.01, w - (i % 2) * 0.016, hh - 0.007, dd);
   }
-  g.mat('rock', COPE).box(0, h * 0.55 + 0.01, depth * 0.78, w + 0.02, 0.028, depth * 0.5, { rx: 0.6 });
+  g.mat(AK, COPE).box(0, h * 0.55 + 0.01, depth * 0.78, w + 0.02, 0.028, depth * 0.5, { rx: 0.6 });
   g.box(0, h, depth * 0.28, w + 0.02, 0.028, depth * 0.72, { rx: 0.6 });
   g.pop();
 }
 
 // A stone balustrade from (x0, z0) to (x1, z1), standing on y: turned balusters under a rail.
 function balustrade(g, x0, z0, x1, z1, y, o = {}) {
-  const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(2, Math.round(len / 0.07)), h = o.h || 0.17;
+  const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(2, Math.round(len / 0.085)), h = o.h || 0.17;
   g.push({ x: x0, y, z: z0, ry: Math.atan2(-(z1 - z0), x1 - x0) });
-  g.mat('rock', COPE);
+  g.mat(AK, COPE);
   for (let i = 1; i < n; i++) g.lathe((i * len) / n, 0.01, 0, [[0.012, 0], [0.021, h * 0.3], [0.011, h - 0.03]], { seg: 5 });
   g.box(len / 2, 0, 0, len, 0.014, 0.05);
-  g.mat('rock', o.rail || COPE).box(len / 2, h - 0.025, 0, len + 0.02, 0.028, 0.055);
+  g.mat(AK, o.rail || COPE).box(len / 2, h - 0.025, 0, len + 0.02, 0.028, 0.055);
   g.pop();
 }
 function post(g, x, y, z, h, ball) {
-  g.mat('rock', COPE).box(x, y, z, 0.06, h, 0.06);
+  g.mat(AK, COPE).box(x, y, z, 0.06, h, 0.06);
   g.box(x, y + h, z, 0.078, 0.018, 0.078);
   if (ball) g.mat('paint', ball).sphere(x, y + h + 0.046, z, 0.03, { seg: 7, rings: 5 });
 }
@@ -292,7 +297,7 @@ function flowerBed(g, cx, cz, w, d, cols) {
   hedge(g, x0, z0 + t, x1, z0 + t); hedge(g, x0, z1 - t, x1, z1 - t);
   hedge(g, x0 + t, z0 + 0.055, x0 + t, z1 - 0.055); hedge(g, x1 - t, z0 + 0.055, x1 - t, z1 - 0.055);
   g.mat('leather', '#4a3a2a').box(cx, 0, cz, w - 0.08, 0.03, d - 0.08);
-  const n = Math.round((w - 0.14) / 0.045);
+  const n = Math.round((w - 0.14) / 0.06);
   for (let i = 0; i < n; i++) {
     const fx = x0 + 0.075 + (i * (w - 0.15)) / (n - 1), fz = cz + ((i % 2) - 0.5) * (d - 0.15) + (g.rng() - 0.5) * 0.015;
     if (Math.abs(fx - cx) < 0.05) continue;
@@ -305,7 +310,7 @@ function flowerBed(g, cx, cz, w, d, cols) {
 
 // A yew clipped to a cone, in a stone tub.
 function topiary(g, x, z, h = 0.34) {
-  g.mat('rock', COPE).lathe(x, 0, z, [[0.05, 0], [0.058, 0.02], [0.05, 0.035], [0.07, 0.1], [0.076, 0.1]], { seg: 8 });
+  g.mat(AK, COPE).lathe(x, 0, z, [[0.05, 0], [0.058, 0.02], [0.05, 0.035], [0.07, 0.1], [0.076, 0.1]], { seg: 8 });
   g.mat('leather', '#4a3a2a').cyl(x, 0.085, z, 0.066, 0.066, 0.01, { seg: 8 });
   g.mat('leather', GREENS[3]).lathe(x, 0.09, z, [[0.03, 0], [0.085, 0.045], [0.07, h * 0.5], [0.03, h * 0.86], [0.001, h]], { seg: 8 });
 }
@@ -313,12 +318,12 @@ function topiary(g, x, z, h = 0.34) {
 // A fountain: a round basin, a stem and a bowl on it, a gilded finial.
 function fountain(g, x, z, gilt) {
   g.push({ x, y: 0, z });
-  g.mat('rock', '#d6cdb8').cyl(0, 0, 0, 0.26, 0.27, 0.03, { seg: 14 });
-  g.mat('rock', COPE).lathe(0, 0.03, 0, [[0.225, 0], [0.235, 0.02], [0.22, 0.035], [0.22, 0.085], [0.236, 0.1], [0.236, 0.12], [0.195, 0.12], [0.195, 0.03]], { seg: 14 });
+  g.mat(AK, '#dccfb6').cyl(0, 0, 0, 0.26, 0.27, 0.03, { seg: 14 });
+  g.mat(AK, COPE).lathe(0, 0.03, 0, [[0.225, 0], [0.235, 0.02], [0.22, 0.035], [0.22, 0.085], [0.236, 0.1], [0.236, 0.12], [0.195, 0.12], [0.195, 0.03]], { seg: 14 });
   g.mat('glass', '#2e5266').cyl(0, 0.1, 0, 0.196, 0.196, 0.006, { seg: 14 });
-  g.mat('rock', COPE).lathe(0, 0.03, 0, [[0.05, 0], [0.05, 0.09], [0.03, 0.11], [0.024, 0.27], [0.05, 0.3], [0.11, 0.33], [0.118, 0.35], [0.1, 0.35], [0.03, 0.325]], { seg: 10 });
+  g.mat(AK, COPE).lathe(0, 0.03, 0, [[0.05, 0], [0.05, 0.09], [0.03, 0.11], [0.024, 0.27], [0.05, 0.3], [0.11, 0.33], [0.118, 0.35], [0.1, 0.35], [0.03, 0.325]], { seg: 10 });
   g.mat('glass', '#2e5266').cyl(0, 0.368, 0, 0.098, 0.098, 0.005, { seg: 10 });
-  g.mat('rock', COPE).cyl(0, 0.355, 0, 0.014, 0.022, 0.09, { seg: 6 });
+  g.mat(AK, COPE).cyl(0, 0.355, 0, 0.014, 0.022, 0.09, { seg: 6 });
   finial(g, 0, 0.445, 0, gilt, 0.8);
   g.pop();
 }
@@ -349,31 +354,41 @@ export function palace() {
   stoneWall(g, wcx, 0, wcz, ww + 0.12, ph + 0.035, wd + 0.12, { size: 1.5, quoins: false, skip: ['l'] });
   stoneWall(g, tcx, 0, tcz + 0.03, tw + 0.12, ph + 0.03, td + 0.06, { size: 1.5, quoins: false, skip: ['b'] });
   stoneWall(g, lcx, 0, (hzf + lz) / 2 + 0.02, lw, ph - 0.012, lz - hzf + 0.04, { size: 1.5, quoins: false, skip: ['b', 'r'] });
-  g.mat('rock', '#d6cdb8').box(lcx, ph - 0.012, (hzf + lz) / 2 + 0.02, lw + 0.03, 0.014, lz - hzf + 0.07);
+  g.mat(AK, '#dccfb6').box(lcx, ph - 0.012, (hzf + lz) / 2 + 0.02, lw + 0.03, 0.014, lz - hzf + 0.07);
   roundStone(g, rx, 0, rz, rr + 0.07, ph + 0.05, { size: 1.5, r1: rr + 0.03 });
   // the steps up to the door
-  g.mat('rock', COPE).box(tcx, 0, tzf + 0.1, 0.78, ph, 0.22);
-  g.mat('rock', '#d6ceba').box(tcx, 0, tzf + 0.24, 0.92, ph * 0.66, 0.2);
-  g.mat('rock', '#c9c1ad').box(tcx, 0, tzf + 0.37, 1.06, ph * 0.33, 0.2);
+  g.mat(AK, COPE).box(tcx, 0, tzf + 0.1, 0.78, ph, 0.22);
+  g.mat(AK, '#e2d6be').box(tcx, 0, tzf + 0.24, 0.92, ph * 0.66, 0.2);
+  g.mat(AK, '#d6c9b0').box(tcx, 0, tzf + 0.37, 1.06, ph * 0.33, 0.2);
+  // (and the carpet laid down them, when all else is done)
+  g.stage(ST.fit);
+  [[0.1, ph + 0.004, 0.22], [0.24, ph * 0.66 + 0.004, 0.2], [0.37, ph * 0.33 + 0.004, 0.2]].forEach(([dz, top, dd]) => {
+    g.mat('fabric', L.alt).box(tcx, 0.01, tzf + dz + 0.003, 0.3, top - 0.01, dd);
+    for (const sx of [-1, 1]) g.mat('fabric', L.trim).box(tcx + sx * 0.15, 0.01, tzf + dz + 0.004, 0.03, top - 0.009, dd);
+  });
+  g.stage(ST.base);
   // the garden's gravel, inside a stone kerb
   const gx0 = -1.92, gx1 = -0.05, gz0 = 0.6, gz1 = 1.46, gcx = (gx0 + gx1) / 2, gcz = (gz0 + gz1) / 2;
-  g.mat('rock', '#dccfae').box(gcx, 0, gcz, gx1 - gx0 - 0.04, 0.012, gz1 - gz0 - 0.04);
+  g.mat('plaster', '#e6d6b0').box(gcx, 0, gcz, gx1 - gx0 - 0.04, 0.012, gz1 - gz0 - 0.04);
+  g.box(1.47, 0, 1.1, 0.86, 0.012, 0.7);
   for (const [ax, az, bx, bz] of [[gx0, gz1, gx1, gz1], [gx0, gz0, gx0, gz1], [gx1, 1.24, gx1, gz1], [gx0, gz0, -1.4, gz0]]) {
     const len = Math.hypot(bx - ax, bz - az), n = Math.round(len / 0.2);
-    for (let i = 0; i < n; i++) g.mat('rock', pick(g, ASH)).box(ax + ((bx - ax) * (i + 0.5)) / n, 0, az + ((bz - az) * (i + 0.5)) / n, bx === ax ? 0.05 : len / n - 0.008, 0.035, bx === ax ? len / n - 0.008 : 0.05);
+    for (let i = 0; i < n; i++) g.mat(AK, pick(g, ASH)).box(ax + ((bx - ax) * (i + 0.5)) / n, 0, az + ((bz - az) * (i + 0.5)) / n, bx === ax ? 0.05 : len / n - 0.008, 0.035, bx === ax ? len / n - 0.008 : 0.05);
   }
 
   // the hall: cut stone, tall windows to the great chamber on the upper floor
   g.stage(ST.walls);
   const tall = { w: 0.2, h: 0.5, rise: 0.1 };
-  laidBox(g, hcx, ph, hcz, hw, WH, hd, { skip: ['r'], holes: [{ face: 'f', x0: tx0 - hcx, x1: hw / 2, y0: 0, y1: WH }] }, [
+  laidBox(g, hcx, ph, hcz, hw, WH, hd, { skip: ['r'], holes: [
+    { face: 'f', x0: tx0 - hcx, x1: hw / 2, y0: 0, y1: WH }, { face: 'f', x0: lx0 + 0.1 - hcx, x1: tx0 - hcx, y0: 0, y1: 0.76 }, // (behind the tower; in the shade of the arcade)
+  ] }, [
     ...bays.map((x, i) => ({ face: 'f', x: x - hcx, y: 0.95, ...tall, head: [L.main, L.alt, L.main][i] })),
-    ...bays.map((x) => ({ face: 'f', x: x - hcx, y: 0.14, w: 0.18, h: 0.46, rise: 0.09 })),
+    ...bays.map((x) => ({ face: 'f', x: x - hcx, y: 0.2, w: 0.17, h: 0.36 })),
     { face: 'l', x: -0.3, y: 0.95, ...tall, head: L.alt }, { face: 'l', x: -0.3, y: 0.22, w: 0.16, h: 0.3 },
     { face: 'b', x: -0.86, y: 1.0, w: 0.17, h: 0.36 }, { face: 'b', x: 0, y: 1.0, w: 0.17, h: 0.36 }, { face: 'b', x: 0.86, y: 1.0, w: 0.17, h: 0.36 },
     { face: 'b', x: -0.43, y: 0.26, w: 0.14, h: 0.26 }, { face: 'b', x: 0.43, y: 0.26, w: 0.14, h: 0.26 },
   ]);
-  for (const lx of [-1.2, -0.43, 0.43, 1.2]) ashButtress(g, hcx - lx, 0, hz0 - 0.02, 'b', 0.2, 1.15, 0.15);
+  for (const lx of [-1.26, -0.43, 0.43]) ashButtress(g, hcx - lx, 0, hz0 - 0.02, 'b', 0.2, 1.15, 0.15);
   ashButtress(g, hx0 - 0.02, 0, hcz - 0.56, 'l', 0.2, 1.15, 0.15);
   // the wing: the lord's own rooms
   laidBox(g, wcx, ph, wcz, ww, WH, wd, { skip: ['l'] }, [
@@ -408,14 +423,14 @@ export function palace() {
   for (const x of bays) { g.push({ x, y: ph, z: lz - lt / 2 }); voussoirs(g, aa, ahs, aa, 0.05, lt + 0.03, 0); g.pop(); }
   for (let i = 0; i <= 3; i++) {
     const x = lx0 + i * bay + (i === 0 ? 0.045 : i === 3 ? -0.03 : 0);
-    g.mat('rock', COPE).lathe(x, ph, lz - lt / 2, [[0.066, 0], [0.066, 0.03], [0.046, 0.052], [0.04, ahs - 0.07], [0.052, ahs - 0.05], [0.068, ahs - 0.028], [0.068, ahs]], { seg: 8 });
+    g.mat(AK, COPE).lathe(x, ph, lz - lt / 2, [[0.066, 0], [0.066, 0.03], [0.046, 0.052], [0.04, ahs - 0.07], [0.052, ahs - 0.05], [0.068, ahs - 0.028], [0.068, ahs]], { seg: 8 });
     g.box(x, ph + ahs - 0.006, lz - lt / 2, 0.15, 0.03, lt + 0.04);
   }
   laidWall(g, lx0 + 0.04, ph, (hzf + lz) / 2 - 0.02, 0.1, aH, lz - hzf - 0.04, { quoins: false, skip: ['b', 'r'] });
 
   // upper works: the terrace over the arcade
   g.stage(ST.upper);
-  g.mat('rock', COPE).box(lcx - 0.01, ph + aH, (hzf + lz) / 2 + 0.015, lw + 0.04, yF - ph - aH, lz - hzf + 0.05);
+  g.mat(AK, COPE).box(lcx - 0.01, ph + aH, (hzf + lz) / 2 + 0.015, lw + 0.04, yF - ph - aH, lz - hzf + 0.05);
   const bz = lz - 0.015, bx = lx0 + 0.02;
   for (let i = 0; i <= 3; i++) {
     const x = i === 3 ? lx1 - 0.035 : bx + (i * (lx1 - 0.035 - bx)) / 3;
@@ -424,7 +439,7 @@ export function palace() {
   }
   balustrade(g, bx, bz - 0.03, bx, hzf + 0.1, yF);
   // cornices under the eaves
-  g.mat('rock', COPE).box(hcx, ye - 0.045, hcz, hw + 0.07, 0.045, hd + 0.07);
+  g.mat(AK, COPE).box(hcx, ye - 0.045, hcz, hw + 0.07, 0.045, hd + 0.07);
   g.box(wcx, ye - 0.045, wcz, ww + 0.07, 0.045, wd + 0.07);
   // the gables climb above the roofs in crow steps
   for (const f of ['l', 'r']) {
@@ -441,37 +456,36 @@ export function palace() {
   laidBox(g, tcx, ye, tcz, tw, tTop - ye, td, {}, [
     { face: 'f', x: -0.1, y: 0.3, w: 0.1, h: 0.25, rise: 0.05, tk: 0.045 }, { face: 'f', x: 0.1, y: 0.3, w: 0.1, h: 0.25, rise: 0.05, tk: 0.045 },
     { face: 'l', x: 0, y: 0.3, w: 0.11, h: 0.25, rise: 0.055, tk: 0.045 }, { face: 'r', x: 0, y: 0.3, w: 0.11, h: 0.25, rise: 0.055, tk: 0.045 },
-    { face: 'b', x: 0, y: 0.3, w: 0.11, h: 0.25, rise: 0.055, tk: 0.045 },
   ]);
   for (const f of ['f', 'r', 'b', 'l']) {
     const fb = f === 'f' || f === 'b', fw = fb ? tw : td, fd = fb ? td : tw;
     g.push({ x: tcx, y: tTop, z: tcz, ry: FACE[f] });
-    for (let i = 0; i < 8; i++) g.mat('rock', i % 2 ? COPE : '#d9d0ba').box(-fw / 2 + 0.03 + (i * (fw - 0.06)) / 7, -0.075, fd / 2 + 0.025, 0.05, 0.075, 0.07);
+    for (let i = 0; i < 8; i++) g.mat(AK, i % 2 ? COPE : '#c9ba9e').box(-fw / 2 + 0.03 + (i * (fw - 0.06)) / 7, -0.075, fd / 2 + 0.025, 0.05, 0.075, 0.07);
     g.pop();
   }
-  g.mat('rock', COPE).box(tcx, tTop, tcz, tw + 0.14, 0.05, td + 0.14);
+  g.mat(AK, COPE).box(tcx, tTop, tcz, tw + 0.14, 0.05, td + 0.14);
   // the balcony over the door, on corbels, with the lord's cloth hung over its rail
   const by = yF, bzc = tzf + 0.13, bwd = 0.78;
   for (const o of [-0.34, -0.2, 0.2, 0.34])
     for (let k = 0; k < 3; k++) {
       const dk = 0.2 * (1 - k * 0.3);
-      g.mat('rock', k % 2 ? '#d9d0ba' : COPE).box(tcx + o, by - 0.05 - 0.045 * (k + 1), tzf + dk / 2 - 0.01, 0.06, 0.043, dk);
+      g.mat(AK, k % 2 ? '#c9ba9e' : COPE).box(tcx + o, by - 0.05 - 0.045 * (k + 1), tzf + dk / 2 - 0.01, 0.06, 0.043, dk);
     }
-  g.mat('rock', COPE).box(tcx, by - 0.05, bzc - 0.01, bwd, 0.05, 0.28);
+  g.mat(AK, COPE).box(tcx, by - 0.05, bzc - 0.01, bwd, 0.05, 0.28);
   for (const sx of [-1, 1]) {
     post(g, tcx + sx * (bwd / 2 - 0.035), by, bzc + 0.095, 0.19, L.trim);
     balustrade(g, tcx + sx * (bwd / 2 - 0.035), bzc + 0.065, tcx + sx * (bwd / 2 - 0.035), tzf + 0.03, by, { rail: COPE });
   }
   balustrade(g, tcx - bwd / 2 + 0.065, bzc + 0.095, tcx + bwd / 2 - 0.065, bzc + 0.095, by, { rail: COPE });
   g.stage(ST.fit);
-  g.mat('fabric', L.main).box(tcx, by - 0.13, bzc + 0.128, 0.34, 0.3, 0.006);
-  g.mat('fabric', L.trim).box(tcx, by - 0.13, bzc + 0.132, 0.36, 0.035, 0.006);
+  g.mat('fabric', L.main).box(tcx, by - 0.075, bzc + 0.128, 0.34, 0.245, 0.006);
+  g.mat('fabric', L.trim).box(tcx, by - 0.075, bzc + 0.132, 0.36, 0.035, 0.006);
   g.box(tcx, by + 0.125, bzc + 0.132, 0.36, 0.035, 0.006);
   g.box(tcx, by + 0.15, bzc + 0.105, 0.34, 0.008, 0.06);
-  g.mat('paint', L.trim).box(tcx, by - 0.04, bzc + 0.134, 0.1, 0.1, 0.006, { rz: Math.PI / 4 });
+  g.mat('paint', L.trim).box(tcx, by - 0.01, bzc + 0.134, 0.085, 0.085, 0.006, { rz: Math.PI / 4 });
   // the turret's upper lift, and the ring of corbels under its spire
   g.stage(ST.upper);
-  g.mat('rock', COPE).cyl(rx, 1.2, rz, rr + 0.022, rr + 0.022, 0.035, { seg: 18 });
+  g.mat(AK, COPE).cyl(rx, 1.2, rz, rr + 0.022, rr + 0.022, 0.035, { seg: 18 });
   roundAshlar(g, rx, 1.235, rz, rr, rTop - 1.235, { holes: sh });
   for (const [a, y] of slits) {
     g.push({ x: rx, y: 0, z: rz, ry: a });
@@ -480,33 +494,33 @@ export function palace() {
   }
   for (let i = 0; i < 16; i++) {
     const a = (i * TAU) / 16;
-    g.mat('rock', i % 2 ? COPE : '#d9d0ba').box(rx + Math.sin(a) * (rr + 0.022), rTop - 0.075, rz + Math.cos(a) * (rr + 0.022), 0.05, 0.075, 0.085, { ry: a });
+    g.mat(AK, i % 2 ? COPE : '#c9ba9e').box(rx + Math.sin(a) * (rr + 0.022), rTop - 0.075, rz + Math.cos(a) * (rr + 0.022), 0.05, 0.075, 0.085, { ry: a });
   }
-  g.mat('rock', COPE).cyl(rx, rTop, rz, rr + 0.065, rr + 0.065, 0.045, { seg: 20 });
+  g.mat(AK, COPE).cyl(rx, rTop, rz, rr + 0.065, rr + 0.065, 0.045, { seg: 20 });
   // the wing's oriel: a glazed bay on a corbel, under a cap of slates
   const ox = wcx, oy = yF + 0.1, oz = wzf + 0.045, or = 0.2, oh = 0.5, oap = or * Math.cos(Math.PI / 8);
-  g.mat('rock', COPE).lathe(ox, oy - 0.21, oz, [[0.035, 0], [0.06, 0.05], [0.11, 0.1], [0.19, 0.17], [0.215, 0.18], [0.215, 0.21]], { seg: 8, ry: Math.PI / 8 });
-  g.mat('rock', ASH[2]).cyl(ox, oy, oz, or, or, oh, { seg: 8, ry: Math.PI / 8 });
-  g.mat('rock', COPE).cyl(ox, oy + oh - 0.045, oz, or + 0.014, or + 0.014, 0.045, { seg: 8, ry: Math.PI / 8 });
+  g.mat(AK, COPE).lathe(ox, oy - 0.21, oz, [[0.035, 0], [0.06, 0.05], [0.11, 0.1], [0.19, 0.17], [0.215, 0.18], [0.215, 0.21]], { seg: 8, ry: Math.PI / 8 });
+  g.mat(AK, ASH[2]).cyl(ox, oy, oz, or, or, oh, { seg: 8, ry: Math.PI / 8 });
+  g.mat(AK, COPE).cyl(ox, oy + oh - 0.045, oz, or + 0.014, or + 0.014, 0.045, { seg: 8, ry: Math.PI / 8 });
   g.cyl(ox, oy + 0.1, oz, or + 0.012, or + 0.012, 0.028, { seg: 8, ry: Math.PI / 8 });
   g.stage(ST.fit);
   [-1, 0, 1].forEach((k, i) => {
     g.push({ x: ox, y: oy, z: oz, ry: (k * Math.PI) / 4 });
     g.mat('glass', '#ffffff').box(0, 0.14, oap + 0.002, 0.105, 0.3, 0.006);
-    g.mat('rock', LEAD).box(0, 0.14, oap + 0.006, 0.013, 0.3, 0.008);
+    g.mat(AK, LEAD).box(0, 0.14, oap + 0.006, 0.013, 0.3, 0.008);
     g.box(0, 0.33, oap + 0.006, 0.105, 0.013, 0.008);
-    for (const sx of [-1, 1]) g.mat('rock', COPE).box(sx * 0.064, 0.13, oap + 0.004, 0.022, 0.32, 0.014);
+    for (const sx of [-1, 1]) g.mat(AK, COPE).box(sx * 0.064, 0.13, oap + 0.004, 0.022, 0.32, 0.014);
     g.mat('paint', [L.alt, L.main, L.alt][i]).box(0, 0.022, oap + 0.003, 0.1, 0.07, 0.006);
     g.mat('paint', L.trim).box(0, 0.035, oap + 0.007, 0.042, 0.042, 0.005, { rz: Math.PI / 4 });
     g.pop();
   });
   g.push({ x: ox, y: oy + oh, z: oz, ry: Math.PI / 8 });
-  coneRoof(g, 0, 0, 0, or + 0.02, 0.36, 'shingle', { tint: L.roof, n: 8, over: 0.03, finial: L.trim });
+  coneRoof(g, 0, 0, 0, or + 0.02, 0.26, 'shingle', { tint: L.roof, n: 8, over: 0.03, finial: L.trim });
   g.pop();
   // dormers in cut stone, standing on the wall-head
   for (const x of bays) {
     const fz = hzf + 0.012, dwd = 0.3, dht = 0.34;
-    g.stage(ST.upper).mat('rock', ASH[1]).box(x, ye - 0.02, fz - 0.18, dwd, dht + 0.02, 0.36);
+    g.stage(ST.upper).mat(AK, ASH[1]).box(x, ye - 0.02, fz - 0.18, dwd, dht + 0.02, 0.36);
     crossWin(g, x, ye + 0.07, fz + 0.002, 'f', 0.13, 0.19);
     g.push({ x, y: ye + dht, z: fz + 0.012 });
     crowGable(g, dwd, 0.2, { t: 0.07, steps: 2, ext: 0.03, finial: L.trim });
@@ -530,7 +544,7 @@ export function palace() {
   stack(g, 0.3, cy0, hcz, 0.3, 0.2, cH, 3);
   g.stage(ST.walls);
   laidWall(g, wx1 + 0.05, 0, -0.1, 0.14, ye + 0.02, 0.36, { quoins: false, skip: ['l'] });
-  g.mat('rock', COPE).box(wx1 + 0.04, ye + 0.02, -0.1, 0.17, 0.03, 0.4, { rz: 0.5 });
+  g.mat(AK, COPE).box(wx1 + 0.04, ye + 0.02, -0.1, 0.17, 0.03, 0.4, { rz: 0.5 });
   stack(g, wx1 - 0.04, ye - 0.08, -0.1, 0.2, 0.28, 0.98, 2);
 
   // arms and colours
@@ -539,10 +553,9 @@ export function palace() {
   for (const sx of [-1, 1]) wallBanner(g, tcx + sx * 0.29, ph + 1.6, tzf + 0.046, 'f', 0.12, 0.56, { color: sx < 0 ? L.main : L.alt, trim: L.trim, emblem: 'diamond' });
   [[L.alt, L.trim, 'pale'], [L.main, L.trim, 'fess']].forEach(([field, charge, kind], i) =>
     heaterShield(g, lx0 + (i + 1) * bay, ph + 0.68, lz + 0.024, 'f', 0.13, { field, charge, kind }));
-  heaterShield(g, wcx, ye + 0.42, wzf + 0.03, 'f', 0.16, { field: L.trim, charge: L.main, kind: 'chief' });
+  heaterShield(g, wcx, ye + 0.5, wzf + 0.03, 'f', 0.15, { field: L.trim, charge: L.main, kind: 'chief' });
   heaterShield(g, hx0 - 0.03, ye + 0.5, hcz, 'l', 0.17, { field: L.main, charge: L.trim, kind: 'pale' });
   wallBanner(g, wx1 + 0.046, ph + 1.5, 0.42, 'r', 0.14, 0.6, { color: L.main, trim: L.trim, emblem: 'disc' });
-  wallBanner(g, hcx + 0.43, ph + 0.95, hz0 - 0.046, 'b', 0.16, 0.56, { color: L.alt, trim: L.trim, emblem: 'disc' });
 
   // the garden: four beds round a fountain, and yews in tubs before the wing
   const fl = [['#e23a34', '#fbf6ea'], ['#f6c832', '#e86a9a'], ['#fbf6ea', '#7a5ac8'], ['#e23a34', '#f6c832']];
@@ -562,7 +575,7 @@ export function palace() {
 export function chapel() {
   const g = new Geo(322), L = LIV;
   const ph = 0.08, cx = 0.34, nw = 0.9, zf = 0.56, zb = -0.52, nd = zf - zb, cz = (zf + zb) / 2, WH = 0.95, ye = ph + WH, rise = 0.84;
-  const tx = -0.2, tz = 0.4, tw = 0.4, tH = 1.36; // the bell turret
+  const tx = -0.2, tz = 0.4, tw = 0.4, tH = 1.28; // the bell turret
   const ar = 0.34, az = zb - 0.04, aH = 0.76; // the apse
   const dw = 0.3, dh = 0.56, dr = 0.17, rose = 0.18;
   const glass = [L.main, L.alt, L.trim];
@@ -605,21 +618,23 @@ export function chapel() {
   g.stage(ST.upper);
   for (const f of ['f', 'b']) {
     g.push({ x: cx, y: ye, z: f === 'f' ? zf : zb, ry: FACE[f] });
-    g.mat('plaster', MORTAR).poly([V(-nw / 2, 0, -0.005), V(nw / 2, 0, -0.005), V(0, rise, -0.005)]);
-    laid(g, nw, rise, { gable: true, rubble: true, holes: f === 'f' ? [{ r: rose + 0.02, cx: 0, cy: 0 }] : [] });
-    const sl = Math.hypot(nw / 2 + 0.05, rise + 0.09);
+    // (the gable stands a hand higher than the roof behind it, and the coping lies on that)
+    const gw = nw + 0.14, gr = rise + 0.13, sl = Math.hypot(gw / 2, gr);
+    g.mat('plaster', MORTAR).poly([V(-gw / 2, 0, -0.005), V(gw / 2, 0, -0.005), V(0, gr, -0.005)]);
+    g.poly([V(gw / 2, 0, -0.1), V(-gw / 2, 0, -0.1), V(0, gr, -0.1)]);
+    laid(g, gw, gr, { gable: true, rubble: true, holes: f === 'f' ? [{ r: rose + 0.02, cx: 0, cy: 0 }] : [] });
     for (const sx of [-1, 1]) {
       for (let i = 0; i < 5; i++) {
-        const k0 = i / 5, k1 = (i + 1) / 5 - 0.008 / sl, at = (k) => V(sx * (nw / 2 + 0.05) * (1 - k), -0.02 + (rise + 0.09) * k + 0.035, -0.05);
-        g.mat('rock', i % 2 ? DRESSED : '#e6dfcc').beam(at(k0), at(k1), 0.055, 0.15);
+        const k0 = i / 5, k1 = (i + 1) / 5 - 0.008 / sl, at = (k) => V(sx * (gw / 2 + 0.02) * (1 - k), gr * k + 0.012, -0.05);
+        g.mat('rock', i % 2 ? DRESSED : '#e6dfcc').beam(at(k0), at(k1), 0.05, 0.16);
       }
-      g.mat('rock', DRESSED).box(sx * (nw / 2 + 0.035), -0.07, -0.05, 0.1, 0.09, 0.15);
+      g.mat('rock', DRESSED).box(sx * (gw / 2 - 0.015), -0.07, -0.05, 0.1, 0.1, 0.16);
     }
-    g.mat('rock', '#e6dfcc').box(0, rise + 0.04, -0.05, 0.12, 0.09, 0.15);
+    g.mat('rock', '#e6dfcc').box(0, gr - 0.02, -0.05, 0.12, 0.09, 0.16);
     if (f === 'f') {
       // a stone cross on the gable
-      g.mat('rock', '#e6dfcc').box(0, rise + 0.13, -0.05, 0.04, 0.2, 0.04);
-      g.box(0, rise + 0.23, -0.05, 0.13, 0.04, 0.04);
+      g.mat('rock', '#e6dfcc').box(0, gr + 0.07, -0.05, 0.04, 0.2, 0.04);
+      g.box(0, gr + 0.17, -0.05, 0.13, 0.04, 0.04);
     }
     g.pop();
   }
@@ -630,7 +645,7 @@ export function chapel() {
     g.mat('paint', glass[k % 2]).cyl(0, 0, 0, 0.042, 0.042, 0.004, { x: Math.sin(a) * 0.105, y: Math.cos(a) * 0.105, z: 0.011, rx: HP, seg: 8 });
   }
   g.mat('paint', GOLD).cyl(0, 0, 0, 0.046, 0.046, 0.004, { x: 0, y: 0, z: 0.012, rx: HP, seg: 10 });
-  g.mat('rock', LEAD);
+  g.mat(AK, LEAD);
   for (let k = 0; k < 4; k++) g.box(0, -rose, 0.012, 0.012, 2 * rose, 0.012, { rz: (k * Math.PI) / 4 + Math.PI / 8 });
   g.torus(0, 0, 0.012, 0.055, 0.008, { seg: 12, tubeSeg: 4 });
   g.stage(ST.upper).mat('rock', '#e6dfcc').torus(0, 0, 0.014, rose + 0.012, 0.03, { seg: 20, tubeSeg: 6 });
@@ -652,31 +667,30 @@ export function chapel() {
   g.stage(ST.fit);
   bell(g, tx, yb + 0.1, tz, 0.085);
   g.mat('iron', '#2e2f33').box(tx, yb + 0.2, tz, 0.012, 0.1, 0.012);
-  const ys = yb + 0.04 + bh + 0.073, sr = (tw / 2 + 0.035) / Math.cos(Math.PI / 8), sRise = 0.72;
+  const ys = yb + 0.04 + bh + 0.073, sr = (tw / 2 + 0.035) / Math.cos(Math.PI / 8), sRise = 0.62;
   g.stage(ST.upper).mat('rock', '#e6dfcc').box(tx, ys, tz, tw + 0.09, 0.035, tw + 0.09);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     g.mat('rock', DRESSED).box(tx + sx * (tw / 2 - 0.005), ys + 0.035, tz + sz * (tw / 2 - 0.005), 0.07, 0.05, 0.07);
     g.cyl(tx + sx * (tw / 2 - 0.005), ys + 0.085, tz + sz * (tw / 2 - 0.005), 0.001, 0.046, 0.13, { seg: 4, ry: Math.PI / 4 });
   }
 
-  // roofs: slates on the nave and the apse, the spire in the livery's colour, a gilded cross on top of it
-  const SLATE = '#8d98ae';
-  gableRoof(g, cx, ye, cz, nd - 0.16, nw, rise, { key: 'shingle', tint: SLATE, ry: HP, over: 0.06, overG: 0 });
-  coneRoof(g, cx, ph + aH + 0.035, az, ar + 0.03, 0.5, 'shingle', { tint: SLATE, n: 10, over: 0.03 });
+  // roofs: red tile on the nave and the apse, the spire slated in the livery's colour, a gilded cross on top of it
+  gableRoof(g, cx, ye, cz, nd - 0.16, nw, rise, { key: 'roofTile', ry: HP, over: 0.06, overG: 0 });
+  coneRoof(g, cx, ph + aH + 0.035, az, ar + 0.03, 0.5, 'roofTile', { n: 10, over: 0.03 });
   g.push({ x: tx, y: ys + 0.035, z: tz, ry: Math.PI / 8 });
   coneRoof(g, 0, 0, 0, sr, sRise, 'shingle', { tint: L.roof, n: 8, over: 0.0 });
   g.pop();
   const yc = ys + 0.035 + sRise;
   g.stage(ST.fit).mat('paint', GOLD).cyl(tx, yc - 0.03, tz, 0.014, 0.034, 0.07, { seg: 8 });
   g.sphere(tx, yc + 0.06, tz, 0.032, { seg: 8, rings: 6 });
-  g.box(tx, yc + 0.08, tz, 0.03, 0.24, 0.03);
-  g.box(tx, yc + 0.2, tz, 0.15, 0.03, 0.03);
+  g.box(tx, yc + 0.08, tz, 0.03, 0.22, 0.03);
+  g.box(tx, yc + 0.19, tz, 0.14, 0.03, 0.03);
 
   // the livery on the turret, and the yard: graves, a bed of herbs, a bench by the door
   wallBanner(g, tx, ph + tH - 0.06, tz + tw / 2 + 0.046, 'f', 0.14, 0.5, { color: L.main, trim: L.trim, emblem: 'bar' });
   const grave = (x, z, ry, kind) => {
     g.push({ x, y: 0, z, ry });
-    g.mat('leather', '#5c7a3a').sphere(0, 0, 0.13, 0.1, { sy: 0.3, sz: 1.5, seg: 7, rings: 4 });
+    g.mat('leather', kind ? '#6b5a40' : '#4f7a34').sphere(0, -0.01, 0.14, 0.062, { sy: 0.55, sz: 1.8, seg: 8, rings: 5 });
     if (kind) {
       g.mat('rock', STONES[3]).box(0, 0, 0, 0.045, 0.26, 0.04);
       g.box(0, 0.15, 0, 0.15, 0.042, 0.038);
@@ -689,6 +703,9 @@ export function chapel() {
   grave(-0.72, -0.62, 0.12, 1); grave(-0.42, -0.7, -0.1, 0); grave(-0.7, -0.2, 0.05, 0); grave(-0.4, -0.28, -0.06, 1);
   fence(g, V(-0.94, 0, -0.92), V(-0.94, 0, 0.1), { h: 0.2 });
   fence(g, V(-0.94, 0, -0.92), V(-0.16, 0, -0.92), { h: 0.2 });
+  // a yew in the churchyard
+  g.mat('bark').rod(V(-0.68, 0, 0.14), V(-0.68, 0.12, 0.14), 0.02, 0.016, { seg: 6 });
+  g.mat('leather', '#1f4a1c').lathe(-0.68, 0.08, 0.14, [[0.05, 0], [0.13, 0.06], [0.135, 0.15], [0.1, 0.2], [0.11, 0.28], [0.06, 0.4], [0.055, 0.45], [0.001, 0.54]], { seg: 8 });
   // herbs
   const hx = -0.68, hz = 0.62, hbw = 0.44, hbd = 0.3;
   g.mat('planks', GREY);
@@ -697,7 +714,7 @@ export function chapel() {
   g.mat('leather', '#4a3a2a').box(hx, 0, hz, hbw - 0.02, 0.03, hbd - 0.02);
   for (let i = 0; i < 12; i++) {
     const fx = hx - hbw / 2 + 0.05 + (i % 4) * ((hbw - 0.1) / 3), fz = hz - hbd / 2 + 0.055 + Math.floor(i / 4) * ((hbd - 0.11) / 2);
-    g.mat('leather', pick(g, ['#5a9a38', '#6aa848', '#44822c', '#7aa46a'])).sphere(fx, 0.04, fz, 0.03, { sy: 0.85, seg: 5, rings: 3 });
+    g.mat('leather', pick(g, ['#5a9a38', '#6aa848', '#44822c', '#7aa46a'])).sphere(fx, 0.04, fz, 0.03 + g.rng() * 0.012, { sy: 0.85, seg: 6, rings: 4 });
     if (i % 3 !== 1) g.mat('leather', ['#8a6ac8', '#fbf6ea', '#e8d060'][Math.floor(i / 4)]).sphere(fx + 0.006, 0.07, fz, 0.014, { seg: 5, rings: 3 });
   }
   return { parts: g.build({ grime: 0.25 }), height: yc, smoke: null };

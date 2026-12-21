@@ -1853,12 +1853,12 @@ export class View {
     if (a >= 0 && st.ranged) {
       // the arm is wound down, let go, flies up against the bar, and is wound down again
       if (a < at) want = -0.1 * (a / at);
-      else { const k = (a - at) / (1 - at); want = k < 0.1 ? (k / 0.1) * 1.72 : 1.72 * Math.max(0, 1 - (k - 0.1) / 0.75) ** 1.6; }
+      else { const k = (a - at) / (1 - at); want = k < 0.1 ? (k / 0.1) * 2.05 : 2.05 * Math.max(0, 1 - (k - 0.1) / 0.75) ** 1.6; }
       v.swing = a >= at && (a - at) / (1 - at) < 0.1 ? want : v.swing + (want - v.swing) * Math.min(1, dt * 9);
     } else if (a >= 0) {
       // the beam is hauled back, swung into the gate, and swings back
-      if (a < at) want = 0.3 * (a / at) ** 0.7;
-      else { const k = (a - at) / (1 - at); want = k < 0.16 ? 0.3 - (k / 0.16) * 0.62 : -0.32 * Math.max(0, 1 - (k - 0.16) / 0.6); }
+      if (a < at) want = 0.2 * (a / at) ** 0.7;
+      else { const k = (a - at) / (1 - at); want = k < 0.16 ? 0.2 - (k / 0.16) * 0.4 : -0.2 * Math.max(0, 1 - (k - 0.16) / 0.6); }
       v.swing = want;
     } else v.swing += (0 - v.swing) * Math.min(1, dt * 3);
     v.arm.rotation.x = v.swing;

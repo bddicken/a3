@@ -153,8 +153,8 @@ export const BUILDINGS = {
   },
   siegeshop: {
     name: 'Siege Workshop', short: 'Siege shop', w: 3, h: 2, cost: { plank: 6, stone: 4 }, buildTime: 24,
-    worker: 'carpenter', engines: true,
-    desc: 'Builds siege engines from the planks and iron in your stores: catapults to throw down walls and towers from out of bowshot, rams to break gates.',
+    worker: 'carpenter', engines: true, accept: ['plank', 'iron'],
+    desc: 'Builds siege engines of planks and iron: catapults to throw down walls and towers from out of bowshot, rams to break gates.',
   },
   // ---- town and defence
   school: {
@@ -191,18 +191,18 @@ export const BUILDINGS = {
     desc: 'A gate in the wall. Your own people pass through it; an enemy has to break it down. Can be set into a wall already standing.',
   },
   walltower: {
-    name: 'Wall Tower', short: 'Tower', w: 1, h: 1, cost: { plank: 2, stone: 6 }, buildTime: 18, hp: 460, ring: true, tower: true,
-    shoot: { range: 9.5, period: 1.25, power: 54, speed: 14, h: 3.1 },
+    name: 'Wall Tower', short: 'Tower', w: 1, h: 1, cost: { plank: 3, stone: 8 }, buildTime: 20, hp: 460, ring: true, tower: true,
+    shoot: { range: 9.5, period: 1.6, power: 52, speed: 14, h: 3.1 },
     desc: 'A tower on the wall. Its archers shoot at any enemy within nine tiles. Can be raised on a wall already standing.',
   },
   bastion: {
-    name: 'Great Tower', short: 'Great tower', w: 2, h: 2, cost: { plank: 5, stone: 12 }, buildTime: 30, hp: 780, ring: true, tower: true,
-    shoot: { range: 11, period: 0.9, power: 56, speed: 15, h: 3.8 },
+    name: 'Great Tower', short: 'Great tower', w: 2, h: 2, cost: { plank: 6, stone: 16 }, buildTime: 32, hp: 780, ring: true, tower: true,
+    shoot: { range: 11, period: 1.15, power: 54, speed: 15, h: 3.8 },
     desc: 'A great round tower for a corner of the wall: thicker, taller, and its archers shoot further and faster.',
   },
   keep: {
-    name: 'Keep', w: 3, h: 3, cost: { plank: 12, stone: 26 }, buildTime: 60, hp: 1300, keep: true, tower: true,
-    shoot: { range: 11.5, period: 0.7, power: 58, speed: 15, h: 5.0 },
+    name: 'Keep', w: 3, h: 3, cost: { plank: 14, stone: 30 }, buildTime: 70, hp: 1300, keep: true, tower: true,
+    shoot: { range: 11.5, period: 0.95, power: 56, speed: 15, h: 5.0 },
     desc: 'The heart of a castle, and the last of it to fall. Its archers command everything within eleven tiles.',
   },
   palace: {
@@ -790,7 +790,8 @@ export class World {
     if (!this.inb(x, z) || !this.seenAt(x, z)) return false;
     const i = this.idx(x, z), old = this.buildingAt(x, z);
     if (old) { if (def.wall || !old.def.wall || old.team) return false; }
-    else if (this.ground[i] >= GROUND.WATER || this.rockAt[i] || this.propAt[i] || this.treeAt[i] || this.fieldAt[i]) return false;
+    else if (this.ground[i] >= GROUND.WATER || this.rockAt[i] || this.propAt[i] || this.fieldAt[i]) return false;
+    else if (this.treeAt[i] && this.trees.get(this.treeAt[i] - 1).reserved) return false; // (a tree in the way is cleared, unless the woodcutter is at it this minute)
     else if (this.road[i] && (!def.gate || !this.canRemoveRoad(x, z))) return false;
     let lo = Infinity, hi = -Infinity;
     for (let dz = 0; dz <= 1; dz++) for (let dx = 0; dx <= 1; dx++) { const h = this.hv[(z + dz) * (N + 1) + x + dx]; lo = Math.min(lo, h); hi = Math.max(hi, h); }
@@ -849,8 +850,8 @@ export class World {
   walledIn(team = 0) {
     const key = `_in${team}`;
     let m = this[key];
-    if (m && m.rev === this.fortRev) return m;
-    m = this[key] = new Uint8Array(N * N); m.rev = this.fortRev;
+    if (m && m.rev === this.fortRev && m.rocks === this.rocks.size) return m;
+    m = this[key] = new Uint8Array(N * N); m.rev = this.fortRev; m.rocks = this.rocks.size;
     const shut = (x, z) => this.shutAt(x, z, team);
     const open = new Uint8Array(N * N), todo = [];
     const visit = (x, z) => { const i = z * N + x; if (!open[i] && !shut(x, z)) { open[i] = 1; todo.push(i); } };
@@ -874,7 +875,7 @@ export class World {
   // island the sea closes nothing: whoever comes, comes over it.)
   shutAt(x, z, team = 0) {
     const g = this.ground[z * N + x];
-    return g === GROUND.ROCK || (g === GROUND.WATER && this.inland) || !!this.ringAt(x, z, team, true);
+    return g === GROUND.ROCK || (g === GROUND.WATER && this.inland) || !!this.rockAt[z * N + x] || !!this.ringAt(x, z, team, true); // (a boulder closes the way as well, for as long as nobody quarries it)
   }
   // Does a building stand wholly inside a closed ring of its own side's walls? (The keep counts as its own wall.)
   enclosed(b) {
@@ -951,6 +952,13 @@ export class World {
     // a gate or a tower set into a wall takes its place (half the wall's stone comes back, as for any pulling down)
     const old = small ? this.buildingAt(x, z) : null;
     if (old) this.demolish(old);
+    if (small && this.treeAt[z * N + x]) {
+      // a tree where the wall is to run comes down to make way
+      const t = this.trees.get(this.treeAt[z * N + x] - 1);
+      this.trees.delete(t.id); this.treeAt[z * N + x] = 0;
+      t.fallDir = 0; t.limb = 1; t.taken = true;
+      if (!instant) this.events.push({ type: 'treeFall', tree: t });
+    }
     const b = {
       id: this.nextId++, type, def, x, z, w: def.w, h: def.h,
       cx: x + def.w / 2, cz: z + def.h / 2,
@@ -1097,16 +1105,22 @@ export class World {
 
   // Siege workshop: an engine, from the planks and iron in store. It takes the carpenter a while; then it rolls
   // out to be commanded like a squad. (Only where there is an enemy to take it to.)
-  canBuildEngine(kind) {
-    const e = ENGINES[kind];
-    return !!e && !!this.battle && Object.entries(e.cost).every(([r, n]) => this.stock[r] - this.stockRes[r] >= n);
-  }
+  // (Asked for, an engine is brought its planks and iron by the carriers as a building site is, ahead of the
+  // workshops: it need not wait for the stores to fill. One at a time; asking for none calls it off.)
+  canBuildEngine(kind) { return !!ENGINES[kind] && !!this.battle; }
   buildEngine(b, kind) {
-    if (b.state !== 'done' || !b.def.engines || b.making || !b.staffed || !this.canBuildEngine(kind)) return false;
-    for (const [r, n] of Object.entries(ENGINES[kind].cost)) this.stock[r] -= n;
+    if (b.state !== 'done' || !b.def.engines || b.team) return false;
+    if (!kind) { if (!b.making || b.work > 0) return false; b.making = null; return true; }
+    if (b.making || !this.canBuildEngine(kind)) return false;
     b.making = kind; b.work = 0;
     this.sfx('click', b.cx, b.cz);
     return true;
+  }
+  // What an engine in hand still lacks of each thing it is made of.
+  engineLacks(b) {
+    const out = {};
+    for (const [r, n] of Object.entries(ENGINES[b.making]?.cost || {})) if ((b.inp[r] || 0) < n) out[r] = n - (b.inp[r] || 0);
+    return out;
   }
 
   // --- hunger: everyone gets peckish in time and walks to the inn for a meal ---
@@ -1616,6 +1630,13 @@ export class World {
           let need = b.def.cost[res] - b.delivered[res] - b.incoming[res];
           if (need > 0 && starved && had(res)) { urgent.push({ b, res, since: since('site') }); starved = false; need--; }
           while (need-- > 0) needs.push({ b, res, tier: 1 });
+        }
+      } else if (b.def.engines) {
+        // the siege workshop: what the engine in hand is made of, and nothing when there is none
+        for (const [res, n] of Object.entries(ENGINES[b.making]?.cost || {})) {
+          let need = n - b.inp[res] - b.incoming[res];
+          if (need > 0 && !b.incoming[res] && had(res)) { urgent.push({ b, res, since: since('in ' + res) }); need--; } // (one load at a time is asked for at once: it is not left waiting behind the workshops' own wants)
+          while (need-- > 0) needs.push({ b, res, tier: 1.2 });
         }
       } else if (b.def.accept) {
         let have = 0;
@@ -2288,9 +2309,10 @@ export class World {
       if (d.ring) continue;
       if (d.engines) {
         // the siege workshop: the engine in hand is finished and rolled out
-        b.active = !!b.making && b.staffed;
-        if (b.active && (b.work += dt) >= 45) {
+        b.active = !!b.making && b.staffed && !Object.keys(this.engineLacks(b)).length;
+        if (b.active && (b.work += dt) >= ENGINES[b.making].time) {
           b.work = 0;
+          for (const [r, n] of Object.entries(ENGINES[b.making].cost)) b.inp[r] -= n;
           this.battle.enlist(b.making, b);
           this.engines = (this.engines || 0) + 1;
           this.note(`A ${ENGINES[b.making].name.toLowerCase()} is ready at the siege workshop`, b.cx, b.cz + 2, 'good');

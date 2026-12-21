@@ -39,8 +39,8 @@ function batter(g, cx, y0, cz, w, d, h, out, size = 1.5) {
   }
   const n = Math.max(2, Math.round(h / 0.14));
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let i = 0; i < n; i++) {
-    const at = (k) => V(cx + sx * (w / 2 + out * (1 - k) - 0.05), y0 + h * k, cz + sz * (d / 2 + out * (1 - k) - 0.05));
-    const s = i % 2 ? 0.17 : 0.2;
+    const s = i % 2 ? 0.17 : 0.2, in_ = s / 2 - 0.022;
+    const at = (k) => V(cx + sx * (w / 2 + out * (1 - k) - in_), y0 + h * k, cz + sz * (d / 2 + out * (1 - k) - in_));
     g.mat('rock', i % 2 ? DRESSED : '#cfc7b2').beam(at(i / n), at((i + 1) / n - 0.012 / h), s, s);
   }
 }
@@ -276,7 +276,7 @@ export function keep() {
   }
   // watch fires, and the garrison's stores in the yard
   brazier(g, -tx, blT + 0.04, tzb, 1.1);
-  for (const sx of [-1, 1]) brazier(g, sx * 0.68, 0, ff + 0.08, 1.05);
+  for (const sx of [-1, 1]) brazier(g, sx * 0.68, 0, ff + 0.04, 1.05);
   barrel(g, 1.02, 0, 1.2); barrel(g, 1.19, 0, 1.3, { s: 0.9 });
   crate(g, 1.3, 0, 1.08, { ry: 0.3, s: 0.85 });
   shot(g, -1.1, 0, 1.2, 0.045);
@@ -291,7 +291,7 @@ export function bastion() {
   const g = new Geo(312);
   const { main: MAIN, trim: TRIM, alt: ALT, roof: ROOF } = LIV;
   // the drum: 0.95 at the foot and never under 0.9 below the wall-walks that meet it, whichever way they come
-  const R0 = 0.94, Ra = 0.906, hF = 0.4, R1 = 0.9, hA = 2.0, R2 = 0.87, yB = 2.86, yC = 3.555, out = 0.09;
+  const R0 = 0.94, Ra = 0.914, hF = 0.4, R1 = 0.908, hA = 2.0, R2 = 0.87, yB = 2.86, yC = 3.555, out = 0.09;
   const rAt = (y) => (y < hF ? R0 + (Ra - R0) * (y / hF) : y < hA ? Ra + (R1 - Ra) * ((y - hF) / (hA - hF)) : R2);
   const E = Math.PI / 8; // slits low down stand between the eight ways a wall may come
   const low = [[E, 0.5], [3 * E, 0.85], [5 * E, 1.2], [7 * E, 1.55], [-E, 1.2], [-3 * E, 1.55], [-5 * E, 0.5], [-7 * E, 0.85]];
@@ -356,10 +356,11 @@ export function bastion() {
     for (const sx of [-1, 1]) g.box(sx * 0.075, 0, dz - 0.015, 0.028, 0.2, 0.03, { grain: 1 });
     g.box(0, 0.185, dz - 0.015, 0.18, 0.028, 0.032, { grain: 0 });
     g.box(0, 0, dz - 0.015, 0.18, 0.026, 0.036, { grain: 0 });
-    g.mat('plaster', '#f4e2b8').box(0, 0.02, dz - 0.14, 0.15, 0.25, 0.24);
+    g.mat('plaster', '#f4e2b8').box(0, 0.02, dz - 0.14, 0.15, 0.15, 0.24);
+    g.box(0, 0.117, dz - 0.14, 0.105, 0.105, 0.24, { rz: Math.PI / 4 });
     g.stage(ST.roof);
-    for (const sx of [-1, 1]) g.mat('shingle', shade(ROOF, 0.86)).box(sx * 0.058, 0.2, dz - 0.13, 0.15, 0.016, 0.34, { rz: -sx * 0.82, grain: 2 });
-    g.mat('paint', TRIM).sphere(0, 0.3, dz + 0.03, 0.016, { seg: 6, rings: 4 });
+    for (const sx of [-1, 1]) g.mat('shingle', shade(ROOF, 0.86)).box(sx * 0.06, 0.2, dz - 0.13, 0.17, 0.018, 0.36, { rz: -sx * 0.82, grain: 2 });
+    g.mat('paint', TRIM).sphere(0, 0.285, dz + 0.045, 0.016, { seg: 6, rings: 4 });
     g.stage(ST.fit).mat('glass', '#ffffff').box(0, 0.03, dz - 0.012, 0.12, 0.15, 0.008);
     g.mat('wood', OAK).box(0, 0.03, dz - 0.008, 0.012, 0.15, 0.01, { grain: 1 });
     g.pop();
