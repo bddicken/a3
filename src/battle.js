@@ -344,6 +344,11 @@ export class Battle {
     return s.by;
   }
 
+  // How many tiles a squad would have to walk to get at another (Infinity if there is no way).
+  stepsTo(s, o) {
+    const w = this.w, p = w.findPath(Math.floor(s.cx), Math.floor(s.cz), Math.floor(o.cx), Math.floor(o.cz), true, this.margin);
+    return p ? p.length : Infinity;
+  }
   // Can a squad walk to a place (or right up beside it)?
   canReach(s, x, z) {
     const w = this.w, sx = Math.floor(s.cx), sz = Math.floor(s.cz), tx = Math.floor(x), tz = Math.floor(z);
@@ -775,7 +780,7 @@ export class Battle {
     if (s.order !== 'hold') return;
     const near = st.ranged || st.engine ? null : this.nearestSquad(s, 5.5);
     // (and not one who is on the far side of a wall: nobody opens the gate of their own accord)
-    if (near && near.units.some((u) => this.w.seenAt(Math.floor(u.x), Math.floor(u.z))) && (!this.walled() || this.clear(s.cx, s.cz, near.cx, near.cz) || this.pathTo(s.cx, s.cz, near.cx, near.cz).length < 9)) {
+    if (near && near.units.some((u) => this.w.seenAt(Math.floor(u.x), Math.floor(u.z))) && (!this.walled() || this.clear(s.cx, s.cz, near.cx, near.cz) || this.stepsTo(s, near) < 9)) {
       const stand = s.stand || { x: s.x, z: s.z, dir: s.dir };
       this.attack(s, near);
       s.stand = stand;

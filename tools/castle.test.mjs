@@ -205,13 +205,16 @@ test('a palisade is laid in logs, joins to stone, and stone can be laid over it'
 test('a garrison holds its walls: nobody sallies at the gate until somebody is through them', () => {
   const w = make('level13', { raids: [] }), B = w.battle, hold = B.camps[1];
   const mine = B.squads.filter((q) => q.team === 0);
-  for (const q of mine) for (const u of q.units) { u.x = 44.5 + (u.id % 7) * 0.6; u.z = 25.6 + (u.id % 3) * 0.6; }
-  run(w, 12);
+  mine.forEach((q, i) => { q.x = 43.5 + i * 2.2; q.z = 26.6; q.dir = Math.PI; for (const u of q.units) { u.x = q.x + (u.id % 3) * 0.5; u.z = q.z + (u.id % 2) * 0.5; } }); // (drawn up right under the gate)
+  run(w, 10);
   const out = B.squads.filter((q) => q.home && B.campOf(q) === hold && q.units.some((u) => u.z > 25));
   assert.equal(out.length, 0, `${out.map((q) => q.kind)} came out`);
   // (their archers shoot from behind the wall all the same)
   assert.ok(B.losses[0] > 0 || mine.some((q) => q.units.some((u) => u.hp < u.maxHp)), 'nobody was shot at from the walls');
+  // (and ours, left to themselves, do not start on the gate of their own accord)
+  assert.ok(mine.every((q) => q.order === 'hold'), mine.map((q) => q.order).join(' '));
   w.demolish(w.buildingAt(46, 24), true);
-  run(w, 25);
-  assert.ok(B.squads.some((q) => q.home && B.campOf(q) === hold && (q.order === 'attack' || q.order === 'charge' || q.melee)), 'with the gate down they still did not fight');
+  let fought = false;
+  run(w, 8, () => (fought ||= B.squads.some((q) => q.home && B.campOf(q) === hold && (q.order === 'attack' || q.order === 'charge' || q.melee))));
+  assert.ok(fought, 'with the gate down they still did not fight');
 });
