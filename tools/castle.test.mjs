@@ -184,3 +184,34 @@ test('the siege workshop builds engines from planks and iron, and the enemy brin
   run(w, 400, () => w.buildings.filter((o) => o.def.wall).length < walls);
   assert.ok(w.buildings.filter((o) => o.def.wall).length < walls, 'his engines never made a breach');
 });
+
+test('a palisade is laid in logs, joins to stone, and stone can be laid over it', () => {
+  const w = make(), s = w.store, z = s.ez + 4;
+  w.stock.log = 10;
+  for (let x = s.ex - 3; x <= s.ex + 2; x++) { assert.ok(w.canPlace('palisade', x, z)); w.addBuilding('palisade', x, z); }
+  run(w, 200, () => w.buildings.filter((b) => b.type === 'palisade').every((b) => b.state === 'done'));
+  assert.ok(w.buildings.filter((b) => b.type === 'palisade').every((b) => b.state === 'done'), 'the palisade was not finished');
+  assert.equal(w.stock.log, 4);
+  assert.equal(w.canPlace('palisade', s.ex, z), false); // not over itself
+  assert.equal(w.canPlace('wall', s.ex, z), true); // stone over timber
+  assert.equal(w.canPlace('gate', s.ex + 1, z), true);
+  const stone = w.addBuilding('wall', s.ex, z, true);
+  assert.equal(w.buildingAt(s.ex, z), stone);
+  assert.equal(w.canPlace('palisade', s.ex, z), false); // and not timber back over stone
+  assert.equal(w.wallLinks(s.ex, z), 0b0011);
+  assert.ok(w.maxHp(stone) > 2 * w.maxHp(w.buildingAt(s.ex - 1, z)));
+});
+
+test('a garrison holds its walls: nobody sallies at the gate until somebody is through them', () => {
+  const w = make('level13', { raids: [] }), B = w.battle, hold = B.camps[1];
+  const mine = B.squads.filter((q) => q.team === 0);
+  for (const q of mine) for (const u of q.units) { u.x = 44.5 + (u.id % 7) * 0.6; u.z = 25.6 + (u.id % 3) * 0.6; }
+  run(w, 12);
+  const out = B.squads.filter((q) => q.home && B.campOf(q) === hold && q.units.some((u) => u.z > 25));
+  assert.equal(out.length, 0, `${out.map((q) => q.kind)} came out`);
+  // (their archers shoot from behind the wall all the same)
+  assert.ok(B.losses[0] > 0 || mine.some((q) => q.units.some((u) => u.hp < u.maxHp)), 'nobody was shot at from the walls');
+  w.demolish(w.buildingAt(46, 24), true);
+  run(w, 25);
+  assert.ok(B.squads.some((q) => q.home && B.campOf(q) === hold && (q.order === 'attack' || q.order === 'charge' || q.melee)), 'with the gate down they still did not fight');
+});

@@ -11,6 +11,10 @@
 //   opts=JSON  passed to the level's set-up (garrison, camps, posts, raids, army)   quiet=1  only the tally   news=1  the level's news too
 //   roads=N    lay a road from each new building to the storehouse if that is no more than N tiles (default 9; 0: none)
 //   trace=1    our strength and theirs every two minutes   gold=1  (level VII) how the gold mine, mint and builders stand
+//   norecruit=1  build, but ask the barracks for nobody      hunt=1  go out after every engine, escorted or not
+// The castle levels (XI to XIII) have more in their bots: `put` (a building at an exact tile), `walls` (runs of wall),
+// `engines` (what the siege workshop keeps up), `siege` (camps are besieged: the catapults bring the towers down,
+// then the wall is opened, and only then do the soldiers go in) and `needs` (engines to have before each march).
 import { World, BUILDINGS, SOLDIERS } from '../src/world.js';
 import { STATS } from '../src/battle.js';
 import { mulberry32 } from '../src/noise.js';

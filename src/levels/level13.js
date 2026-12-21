@@ -20,7 +20,9 @@ const riverAt = (w, x, z) => path(x, z, RIVER) + rag(w, x, z, 0.25) * 0.9;
 export const CASTLE = [[40, 6], [52, 6], [57, 11], [57, 19], [52, 24], [40, 24], [35, 19], [35, 11]];
 export const BARRIER = [[23, 29], [37, 29]];
 const GATE = [46.5, 27.5];
-// (set with tools/level-sim.mjs) He raids by the pass for as long as he holds it. When it is taken from him he
+// (set with tools/level-sim.mjs: a patient bot takes the pass in a quarter of an hour and the castle in an hour
+// and a quarter, storming it only when its catapults have every tower down that they can reach)
+// He raids by the pass for as long as he holds it. When it is taken from him he
 // sends a host to take it back, once; after that he keeps to his walls, and the siege is the player's to lay.
 const RAIDS = [
   { at: 420, band: [['axeman', 8, 4], ['bowman', 4, 4]] },
@@ -116,5 +118,5 @@ export default {
 // Who holds the pass gate, and the castle: [kind, men, files, place across, place in front of the middle]
 export const HOSTS = [
   [['spearman', 8, 4, -3.2, -0.5], ['axeman', 10, 5, 3.2, -0.5], ['swordsman', 6, 3, 0, -1.6], ['bowman', 8, 8, 0, 1.6]],
-  [['swordsman', 8, 4, -3.6, 1.2], ['swordsman', 8, 4, 3.6, 1.2], ['pikeman', 8, 4, 0, 2.6], ['crossbowman', 8, 8, -4.6, 3.7], ['crossbowman', 8, 8, 4.6, 3.7], ['axeman', 10, 5, 0, 0], ['knight', 4, 4, -7.4, -1.6], ['bowman', 8, 8, 0, 3.9]],
+  [['swordsman', 8, 4, -3.6, 1.2], ['swordsman', 8, 4, 3.6, 1.2], ['pikeman', 8, 4, 0, 2.6], ['crossbowman', 8, 8, -4.6, 3.7], ['crossbowman', 8, 8, 4.6, 3.7], ['axeman', 8, 4, 0, 0], ['knight', 4, 4, -7.4, -1.6], ['bowman', 6, 6, 0, 3.9]],
 ];
