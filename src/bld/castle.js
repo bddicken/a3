@@ -52,6 +52,42 @@ export function wallRun(g, len, detail = 0) {
   g.stage(stage);
 }
 
+// The same length of wall after the rams and the stones have been at it: a bite out of its top, most of its
+// battlements gone, stones fallen at its foot. (Drawn in place of the sound wall once it is more than half way
+// to coming down; it is mended again if the enemy is driven off.)
+export function wallRunBroken(g, len) {
+  const { T, H, sunk } = WALL, h = H + sunk, stage = g.stageId;
+  const a = len * (0.28 + g.rng() * 0.1), b = len * (0.66 + g.rng() * 0.1), dip = 0.34 + g.rng() * 0.12; // the bite, along the run, and how deep
+  g.stage(ST.walls);
+  g.mat('plaster', shade(MORTAR, 0.8)).box(0, -sunk, len / 2, T - 0.02, h - dip, len);
+  g.box(0, H - dip, a / 2, T - 0.02, dip, a);
+  g.box(0, H - dip, (b + len) / 2, T - 0.02, dip, len - b);
+  for (const s of [1, -1]) {
+    g.push({ y: -sunk, z: len / 2, ry: s * HP }).push({ z: T / 2 });
+    // (the face is laid in the frame of the run turned a quarter: along it is x there, from -len/2 to len/2)
+    const x0 = s > 0 ? len / 2 - b : a - len / 2, x1 = s > 0 ? len / 2 - a : b - len / 2;
+    stoneFace(g, len, h, { size: 1.5, holes: [{ x0, x1, y0: h - dip, y1: h + 0.1 }] });
+    g.pop().pop();
+  }
+  // ragged ends of the bite, and soot on what is left
+  for (const z of [a, b]) for (let i = 0; i < 3; i++) g.mat('rock', shade(STONES[(i * 3 + 2) % STONES.length], 0.62)).box((g.rng() - 0.5) * 0.2, H - dip + i * 0.09, z + (z === a ? -0.03 : 0.03), 0.16 + g.rng() * 0.12, 0.085, 0.09, { ry: g.rng() * 0.5 });
+  g.stage(ST.upper);
+  g.mat('rock', shade(DRESSED, 0.8)).box(0, H, a / 2, T + 0.11, 0.045, a);
+  g.box(0, H, (b + len) / 2, T + 0.11, 0.045, len - b);
+  const pT = 0.1, pH = 0.1, mH = 0.15, px = T / 2 + 0.055 - pT / 2, walk = H + 0.045;
+  for (const s of [1, -1]) {
+    g.mat('rock', STONES[2]).box(s * px, walk, a / 2, pT, pH, a);
+    g.mat('rock', STONES[5]).box(s * px, walk, (b + len) / 2, pT, pH, len - b);
+    if (s > 0) g.mat('rock', STONES[4]).box(s * px, walk + pH, a * 0.4, pT + 0.008, mH, 0.12); // one merlon left standing
+  }
+  // what has come down lies at the foot of the wall on either hand
+  for (let i = 0; i < 9; i++) {
+    const s = i % 2 ? 1 : -1, sz = 0.06 + g.rng() * 0.08;
+    g.mat('rock', shade(STONES[Math.floor(g.rng() * STONES.length)], 0.75 + g.rng() * 0.2)).box(s * (T / 2 + 0.08 + g.rng() * 0.22), -0.01, len * (0.2 + g.rng() * 0.7), sz * 1.5, sz, sz * 1.1, { ry: g.rng() * 3, rz: (g.rng() - 0.5) * 0.6 });
+  }
+  g.stage(stage);
+}
+
 // The pier at the middle of a tile where the wall ends, turns a corner or branches: a little higher than the
 // wall, its corners dressed.
 export function wallPier(g, detail = 0) {
@@ -99,7 +135,10 @@ export function wallPieces(detail = 0, variant = 0) {
 }
 export const wallExtras = () => {
   const make = (seed, fn, grime = 0) => { const g = new Geo(seed); fn(g); return g.build({ grime }); };
-  return { rubble: make(347, wallRubble, 0.2), scaffold: make(349, wallScaffold) };
+  return {
+    rubble: make(347, wallRubble, 0.2), scaffold: make(349, wallScaffold),
+    brokenRun: make(353, (g) => wallRunBroken(g, 0.5), 0.3), brokenSlant: make(359, (g) => wallRunBroken(g, Math.SQRT1_2), 0.3),
+  };
 };
 
 // A tile of wall as it stands by itself: for the picture on its button and for the model library.

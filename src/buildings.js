@@ -322,6 +322,8 @@ export const BUILDERS = {
   wall: castle.wall, gate: castle.gate, walltower: castle.walltower, keep: keeps.keep, bastion: keeps.bastion, palace: palaces.palace, chapel: palaces.chapel,
   catapult: engines.catapult, ram: engines.ram,
 };
+// A siege engine ('catapult', 'ram'): a model like a building's, its moving piece apart (`spin`).
+export const engineModel = (kind) => engines[kind]();
 
 // Lowest and highest point of each construction stage, across every part.
 function stageSpans(parts) {
@@ -337,8 +339,6 @@ function stageSpans(parts) {
   }
   return spans.map(([a, b]) => (a > b ? [0, 0] : [a, b]));
 }
-// A siege engine ('catapult', 'ram'): a model like a building's, its moving piece apart (`spin`).
-export const engineModel = (kind) => engines[kind]();
 export const buildingModel = (type) => {
   const m = BUILDERS[type]();
   m.stageY = stageSpans(m.parts);

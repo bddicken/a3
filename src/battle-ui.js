@@ -196,7 +196,7 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
     dock.appendChild(only);
   }
   const help = document.getElementById('help');
-  if (help && level) help.insertAdjacentHTML('beforeend', '<div><kbd>Click</kbd> choose a squad</div><div><kbd>Shift + click</kbd> choose several</div><div><kbd>Then click</kbd> march / attack</div><div><kbd>F</kbd> all squads</div><div><kbd>L</kbd> link squads</div>');
+  if (help && level) help.insertAdjacentHTML('beforeend', '<div><kbd>Click</kbd> choose a squad</div><div><kbd>Shift + click</kbd> choose several</div><div><kbd>Then click</kbd> march / attack</div><div><kbd>F</kbd> all squads</div><div><kbd>L</kbd> link squads</div>' + (world.buildings.some((b) => b.team) ? '<div><kbd>Click his wall</kbd> break it down</div>' : ''));
   else if (help) help.innerHTML = [['Click', 'choose a squad'], ['Shift + click', 'choose several'], ['Then click', 'march / attack'], ['Shift + click', 'storm an enemy'], ['Esc', 'stand down'], ['H', 'halt'], ['C', 'storm nearest'], ['[ ]', 'ranks'], ['X L', 'split / link'], ['F', 'whole army'], ['Drag', 'pan'], ['Right-drag', 'turn'], ['Space', 'pause']].map(([k, v]) => `<span><kbd>${k}</kbd></span><span>${v}</span>`).join('');
 
   let over = null;

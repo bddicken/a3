@@ -2293,6 +2293,16 @@ export class World {
     }
     this.dispatchT -= dt;
     if (this.dispatchT <= 0) { this.dispatchT = 0.4; this.dispatch(); }
+    // word when a ring of our walls closes, or is broken open again (so that nobody need guess whether it has)
+    if (this._ringRev !== this.fortRev && this.buildings.some((b) => b.def.ring && !b.team)) {
+      const first = this._ringRev === undefined, n = this.walledIn(0).count, was = this.ringed || 0;
+      this._ringRev = this.fortRev; this.ringed = n;
+      if (!first && this.live && !this.lost) {
+        const last = [...this.buildings].reverse().find((b) => b.def.ring && !b.team) || this.store;
+        if (n && !was) this.note('The ring of walls is closed: what stands inside it is walled in', last?.cx, last?.cz, 'good');
+        else if (!n && was) this.note('The ring of walls is open', this.store?.cx, this.store?.cz, 'warn');
+      }
+    }
 
     for (const t of this.trees.values()) if (t.growth < 1) t.growth = Math.min(1, t.growth + dt / 150);
     for (const f of this.fields.values()) {

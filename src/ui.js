@@ -127,6 +127,8 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
   $('workbtn').title = document.body.classList.contains('level') ? 'Options: sound, graphics, and the way back to the menu' : 'Workshop: sound, graphics and demo tools';
   drawer($('workbtn'), $('stylepanel'));
   drawer($('helpbtn'), $('help'));
+  // (where there are walls to lay, the card of controls says how)
+  if (GROUPS.some(([, list]) => list.includes('wall'))) [...$('help').children].find((d) => /road/.test(d.textContent))?.insertAdjacentHTML('afterend', '<div><kbd>V</kbd> wall <small>(drag a run)</small></div>');
 
   // a clicked button should not keep the keyboard: Space is pause
   $('hud').addEventListener('click', (e) => { if (e.detail) e.target.closest('button')?.blur(); });

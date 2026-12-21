@@ -71,6 +71,7 @@ export class Walls {
     this.lots.cast = { run: L(shade.run, { cast: true }), slant: L(shade.slant, { cast: true }), pier: L(shade.pier, { cast: true }) };
     const ex = wallExtras();
     this.rubble = L(ex.rubble); this.scaffold = L(ex.scaffold);
+    this.broken = { run: L(ex.brokenRun), slant: L(ex.brokenSlant) }; // a wall more than half way to coming down (one detail does for every distance)
     this.rev = -1; this.rubbleN = -1;
   }
 
@@ -100,22 +101,26 @@ export class Walls {
       if (!OPPOSITE.includes(mask)) pieces.push(['pier', 0, 0, 0]);
       const site = b.state === 'site';
       building ||= site;
-      this.tiles.push({ b, x: b.cx, z: b.cz, y: w.heightAt(b.cx, b.cz), pieces, site, k: (b.x * 7 + b.z * 13) % VARIANTS });
+      this.tiles.push({ b, x: b.cx, z: b.cz, y: w.heightAt(b.cx, b.cz), pieces, site, k: (b.x * 7 + b.z * 13) % VARIANTS, hurt: this.hurt(b) });
     }
     this.building = building;
   }
+
+  // Has a tile of wall taken more than half of what it can?
+  hurt(b) { return b.state === 'done' && b.hp !== undefined && b.hp < this.view.world.maxHp(b) * 0.5; }
 
   update(eye) {
     const w = this.view.world;
     if (!this.lots) this.build();
     let redo = false;
     if (this.rev !== w.fortRev) { this.rev = w.fortRev; this.layout(); redo = true; }
+    for (const t of this.tiles) { const h = this.hurt(t.b); if (h !== t.hurt) { t.hurt = h; redo = true; } }
     if (this.building) redo = true; // (a wall going up rises a little every frame)
     if (!redo && this.eye.distanceToSquared(eye) < 0.36) { this.drawRubble(); return; }
     this.eye.copy(eye);
     const { close, near, far, cast } = this.lots, all = [...close, near, far, cast];
     for (const set of all) for (const k of ['run', 'slant', 'pier']) set[k].begin();
-    this.scaffold.begin();
+    this.scaffold.begin(); this.broken.run.begin(); this.broken.slant.begin();
     const rise = WALL.top + WALL.sunk;
     for (const t of this.tiles) {
       const d = Math.hypot(t.x - eye.x, t.y - eye.y, t.z - eye.z);
@@ -124,13 +129,13 @@ export class Walls {
       const y = t.site ? t.y - rise * (1 - Math.min(1, Math.max(0, t.b.progress))) : t.y;
       for (const [kind, ox, oz, ry] of t.pieces) {
         _m.compose(_p.set(t.x + ox, y, t.z + oz), _q.setFromEuler(_e.set(0, ry, 0)), _s);
-        set[kind].put(_m);
+        (t.hurt && kind !== 'pier' ? this.broken[kind] : set[kind]).put(_m);
         cast[kind].put(_m);
       }
       if (t.site) { _m.compose(_p.set(t.x, t.y, t.z), _q.identity(), _s); this.scaffold.put(_m); }
     }
     for (const set of all) for (const k of ['run', 'slant', 'pier']) set[k].end();
-    this.scaffold.end();
+    this.scaffold.end(); this.broken.run.end(); this.broken.slant.end();
     this.rubbleN = -1;
     this.drawRubble();
   }
