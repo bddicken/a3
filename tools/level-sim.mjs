@@ -136,6 +136,8 @@ function play(seed) {
         const [, type, x, z] = bot.build[step++];
         if (!place(w, type, x, z)) say(t, `no room for ${type}`);
       }
+      // (a siege workshop that has been burnt is put up again, as anybody would)
+      if (bot.engines && t > 30 && !w.buildings.some((b) => b.type === 'siegeshop') && !place(w, 'siegeshop')) say(t, 'no room for siegeshop');
       const shop = w.buildings.find((b) => b.type === 'siegeshop' && b.state === 'done');
       // (engines are kept up to strength: so many of each kind, the catapults first)
       if (shop && bot.engines && !shop.making) for (const [k, n] of Object.entries(bot.engines)) if (B.squads.reduce((a, sq) => a + (sq.team === 0 && sq.kind === k ? sq.units.length : 0), 0) < n && w.buildEngine(shop, k)) break;
