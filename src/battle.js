@@ -616,6 +616,7 @@ export class Battle {
     // (laying a siege: nobody under the towers is gone for, and nobody goes under them, while the engines are at work)
     const towers = s.home ? null : this.siegeOf(s.team), shy = towers ? (o) => (this.covered(o, towers) ? 1e6 : 0) : null;
     const near = this.nearestSquad(s, Infinity, shy);
+    if (towers && !near && !this.alive(1 - s.team)) return this.thinkSack(s); // (nobody left to wait for: standing about under the towers is the worst of it)
     if (towers && (!near || this.covered(near, towers))) {
       const b = towers.reduce((a, t) => (!a || Math.hypot(t.cx - s.cx, t.cz - s.cz) < Math.hypot(a.cx - s.cx, a.cz - s.cz) ? t : a), null);
       if (Math.hypot(b.cx - s.cx, b.cz - s.cz) < (b.def.shoot || TOWER).range + 3) this.standOff(s, b);

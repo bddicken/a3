@@ -152,7 +152,7 @@ function play(seed) {
     // on its list it draws them all up short of it, goes in together, and comes home again to mend and recruit
     const raiders = B.squads.filter((s) => s.team === 1 && s.raid && s.units.length);
     const mine = B.squads.filter((s) => s.team === 0 && s.units.length);
-    const strength = B.alive(0), threat = raiders.filter((r) => Math.hypot(r.cx - home.x, r.cz - home.z) < 24 || (STATS[r.kind].engine && !raiders.some((o) => !STATS[o.kind].engine))); // (an engine left by itself is ridden down wherever it stands)
+    const strength = B.alive(0), threat = raiders.filter((r) => Math.hypot(r.cx - home.x, r.cz - home.z) < 24 || (STATS[r.kind].engine && Math.hypot(r.cx - home.x, r.cz - home.z) < 44)); // (an engine is ridden down where it stands, before it has the towers down)
     const standTo = () => {
       const posts = bot.posts || [[home.x, home.z + 4]];
       mine.forEach((s, i) => { const p = posts[i % posts.length], x = p[0] + ((i / posts.length) | 0) * 2.5 - 2, z = p[1] + ((i / posts.length) | 0) % 2; if (s.order === 'hold' && Math.hypot(s.cx - x, s.cz - z) > 4) B.move(s, x, z, Math.PI); });
