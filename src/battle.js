@@ -332,7 +332,8 @@ export class Battle {
   // be on the far side of a wall).
   standBy(s, b, dt = 0) {
     if (s.by && s.byFor === b && (s.byT -= dt) > 0) return s.by;
-    const w = this.w;
+    const w = this.w, was = w.side;
+    w.side = s.team;
     let best = null, bd = Infinity;
     for (let z = b.z - 1; z <= b.z + b.h; z++)
       for (let x = b.x - 1; x <= b.x + b.w; x++) {
@@ -340,29 +341,41 @@ export class Battle {
         const d = Math.hypot(x + 0.5 - s.cx, z + 0.5 - s.cz);
         if (d < bd && (d < 1.5 || w.findPath(Math.floor(s.cx), Math.floor(s.cz), x, z, false, this.margin))) { bd = d; best = { x: x + 0.5, z: z + 0.5 }; }
       }
+    w.side = was;
     s.by = best || { x: b.ex + 0.5, z: b.ez + 0.5 }; s.byFor = b; s.byT = 4;
     return s.by;
   }
 
   // How many tiles a squad would have to walk to get at another (Infinity if there is no way).
   stepsTo(s, o) {
-    const w = this.w, p = w.findPath(Math.floor(s.cx), Math.floor(s.cz), Math.floor(o.cx), Math.floor(o.cz), true, this.margin);
+    const w = this.w, was = w.side;
+    w.side = s.team;
+    const p = w.findPath(Math.floor(s.cx), Math.floor(s.cz), Math.floor(o.cx), Math.floor(o.cz), true, this.margin);
+    w.side = was;
     return p ? p.length : Infinity;
   }
   // Can a squad walk to a place (or right up beside it)?
-  canReach(s, x, z) {
-    const w = this.w, sx = Math.floor(s.cx), sz = Math.floor(s.cz), tx = Math.floor(x), tz = Math.floor(z);
-    if (!w.walkable(sx, sz)) return true; // (shoved on to bad ground for a moment: no telling)
-    return !!w.findPath(sx, sz, tx, tz, !w.walkable(tx, tz), this.margin) || !!w.findPath(sx, sz, tx, tz, true, this.margin);
+  // (`as`: reckoned as that side would walk it; the squad's own unless it says)
+  canReach(s, x, z, as = s.team) {
+    const w = this.w, sx = Math.floor(s.cx), sz = Math.floor(s.cz), tx = Math.floor(x), tz = Math.floor(z), was = w.side;
+    w.side = as;
+    try {
+      if (!w.walkable(sx, sz)) return true; // (shoved on to bad ground for a moment: no telling)
+      return !!w.findPath(sx, sz, tx, tz, !w.walkable(tx, tz), this.margin) || !!w.findPath(sx, sz, tx, tz, true, this.margin);
+    } finally { w.side = was; }
   }
   // What of the other side's stands between a squad and a place it cannot walk to: the first thing in the way
   // along the way through that is quickest to break (a gate before a wall, a wall before a tower).
   inTheWay(s, x, z) {
-    const w = this.w, p = w.findPath(Math.floor(s.cx), Math.floor(s.cz), Math.floor(x), Math.floor(z), true, this.margin, true);
-    if (!p) return null;
-    for (const t of p) { const b = w.buildingAt(Math.floor(t.x), Math.floor(t.z)); if (b && (b.team || 0) !== s.team && !w.walkable(Math.floor(t.x), Math.floor(t.z))) return b; }
-    const b = w.buildingAt(Math.floor(x), Math.floor(z));
-    return b && (b.team || 0) !== s.team ? b : null;
+    const w = this.w, was = w.side;
+    w.side = s.team;
+    try {
+      const p = w.findPath(Math.floor(s.cx), Math.floor(s.cz), Math.floor(x), Math.floor(z), true, this.margin, true);
+      if (!p) return null;
+      for (const t of p) { const b = w.buildingAt(Math.floor(t.x), Math.floor(t.z)); if (b && (b.team || 0) !== s.team && !w.walkable(Math.floor(t.x), Math.floor(t.z))) return b; }
+      const b = w.buildingAt(Math.floor(x), Math.floor(z));
+      return b && (b.team || 0) !== s.team ? b : null;
+    } finally { w.side = was; }
   }
   // A squad sent against an enemy it cannot get at (he is behind a wall) goes at the wall instead, and takes up the
   // chase again when it is through. Looked into every couple of seconds while they are on such an errand; archers
@@ -459,6 +472,7 @@ export class Battle {
 
     // (whose steps are being worked out decides which gates stand open: see World.walkable)
     const w = this.w;
+    w.side = 0;
     for (let i = this.squads.length - 1; i >= 0; i--) {
       const s = this.squads[i];
       if (!s.units.length) { this.squads.splice(i, 1); continue; }
@@ -598,10 +612,7 @@ export class Battle {
     if (!this.walled()) return true;
     const c = s.in;
     if (c && c.o === o && c.t > this.time) return c.ok;
-    const w = this.w, was = w.side;
-    w.side = 1 - s.team; // (reckoned with their own gates shut)
-    const ok = this.canReach(s, o.cx, o.cz);
-    w.side = was;
+    const ok = this.canReach(s, o.cx, o.cz, 1 - s.team); // (reckoned with their own gates shut)
     s.in = { o, t: this.time + 2.5, ok };
     return ok;
   }

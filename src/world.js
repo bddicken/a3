@@ -2276,6 +2276,7 @@ export class World {
 
   update(dt) {
     this.time += dt;
+    this.side = 0; // (the villagers' own steps, whatever the battle left it at)
     if (this.live) this.clock += dt;
     if (this.seen && (this.lookT -= dt) <= 0) { this.lookT = 0.25; this.look(); }
     if (this.battle) {
