@@ -59,13 +59,16 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
       <nav>
         <a class="btn-stone" href="./?demo=town" title="A finished village to look around">Village</a>
         <a class="btn-stone" href="./?demo=battle" title="Two armies on an open field">Battle</a>
+        <a class="btn-stone" href="./?demo=castle" title="A finished castle to look round and add to">Castle</a>
+        <a class="btn-stone" href="./?demo=siege" title="An army before the walls of an enemy castle">Siege</a>
         <a class="btn-stone" href="./assets.html" title="Every model in the game">Models</a>
       </nav>
     </div>
     </div>`;
   menuEl.hidden = !menu;
   const signReady = dressSign(menuEl.querySelector('.sign'), { ropeAt: ROPE_AT, scale: ROPE_SCALE });
-  $('begin').onclick = () => {
+  // (a sandbox with goals is not one of the campaign's levels: there is no stone for it on the menu)
+  ($('begin') || {}).onclick = () => {
     open = false;
     menuEl.classList.add('away');
     setTimeout(() => { menuEl.hidden = true; }, 500);
@@ -116,7 +119,7 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
     g.camp != null ? uIcon(B.camps[g.camp].kind || 'axeman', P, 1) : g.waves ? uIcon('axeman', P, 1) : rIcon(g.due != null ? world.rules.dues[g.due].res : g.make || g.stock, P);
 
   goalsEl.innerHTML = `<div class="wood">
-    <button class="head" title="${level.brief}"><small>${level.n}</small><b>${level.name}</b><span class="tally"></span></button>
+    <button class="head" title="${level.brief}">${level.n ? `<small>${level.n}</small>` : ''}<b>${level.name}</b><span class="tally"></span></button>
     <ol>${level.goals.map((g, i) => `<li data-i="${i}"><span class="pic">${icon(g)}</span><span class="nm">${label(g)}</span><span class="st"></span></li>`).join('')}</ol>
     <p class="clock" hidden></p></div>`;
   $('hud').append(goalsEl); // with the rest of the HUD, so it hides and shows with it
@@ -145,7 +148,7 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
         <h1>Victory</h1>
         <p><b>${level.name}</b><span>${clock(world.time - t0)}</span></p>
         ${reckoning()}
-        ${nextLevel ? `<a class="begin btn-stone" href="${link(nextLevel)}" title="${nextLevel.brief}"><small>${nextLevel.n}</small><span>${nextLevel.name}</span><em>Next</em></a>` : '<p class="end">The last of them is beaten, and the land is yours to keep.</p>'}
+        ${nextLevel ? `<a class="begin btn-stone" href="${link(nextLevel)}" title="${nextLevel.brief}"><small>${nextLevel.n}</small><span>${nextLevel.name}</span><em>Next</em></a>` : `<p class="end">${level.end || 'The last of them is beaten, and the land is yours to keep.'}</p>`}
         <nav><button class="btn-stone" id="keep">Keep playing</button><a class="btn-stone" href="./">Menu</a></nav>
       </div></div>`;
     winEl.hidden = false;

@@ -32,9 +32,9 @@ export const STATS = {
   // The catapult throws from beyond the reach of any tower's archers; the ram has to be brought up to the gate.
   // (`batter`: the attack a ram's blow is worth against a building; a catapult's stone is its `ranged.power`;
   // `proof`: how much of an arrow's force gets through its timbers and wet hides)
-  catapult: { name: 'Catapult', hp: 7, att: 0, def: 3, engine: 1, proof: 0.5, speed: 0.62, period: 3, at: 0.5,
+  catapult: { name: 'Catapult', hp: 7, att: 0, def: 3, engine: 1, proof: 0.25, speed: 0.62, period: 3, at: 0.5,
     ranged: { range: 19, min: 4.5, period: 7.5, at: 0.55, power: 1150, speed: 8.5, kind: 'stone', siege: true } },
-  ram: { name: 'Battering Ram', hp: 12, att: 0, def: 3, engine: 1, proof: 0.3, speed: 0.72, period: 2.4, at: 0.62, reach: 1.0, batter: 560 },
+  ram: { name: 'Battering Ram', hp: 12, att: 0, def: 3, engine: 1, proof: 0.25, speed: 0.72, period: 2.4, at: 0.62, reach: 1.0, batter: 560 },
 };
 export const ENGINES = { catapult: { name: 'Catapult', cost: { plank: 12, iron: 2 }, time: 75 }, ram: { name: 'Battering Ram', cost: { plank: 10, iron: 2 }, time: 60 } };
 export const TEAMS = [
@@ -368,11 +368,21 @@ export class Battle {
     if (!t || !t.units.length || this.canReach(s, t.cx, t.cz)) return false;
     const b = this.inTheWay(s, t.cx, t.cz);
     if (!b) return false;
+    // (an army the game commands that has engines with it lets them make the breach: the soldiers stand off, out
+    // of the towers' reach, until there is a way in or no engine left. A raiding band does not wait.)
+    if (this.ai[s.team] && !s.raid && !s.home && this.squads.some((o) => o.team === s.team && STATS[o.kind].engine && o.units.length && o.order === 'raze')) { this.standOff(s, b); return true; }
     const resume = { order: s.order, target: t };
     this.raze(s, b);
     s.resume = resume;
     return true;
   }
+  // Out of bowshot of the wall they are waiting to see broken: back from it, the way they came.
+  standOff(s, b) {
+    const d = Math.hypot(s.cx - b.cx, s.cz - b.cz) || 1, want = (b.def.shoot ? b.def.shoot.range : 11) + 4.5;
+    if (s.order === 'move' || Math.abs(d - want) < 2.5) { if (s.order !== 'move') { s.order = 'hold'; s.melee = false; s.x = s.cx; s.z = s.cz; } return; }
+    this.move(s, b.cx + ((s.cx - b.cx) / d) * want, b.cz + ((s.cz - b.cz) / d) * want, Math.atan2(b.cx - s.cx, b.cz - s.cz));
+  }
+
   // Are there any walls on the map at all? (Nobody need look for a way round what is not there.)
   walled() {
     const w = this.w;
@@ -567,6 +577,7 @@ export class Battle {
     for (const o of this.squads) {
       if (o.team === s.team || !o.units.length) continue;
       if (s.home && !this.nearCamp(o, this.campOf(s))) continue; // the camp's own do not go looking for trouble
+      if (s.home && !this.inside(s, o)) continue; // (nor out at their own gate: they hold their walls until somebody is through them)
       const d = Math.hypot(o.cx - s.cx, o.cz - s.cz);
       if (d > within) continue;
       const v = d + (score ? score(o, d) : 0);
@@ -575,12 +586,42 @@ export class Battle {
     return best;
   }
 
+  // Can one of a camp's own squads get at an enemy without going out through a gate of its own side's?
+  inside(s, o) {
+    if (!this.walled()) return true;
+    const c = s.in;
+    if (c && c.o === o && c.t > this.time) return c.ok;
+    const w = this.w, was = w.side;
+    w.side = 1 - s.team; // (reckoned with their own gates shut)
+    const ok = this.canReach(s, o.cx, o.cz);
+    w.side = was;
+    s.in = { o, t: this.time + 2.5, ok };
+    return ok;
+  }
+  // The towers a side still has standing on its walls (and its keep), if the other side has brought engines
+  // against them: while it has, its soldiers keep out of their reach and let the engines work.
+  siegeOf(team) {
+    // (engines that are at work, that is: when there is nothing more they can safely do, the soldiers go in)
+    if (!this.walled() || !this.squads.some((o) => o.team === team && STATS[o.kind].ranged?.siege && o.units.length && (o.order === 'raze' || o.order === 'move'))) return null;
+    const towers = this.w.buildings.filter((b) => b.def.tower && b.state === 'done' && (b.team || 0) !== team);
+    return towers.length ? towers : null;
+  }
+  covered(o, towers) { return towers.some((b) => Math.hypot(b.cx - o.cx, b.cz - o.cz) < (b.def.shoot || TOWER).range + 1.5); }
+
   // The enemy commander: hold until provoked or the wait is up, then pick sensible fights.
   thinkAI(s) {
     const st = STATS[s.kind];
     if (st.engine) return this.thinkEngine(s);
     if (s.raid) return this.thinkRaid(s);
-    const near = this.nearestSquad(s);
+    // (laying a siege: nobody under the towers is gone for, and nobody goes under them, while the engines are at work)
+    const towers = s.home ? null : this.siegeOf(s.team), shy = towers ? (o) => (this.covered(o, towers) ? 1e6 : 0) : null;
+    const near = this.nearestSquad(s, Infinity, shy);
+    if (towers && (!near || this.covered(near, towers))) {
+      const b = towers.reduce((a, t) => (!a || Math.hypot(t.cx - s.cx, t.cz - s.cz) < Math.hypot(a.cx - s.cx, a.cz - s.cz) ? t : a), null);
+      if (Math.hypot(b.cx - s.cx, b.cz - s.cz) < (b.def.shoot || TOWER).range + 3) this.standOff(s, b);
+      else if (s.order === 'attack' || s.order === 'charge') this.halt(s);
+      return;
+    }
     if (!near && !s.home) return this.thinkSack(s);
     if (s.home) {
       if (!near) {
@@ -599,7 +640,7 @@ export class Battle {
     this.alarm[s.team] = true;
     if (st.ranged) {
       // shoot at what is nearest; step back if it gets too close and there is someone to hide behind
-      const t = this.nearestSquad(s, Infinity, (o) => (STATS[o.kind].ranged ? -1.5 : 0));
+      const t = this.nearestSquad(s, Infinity, (o) => (STATS[o.kind].ranged ? -1.5 : 0) + (shy ? shy(o) : 0));
       if (nd < 3 && !STATS[near.kind].ranged && s.order !== 'move') {
         const guard = this.squads.find((o) => o.team === s.team && !STATS[o.kind].ranged && o.units.length >= 3 && Math.hypot(o.cx - s.cx, o.cz - s.cz) < 14);
         if (guard) { this.move(s, guard.cx + (guard.cx - near.cx) * 0.5, guard.cz + (guard.cz - near.cz) * 0.5, Math.atan2(near.cx - s.cx, near.cz - s.cz)); return; }
@@ -620,7 +661,7 @@ export class Battle {
     }
     const pick = this.nearestSquad(s, Infinity, (o, d) => {
       const os = STATS[o.kind];
-      let v = 0;
+      let v = shy ? shy(o) : 0;
       if (st.vsHorse && os.mounted) v -= 6; // pole arms go for the horse
       if (st.mounted) v += os.ranged ? -9 : os.vsHorse ? 7 : 0; // riders run down the archers and keep clear of the pikes
       if (!st.mounted && !st.vsHorse && os.ranged) v -= 2;
@@ -657,12 +698,31 @@ export class Battle {
     if (w.lost || (s.order === 'raze' && s.prey && s.prey.state !== 'gone')) return;
     const theirs = w.buildings.filter((b) => (b.team || 0) !== s.team);
     if (!theirs.length) { if (s.raid && s.order !== 'move' && Math.hypot(s.raid.x - s.cx, s.raid.z - s.cz) > 14) this.move(s, s.raid.x, s.raid.z); return; }
-    const near = (list) => list.reduce((a, b) => (!a || Math.hypot(b.cx - s.cx, b.cz - s.cz) < Math.hypot(a.cx - s.cx, a.cz - s.cz) ? b : a), null);
+    const far = (b) => Math.hypot(b.cx - s.cx, b.cz - s.cz), near = (list) => list.reduce((a, b) => (!a || far(b) < far(a) ? b : a), null);
+    const towers = theirs.filter((b) => b.def.tower && b.state === 'done');
     const heart = (s.team ? w.store : null) || near(theirs.filter((b) => b.def.keep)) || near(theirs.filter((b) => !b.def.ring)) || near(theirs);
-    let prey = this.walled() && !this.canReach(s, heart.ex + 0.5, heart.ez + 0.5) ? this.inTheWay(s, heart.cx, heart.cz) : null;
-    // (a catapult would sooner knock down the tower that covers the gate than the gate itself)
-    if (st.ranged && (!prey || prey.def.gate)) prey = near(theirs.filter((b) => b.def.tower && b.def.ring && b.state === 'done' && Math.hypot(b.cx - s.cx, b.cz - s.cz) < 26)) || prey;
-    this.raze(s, prey || heart);
+    const way = this.walled() && !this.canReach(s, heart.ex + 0.5, heart.ez + 0.5) ? this.inTheWay(s, heart.cx, heart.cz) : null;
+    if (st.ranged) {
+      // A catapult: the towers that can be thrown at from ground no other tower, and no archer of theirs, can
+      // reach (the nearest first); then whatever bars the way in; then the heart of the place.
+      const R = st.ranged.range * 0.74, bows = this.live.filter((o) => o.team !== s.team && !o.dead && STATS[o.kind].ranged);
+      const safe = (b) => {
+        const d = far(b) || 1, k = Math.max(0, d - R - Math.max(b.w, b.h) / 2) / d, x = s.cx + (b.cx - s.cx) * k, z = s.cz + (b.cz - s.cz) * k; // (where they would stand to throw at it)
+        return !towers.some((t) => t !== b && Math.hypot(t.cx - x, t.cz - z) < (t.def.shoot || TOWER).range + 1) && !bows.some((o) => Math.hypot(o.x - x, o.z - z) < STATS[o.kind].ranged.range + 1);
+      };
+      const prey = near(towers.filter((b) => (b.def.ring || !way) && far(b) < 30 && safe(b))) || (way && safe(way) ? way : null) || (!way && safe(heart) ? heart : null);
+      if (prey) this.raze(s, prey);
+      else if (s.raid && way) this.raze(s, way); // (a raiding band's does not wait for a better chance)
+      else if (s.order !== 'hold') this.halt(s);
+      return;
+    }
+    // A ram: at whatever bars the way in, but not under towers that a catapult of its own side could knock down first.
+    const prey = way || heart;
+    if (!s.raid && this.squads.some((o) => o.team === s.team && STATS[o.kind].ranged?.siege && o.units.length && o.order === 'raze')) {
+      const cover = towers.filter((b) => Math.hypot(b.cx - prey.cx, b.cz - prey.cz) < (b.def.shoot || TOWER).range);
+      if (cover.length) { const t = near(towers); if (far(t) < (t.def.shoot || TOWER).range + 3) this.standOff(s, t); else if (s.order !== 'hold' && s.order !== 'move') this.halt(s); return; }
+    }
+    this.raze(s, prey);
   }
 
   // A raiding band: whoever of ours is near is fought first; with nobody in the way, the nearest building burns.

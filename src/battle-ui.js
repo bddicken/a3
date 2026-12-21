@@ -51,7 +51,7 @@ const listed = (a, and = 'and') => (a.length < 2 ? a.join('') : `${a.slice(0, -1
 const kindWords = (kinds, and, many) => (kinds.length > 3 ? many : listed(kinds.map((k) => named(k).toLowerCase()), and));
 const shield = (c) => `<svg class="shield" viewBox="0 0 20 23"><path d="M1 1h18v10c0 6-4 9-9 11C5 20 1 17 1 11z" fill="${c}" stroke="#2c1a0c" stroke-width="1.5"/><path d="M10 3v17M3 9h14" stroke="rgba(255,255,255,.55)" stroke-width="2"/></svg>`;
 
-export function initBattleUI({ world, view, audio, setSpeed, level = false, onChoose = null }) {
+export function initBattleUI({ world, view, audio, setSpeed, level = false, auto: autoToo = false, onChoose = null }) {
   const B = world.battle, me = 0;
   document.body.classList.toggle('army', level);
   const sel = new Set();
@@ -185,6 +185,16 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, onCh
   back.style.textDecoration = 'none';
   tools.append(auto, again, back);
   if (!level) dock.appendChild(tools);
+  else if (autoToo) {
+    // (the siege sandbox: the game may be left to command the besiegers too)
+    auto.textContent = 'Auto-siege';
+    auto.title = 'Let the game command your army as well';
+    const again2 = el('button', { className: 'dockbtn', title: 'Draw the army up before the walls again' }, 'New siege');
+    again2.addEventListener('click', () => location.reload());
+    const only = el('div', { id: 'bt-tools' });
+    only.append(auto, again2);
+    dock.appendChild(only);
+  }
   const help = document.getElementById('help');
   if (help && level) help.insertAdjacentHTML('beforeend', '<div><kbd>Click</kbd> choose a squad</div><div><kbd>Shift + click</kbd> choose several</div><div><kbd>Then click</kbd> march / attack</div><div><kbd>F</kbd> all squads</div><div><kbd>L</kbd> link squads</div>');
   else if (help) help.innerHTML = [['Click', 'choose a squad'], ['Shift + click', 'choose several'], ['Then click', 'march / attack'], ['Shift + click', 'storm an enemy'], ['Esc', 'stand down'], ['H', 'halt'], ['C', 'storm nearest'], ['[ ]', 'ranks'], ['X L', 'split / link'], ['F', 'whole army'], ['Drag', 'pan'], ['Right-drag', 'turn'], ['Space', 'pause']].map(([k, v]) => `<span><kbd>${k}</kbd></span><span>${v}</span>`).join('');

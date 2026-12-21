@@ -43,7 +43,7 @@ const MENU = !!LEVEL && !LEVELS[QUERY.get('level')];
 document.body.classList.toggle('battle', BATTLE);
 document.body.classList.toggle('level', !!LEVEL);
 document.body.classList.toggle('menu', MENU);
-document.body.classList.toggle('march', !!LEVEL?.march); // a level with soldiers and no village: nothing to build, nothing in store
+document.body.classList.toggle('march', !!LEVEL?.march || DEMO === 'siege'); // a level with soldiers and no village: nothing to build, nothing in store
 
 // The loading screen is up from the start (index.html) and stays until all of this has arrived: the interface's
 // wood and stone, the world's textures, the first few pictures of the world, the pictures on the buttons, the menu's sign.
@@ -546,18 +546,20 @@ function updateCamera(dt) {
 
 const battleUI = BATTLE ? initBattleUI({ world, view, audio, setSpeed }) : null;
 // a level with an enemy in it: the same squads and orders, beside the village's own HUD
-const armyUI = !BATTLE && world.battle ? initBattleUI({ world, view, audio, setSpeed, level: true, onChoose: () => { if (selected) select(null); } }) : null;
+const armyUI = !BATTLE && world.battle ? initBattleUI({ world, view, audio, setSpeed, level: true, auto: DEMO === 'siege', onChoose: () => { if (selected) select(null); } }) : null;
 // the level's goals, and the title menu in front of it until the player begins
-const campaign = LEVEL ? initCampaign({
-  world, level: LEVEL, menu: MENU, audio,
+// (a sandbox may ask something of the player as a level does: then it has the goals board and the victory board too, and nothing is saved)
+const GOALS = LEVEL || world._def?.level || null;
+const campaign = GOALS ? initCampaign({
+  world, level: GOALS, menu: MENU, audio,
   resumed: opened.resumed, saved: opened.extra.campaign,
   link: levelLink,
   status: levelStatus,
-  onWon() { world.won = true; try { localStorage.setItem(wonKey(LEVEL), '1'); } catch {} },
+  onWon() { world.won = true; if (LEVEL) try { localStorage.setItem(wonKey(LEVEL), '1'); } catch {} },
   // a place in the news: the camera goes there
   onGoto(x, z) { camGoal.tx = x; camGoal.tz = z; glide = 0.9; },
   // after a defeat: the level from its beginning
-  onRetry() { saving = false; clearGame(SAVE_KEY); location.assign(levelLink(LEVEL)); },
+  onRetry() { saving = false; if (SAVE_KEY) clearGame(SAVE_KEY); location.assign(LEVEL ? levelLink(LEVEL) : location.href); },
   onBegin() {
     document.body.classList.remove('menu');
     Object.assign(camGoal, savedCam || LEVEL.cam);

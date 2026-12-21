@@ -1097,7 +1097,7 @@ export class View {
           }
         }
       for (const b of w.buildings) {
-        if (b.team || (b.def.ring && b.w === 1)) continue; // (no doorstep)
+        if (b.team || b.def.ring || !road[b.ez * N + b.ex]) continue; // (no doorstep)
         if ((road[b.ez * N + b.ex] === 2) !== (cls === 2)) continue;
         ctx.moveTo((b.ex + 0.5) * s, (b.ez + 0.5) * s);
         ctx.lineTo((b.ex + 0.5) * s, (b.ez - 0.25) * s);

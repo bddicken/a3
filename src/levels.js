@@ -17,6 +17,7 @@ import level12 from './levels/level12.js';
 import level13 from './levels/level13.js';
 
 import castle from './levels/castle.js';
+import siege from './levels/siege.js';
 
 import { after } from './levels/tools.js';
 
@@ -27,5 +28,5 @@ for (const def of Object.values(SCENARIOS)) { const own = def.tick; def.tick = (
 // since its ground would no longer be the ground the level paints and plays on.
 for (const def of Object.values(SCENARIOS)) def.rev = 2;
 // The sandboxes that are not levels of the game: places to look round and try things in (?demo=castle, ?demo=siege).
-export const DEMOS = { castle };
+export const DEMOS = { castle, siege };
 for (const def of Object.values(DEMOS)) { const own = def.tick; def.tick = (w, dt) => { own?.(w, dt); after(w); }; }
