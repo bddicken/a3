@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { Geo, toObject } from './geo.js';
 import { makeTerrainMaterial, makeWaterMaterial } from './materials.js';
 import { treeModel, rockModel, stoneModel, grassGeometry, cropGeometry, shrubModel } from './nature.js';
-import { buildingModel, scaffoldModel, propModel } from './buildings.js';
+import { buildingModel, scaffoldModel, propModel, engineModel } from './buildings.js';
 import { VILLAGER_KINDS, makeVillager, animateVillager, goodsObject } from './people.js';
 import { mulberry32 } from './noise.js';
 import { stationModel } from './stations.js';
@@ -171,6 +171,8 @@ const LIST = [
   ['B-35', { name: 'Keep', note: 'The heart of the castle', build: (c) => obj(buildingModel('keep'), c) }],
   ['B-36', { name: 'Palace', note: "The lord's residence", build: (c) => obj(buildingModel('palace'), c) }],
   ['B-37', { name: 'Chapel', note: 'Where the wounded are tended', build: (c) => obj(buildingModel('chapel'), c) }],
+  ['B-38', { name: 'Catapult', note: 'A siege engine: throws stones at walls and towers from beyond the reach of their archers', build: (c) => obj(engineModel('catapult'), c) }],
+  ['B-39', { name: 'Battering Ram', note: 'A siege engine: a roofed ram on wheels, for gates', build: (c) => obj(engineModel('ram'), c) }],
   // ---- villagers
   ['V-01', villager('carrier', 'Carrier', 'Hooded serf who hauls goods between buildings')],
   ['V-02', villager('builder', 'Builder', 'Straw hat and mallet; lays roads and raises buildings')],

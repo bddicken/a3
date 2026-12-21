@@ -2,8 +2,8 @@
 
 import { BUILDINGS, BUILD_GROUPS, RES, RES_NAMES, RES_GROUPS, SOLDIERS, SOLDIER_KINDS, MAX_ORDER, orderable } from './world.js';
 import { STYLES, STYLE } from './styles.js';
-import { bIconHtml, rIconHtml, uIconHtml } from './icons.js';
-import { STATS } from './battle.js';
+import { bIconHtml, rIconHtml, uIconHtml, eIconHtml } from './icons.js';
+import { STATS, ENGINES } from './battle.js';
 import { SLIDERS } from './quality.js';
 
 // What a soldier is worth in a fight, as a row of small figures under their name in the barracks: wounds they can
@@ -47,7 +47,7 @@ const $ = (id) => document.getElementById(id);
 // taken in fixed daylight, whatever the look. `team` (0 or 1) dresses a soldier in an army's colours.
 const bIcon = (key) => bIconHtml(key);
 const rIcon = (r) => rIconHtml(r);
-const uIcon = (kind, P, team) => uIconHtml(kind, team);
+const uIcon = (kind, P, team) => (ENGINES[kind] ? eIconHtml(kind) : uIconHtml(kind, team));
 const rName = (r) => RES_NAMES[r] || r;
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 export { bIcon, rIcon, uIcon };
@@ -383,6 +383,18 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
           return `<button class="act soldier" data-act="recruit" data-arg="${k}" title="${SOLDIER_NOTES[k] || ''}" ${world.canRecruit(k) ? '' : 'disabled'}>${uIcon(k, P)}<span class="nm"><span>${s.name}</span>${soldierStats(k)}</span><span class="kit">${kit}</span><span class="can${can ? '' : ' none'}" title="${can ? `There are arms in store for ${can} of them` : 'There are not the arms in store for one'}">×${can}</span><span class="seal">+</span></button>`;
         }).join('') + '</div>';
       }
+      if (d.engines) {
+        // the siege workshop: one engine at a time, from what is in store
+        if (!world.battle) html += '<p class="note">There is nobody here to lay siege to.</p>';
+        else {
+          if (b.making) { frac = b.work / 45; html += `<h3>Building a ${ENGINES[b.making].name.toLowerCase()}</h3><div class="bar"><i></i></div>`; }
+          html += '<h3>Siege engines</h3><div class="acts">' + Object.entries(ENGINES).map(([k, e]) => {
+            const kit = Object.entries(e.cost).map(([r, n]) => `<span class="ico${free(r) < n ? ' lack' : ''}" title="${rName(r)}: ${n} needed, ${free(r)} in store">${rIcon(r, P)}</span>`).join('');
+            const note = k === 'catapult' ? 'Throws stones at walls and towers from out of bowshot' : 'Breaks gates and walls, once it is brought up to them';
+            return `<button class="act soldier" data-act="engine" data-arg="${k}" title="${note}" ${!b.making && b.staffed && world.canBuildEngine(k) ? '' : 'disabled'}>${uIcon(k, P)}<span class="nm"><span>${e.name}</span><span class="stats">${Object.entries(e.cost).map(([r, n]) => `${n} ${rName(r).toLowerCase()}`).join(', ')}</span></span><span class="kit">${kit}</span></button>`;
+          }).join('') + '</div><p class="note">Engines are commanded like squads. Keep soldiers by them: they cannot fight.</p>';
+        }
+      }
       if (d.trade) {
         const opts = (sel) => RES.filter((r) => r !== 'horse').map((r) => `<option value="${r}"${r === sel ? ' selected' : ''}>${rName(r)}</option>`).join('');
         const ok = free(trade.give) >= 10 && trade.give !== trade.get;
@@ -426,6 +438,7 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
     else if (act === 'dismiss') world.dismiss(arg);
     else if (act === 'recruit') world.recruit(selected, arg);
     else if (act === 'trade') world.trade(selected, trade.give, trade.get);
+    else if (act === 'engine') world.buildEngine(selected, arg);
     renderInfo();
   });
   $('info').addEventListener('change', (e) => {
@@ -466,7 +479,7 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
       paintCosts();
       const own = world.units.filter((u) => !u.dead && u.team !== 1); // the enemy's men are not ours to count
       const count = (f) => own.filter(f).length;
-      const carriers = count((u) => u.kind === 'carrier'), builders = count((u) => u.kind === 'builder'), soldiers = count((u) => SOLDIER_KINDS.includes(u.kind));
+      const carriers = count((u) => u.kind === 'carrier'), builders = count((u) => u.kind === 'builder'), soldiers = count((u) => SOLDIER_KINDS.includes(u.kind) || !!ENGINES[u.kind]);
       const chip = (k, name, n) => `<span class="chip" title="${name}">${uIcon(k, P)}<b>${n}</b></span>`;
       const pop = chip('carrier', 'Carriers', carriers) + chip('builder', 'Builders', builders) +
         chip('worker', 'Workers', own.length - carriers - builders - soldiers) + chip('soldier', 'Soldiers', soldiers);

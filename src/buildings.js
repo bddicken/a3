@@ -12,6 +12,7 @@ import * as civic from './bld/civic.js';
 import * as castle from './bld/castle.js';
 import * as keeps from './bld/keep.js';
 import * as palaces from './bld/palace.js';
+import * as engines from './bld/engines.js';
 
 // -------------------------------------------------------------- buildings ----
 
@@ -319,6 +320,7 @@ export const BUILDERS = {
   ...food, ...mining, ...craft, ...civic,
   // the castle (a builder that is not a building of the game's, like the pieces a wall is put together from, has no entry in BUILDINGS)
   wall: castle.wall, gate: castle.gate, walltower: castle.walltower, keep: keeps.keep, bastion: keeps.bastion, palace: palaces.palace, chapel: palaces.chapel,
+  catapult: engines.catapult, ram: engines.ram,
 };
 
 // Lowest and highest point of each construction stage, across every part.
@@ -335,6 +337,8 @@ function stageSpans(parts) {
   }
   return spans.map(([a, b]) => (a > b ? [0, 0] : [a, b]));
 }
+// A siege engine ('catapult', 'ram'): a model like a building's, its moving piece apart (`spin`).
+export const engineModel = (kind) => engines[kind]();
 export const buildingModel = (type) => {
   const m = BUILDERS[type]();
   m.stageY = stageSpans(m.parts);

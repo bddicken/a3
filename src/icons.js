@@ -42,6 +42,8 @@ const TUNE = {
   'b:mill': { yaw: 0.26, pitch: 0.34, spin: 0.285 }, // sails square on, standing in an X
   'b:market': { pitch: 0.66 }, // from higher up, over the stalls' awnings
   'b:road': { pitch: 0.7, yaw: 0.5, shade: 0.2 },
+  'b:catapult': { spin: 0, yaw: 0.9, pitch: 0.3 }, 'b:ram': { spin: 0, yaw: 0.9, pitch: 0.3 }, // (their moving pieces at rest)
+  'b:wall': { yaw: 0.45, pitch: 0.4 },
 };
 // The light and the finish, the same for every picture.
 const LOOK = { sunPower: 5.0, sky: 1.5, env: 0.9, sat: 0.5, contrast: 1.06 };
@@ -710,6 +712,8 @@ function html(set, key, team, size) {
 export const bIconHtml = (key) => html('b', key);
 export const rIconHtml = (res) => html('r', res);
 export const uIconHtml = (kind, team) => html('u', kind, team);
+// a siege engine among the soldiers: its picture is taken as a building's is, and shown at a soldier's size
+export const eIconHtml = (kind) => html('b', kind, null, SETS.u.shown).replace('class="bpic"', 'class="bpic upic"');
 
 // For trying things from the console: change the look or a picture's framing and take the pictures again.
 export function retakeIcons({ look, tune, sets } = {}) {

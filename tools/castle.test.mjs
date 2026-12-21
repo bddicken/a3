@@ -137,3 +137,49 @@ test('a castle half built can be saved and picked up again', () => {
   assert.equal(v.pass[v.idx(40, 50)], 1);
   run(v, 30);
 });
+
+test('a catapult knocks a wall tower down from beyond the reach of its archers; a ram breaks a gate and is no use against soldiers', () => {
+  const w = make('level6', { camps: [[], [], []] }), B = w.battle;
+  for (const sq of [...B.squads]) { for (const u of sq.units) { u.dead = true; u.deadT = 99; } sq.units = []; }
+  for (let z = 22; z <= 52; z++) for (let x = 20; x <= 44; x++) { w.clearTile(x, z); w.ground[w.idx(x, z)] = 0; }
+  const { gx, gz } = ring(w, 28, 26, 36, 32, 1);
+  const tower = w.addBuilding('walltower', 28, 32, true, 1), gate = w.buildingAt(gx, gz);
+  run(w, 8); // (the cheer over the camps' men, who are not in this)
+  const cat = B.addSquad(0, 'catapult', 2, 28.5, 48.5, Math.PI, 2), ram = B.addSquad(0, 'ram', 1, 33.5, 40.5, Math.PI, 1);
+  B.live = w.units.filter((u) => u.squad && !u.dead);
+  B.raze(cat, tower);
+  run(w, 500, () => tower.state === 'gone');
+  assert.equal(tower.state, 'gone', `the tower still has ${tower.hp} of ${w.maxHp(tower)}`);
+  B.raze(ram, gate); // (not before: under the tower's archers a ram does not last)
+  run(w, 200, () => gate.state === 'gone');
+  assert.equal(gate.state, 'gone');
+  assert.equal(cat.units.length, 2, 'the tower reached the catapults');
+  assert.ok(Math.hypot(cat.cx - tower.cx, cat.cz - tower.cz) > BUILDINGS.walltower.shoot.range);
+  // soldiers fall on a ram and break it up: it does not fight back
+  const foe = B.addSquad(1, 'axeman', 4, ram.cx + 1, ram.cz + 3, 0, 4);
+  B.live = w.units.filter((u) => u.squad && !u.dead);
+  B.attack(foe, ram);
+  run(w, 120, () => !ram.units.length);
+  assert.equal(ram.units.length, 0);
+  assert.equal(foe.units.length, 4);
+});
+
+test('the siege workshop builds engines from planks and iron, and the enemy brings his own against a walled village', () => {
+  const quiet = [{ at: 5, from: [32.5, 8.5], band: [['ram', 1, 1], ['catapult', 1, 1], ['axeman', 6, 3]] }];
+  const w = make('level4', { raids: quiet }), s = w.store;
+  const shop = w.found('siegeshop', s.x - 4, s.z + 6);
+  assert.ok(shop);
+  w.stock.plank = 20; w.stock.iron = 6;
+  run(w, 3);
+  assert.equal(w.buildEngine(shop, 'catapult'), true);
+  assert.equal(w.stock.iron, 3);
+  assert.equal(w.buildEngine(shop, 'ram'), false); // one at a time
+  const b = w.buildings.reduce((a, o) => ({ x0: Math.min(a.x0, o.x - 2), z0: Math.min(a.z0, o.z - 2), x1: Math.max(a.x1, o.x + o.w + 1), z1: Math.max(a.z1, o.ez + 2) }), { x0: 99, z0: 99, x1: 0, z1: 0 });
+  for (let x = b.x0; x <= b.x1; x++) for (const z of [b.z0, b.z1]) if (w.ground[w.idx(x, z)] < 2 && !w.buildingAt(x, z)) { w.clearTile(x, z); w.road[w.idx(x, z)] = 0; w.roadSites.delete(w.idx(x, z)); w.addBuilding('wall', x, z, true); }
+  for (let z = b.z0 + 1; z < b.z1; z++) for (const x of [b.x0, b.x1]) if (w.ground[w.idx(x, z)] < 2 && !w.buildingAt(x, z)) { w.clearTile(x, z); w.road[w.idx(x, z)] = 0; w.roadSites.delete(w.idx(x, z)); w.addBuilding('wall', x, z, true); }
+  const walls = w.buildings.filter((o) => o.def.wall).length;
+  run(w, 60);
+  assert.equal(w.battle.squads.filter((q) => q.team === 0 && q.kind === 'catapult').length, 1);
+  run(w, 400, () => w.buildings.filter((o) => o.def.wall).length < walls);
+  assert.ok(w.buildings.filter((o) => o.def.wall).length < walls, 'his engines never made a breach');
+});

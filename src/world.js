@@ -2,7 +2,7 @@
 // Nothing in here knows about rendering.
 
 import { mulberry32, makeNoise, fbm, lerp, clamp, smoothstep } from './noise.js';
-import { Battle } from './battle.js';
+import { Battle, ENGINES } from './battle.js';
 import { SCENARIOS, DEMOS } from './levels.js';
 
 export const N = 64; // map is N x N tiles, one tile = one world unit
@@ -153,8 +153,8 @@ export const BUILDINGS = {
   },
   siegeshop: {
     name: 'Siege Workshop', short: 'Siege shop', w: 3, h: 2, cost: { plank: 6, stone: 4 }, buildTime: 24,
-    worker: 'carpenter', accept: ['plank', 'iron'],
-    desc: 'Where catapults and ballistas will be built. Stocks planks and iron for now.',
+    worker: 'carpenter', engines: true,
+    desc: 'Builds siege engines from the planks and iron in your stores: catapults to throw down walls and towers from out of bowshot, rams to break gates.',
   },
   // ---- town and defence
   school: {
@@ -1093,6 +1093,20 @@ export class World {
     const rank = (n - 1) % 2;
     u.post = { x: b.ex - 3 + col, z: b.ez + 1 + rank };
     u.facing = SOLDIERS[type].ranged ? Math.PI / 2 : rank ? Math.PI : 0;
+  }
+
+  // Siege workshop: an engine, from the planks and iron in store. It takes the carpenter a while; then it rolls
+  // out to be commanded like a squad. (Only where there is an enemy to take it to.)
+  canBuildEngine(kind) {
+    const e = ENGINES[kind];
+    return !!e && !!this.battle && Object.entries(e.cost).every(([r, n]) => this.stock[r] - this.stockRes[r] >= n);
+  }
+  buildEngine(b, kind) {
+    if (b.state !== 'done' || !b.def.engines || b.making || !b.staffed || !this.canBuildEngine(kind)) return false;
+    for (const [r, n] of Object.entries(ENGINES[kind].cost)) this.stock[r] -= n;
+    b.making = kind; b.work = 0;
+    this.sfx('click', b.cx, b.cz);
+    return true;
   }
 
   // --- hunger: everyone gets peckish in time and walks to the inn for a meal ---
@@ -2272,6 +2286,18 @@ export class World {
       if (b.state !== 'done') continue;
       const d = b.def;
       if (d.ring) continue;
+      if (d.engines) {
+        // the siege workshop: the engine in hand is finished and rolled out
+        b.active = !!b.making && b.staffed;
+        if (b.active && (b.work += dt) >= 45) {
+          b.work = 0;
+          this.battle.enlist(b.making, b);
+          this.engines = (this.engines || 0) + 1;
+          this.note(`A ${ENGINES[b.making].name.toLowerCase()} is ready at the siege workshop`, b.cx, b.cz + 2, 'good');
+          b.making = null;
+        }
+        continue;
+      }
       if (d.tax && !b.team) {
         // the palace's dues: a coin every so often, twice as often behind closed walls
         b.walled = this.enclosed(b);

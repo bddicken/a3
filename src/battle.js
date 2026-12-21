@@ -28,15 +28,23 @@ export const STATS = {
   crossbowman: { name: 'Crossbowman', hp: 3, att: 16, def: 2, speed: 1.15, period: 1.2, at: 0.68, ranged: { range: 11, min: 1.8, period: 4.0, at: 0.5, power: 78, speed: 17, kind: 'bolt' } },
   scout: { name: 'Scout', hp: 4, att: 38, def: 2, shield: 1, mounted: 1, speed: 2.35, period: 1.2, at: 0.68 },
   knight: { name: 'Knight', hp: 5, att: 55, def: 3, shield: 1, mounted: 1, speed: 2.15, period: 1.2, at: 0.68 },
+  // Siege engines (`engine`): slow, and no use against soldiers, who must be kept off them. They are for walls.
+  // The catapult throws from beyond the reach of any tower's archers; the ram has to be brought up to the gate.
+  // (`batter`: the attack a ram's blow is worth against a building; a catapult's stone is its `ranged.power`)
+  catapult: { name: 'Catapult', hp: 7, att: 0, def: 3, engine: 1, speed: 0.62, period: 3, at: 0.5,
+    ranged: { range: 19, min: 4.5, period: 7.5, at: 0.55, power: 1150, speed: 8.5, kind: 'stone', siege: true } },
+  ram: { name: 'Battering Ram', hp: 10, att: 0, def: 4, engine: 1, speed: 0.72, period: 2.4, at: 0.62, reach: 1.0, batter: 560 },
 };
+export const ENGINES = { catapult: { name: 'Catapult', cost: { plank: 8, iron: 3 } }, ram: { name: 'Battering Ram', cost: { plank: 8, iron: 2 } } };
 export const TEAMS = [
   { name: 'Blue', color: '#2c5fd0', dark: '#1d3f8c', trim: '#f2d24a' },
   { name: 'Red', color: '#cc342c', dark: '#8a211c', trim: '#f4efe2' },
 ];
 const ARMOUR = 76; // how much attack it takes to be sure of beating one point of defence
 const CHARGE = 1.45; // how much faster a storm attack moves
-const FOOT_SPACE = 0.74, HORSE_SPACE = 1.2;
-const BODY = { foot: 0.32, horse: 0.5 }; // how much room a soldier takes (radius, tiles)
+const FOOT_SPACE = 0.74, HORSE_SPACE = 1.2, ENGINE_SPACE = 2.0;
+const BODY = { foot: 0.32, horse: 0.5, engine: 0.66 };
+const spaceOf = (st) => (st.engine ? ENGINE_SPACE : st.mounted ? HORSE_SPACE : FOOT_SPACE), bodyOf = (st) => (st.engine ? BODY.engine : st.mounted ? BODY.horse : BODY.foot); // how much room a soldier takes (radius, tiles)
 // A watchtower's archers: how far they see to shoot, how often, and how hard (an arrow as from a bow, a little surer for the height).
 export const TOWER = { range: 9, period: 1.35, power: 52, speed: 14 };
 const BATTER = 50; // attack it takes to do a building one point of harm
@@ -140,7 +148,7 @@ export class Battle {
   // drill ground, if there is one with room, or else as the first of a new squad drawn up in front of the door.
   enlist(kind, b, team = 0) {
     const door = { x: b.ex + 0.5, z: b.ez + 0.5 };
-    let s = this.squads.find((o) => o.team === team && o.kind === kind && o.order === 'hold' && o.units.length && o.units.length < 12 &&
+    let s = this.squads.find((o) => o.team === team && o.kind === kind && o.order === 'hold' && o.units.length && o.units.length < (STATS[kind].engine ? 2 : 12) &&
       Math.hypot(o.cx - door.x, o.cz - (door.z + 3)) < 13);
     if (!s) {
       // the nearest open ground to the front of the barracks with room to draw up three ranks, clear of the squads already standing there
@@ -154,7 +162,7 @@ export class Battle {
           bd = d; at = { x: x + 0.5, z: z + 0.5 };
         }
       at ||= { x: door.x, z: door.z + 2.6 };
-      s = this.addSquad(team, kind, 0, at.x, at.z, 0, 4);
+      s = this.addSquad(team, kind, 0, at.x, at.z, 0, STATS[kind].engine ? 2 : 4);
     }
     const u = this.addUnit(s, door.x, door.z);
     s.size = Math.max(s.size, s.units.length);
@@ -270,7 +278,7 @@ export class Battle {
 
   // Where the i-th soldier of a squad stands: ranks of `cols` behind the front centre.
   slot(s, i, n = s.units.length) {
-    const sp = STATS[s.kind].mounted ? HORSE_SPACE : FOOT_SPACE;
+    const sp = spaceOf(STATS[s.kind]);
     const row = (i / s.cols) | 0, inRow = Math.min(s.cols, n - row * s.cols), col = i - row * s.cols;
     const lx = (col - (inRow - 1) / 2) * sp, lz = -row * sp;
     const sn = Math.sin(s.dir), cs = Math.cos(s.dir);
@@ -352,7 +360,7 @@ export class Battle {
   // chase again when it is through. Looked into every couple of seconds while they are on such an errand; archers
   // are left to shoot from where they can get to. True if they have turned to breaking in.
   breakIn(s, dt) {
-    if (STATS[s.kind].ranged || !this.paths || !this.walled()) return false;
+    if (STATS[s.kind].ranged || STATS[s.kind].engine || !this.paths || !this.walled()) return false;
     if ((s.wayT = (s.wayT ?? this.rng() * 2) - dt) > 0) return false;
     s.wayT = 2 + this.rng();
     const t = s.target;
@@ -383,7 +391,7 @@ export class Battle {
   split(s) {
     if (s.units.length < 2) return null;
     const half = s.units.splice(Math.ceil(s.units.length / 2));
-    const sn = Math.sin(s.dir), cs = Math.cos(s.dir), w = (STATS[s.kind].mounted ? HORSE_SPACE : FOOT_SPACE) * (Math.min(s.cols, half.length) + 1);
+    const sn = Math.sin(s.dir), cs = Math.cos(s.dir), w = spaceOf(STATS[s.kind]) * (Math.min(s.cols, half.length) + 1);
     const n = { ...s, id: this.nextSquad++, units: half, x: s.x + cs * w, z: s.z - sn * w, order: 'hold', target: null, dest: null, melee: false };
     for (const u of half) u.squad = n;
     s.cols = Math.min(s.cols, s.units.length); n.cols = Math.min(n.cols, half.length);
@@ -457,7 +465,7 @@ export class Battle {
       else if (this.foes0 && !this.quiet) {
         // the last of the enemy (for now, at least) is down: a cheer goes up, and the soldiers stand easy
         this.quiet = true; this.cleared = this.time; this.cheer = 6;
-        for (const s of this.squads) { const back = s.stand; this.halt(s); s.stand = back; }
+        for (const s of this.squads) { if (s.order === 'raze' && s.prey && s.prey.state !== 'gone') continue; const back = s.stand; this.halt(s); s.stand = back; } // (but whoever is breaking a wall down goes on with it)
         this.fx.push({ type: 'won' });
       }
       // a level may be lost with the last soldier (see the level's rules)
@@ -526,7 +534,7 @@ export class Battle {
         else if (was && was.dest) { s.order = 'move'; s.dest = was.dest; }
       } else {
         const px = clamp(s.cx, b.x, b.x + b.w), pz = clamp(s.cz, b.z, b.z + b.h);
-        if (Math.hypot(px - s.cx, pz - s.cz) > (st.ranged ? st.ranged.range * 0.45 : 1.7)) { const p = this.standBy(s, b, dt); tx = p.x; tz = p.z; }
+        if (Math.hypot(px - s.cx, pz - s.cz) > (st.ranged ? st.ranged.range * (st.ranged.siege ? 0.6 : 0.45) : st.engine ? 2.1 : 1.7)) { const p = this.standBy(s, b, dt); tx = p.x; tz = p.z; }
         else { s.x = s.cx; s.z = s.cz; tx = s.x; tz = s.z; }
         faceTo = Math.atan2(b.cx - s.cx, b.cz - s.cz);
       }
@@ -568,6 +576,7 @@ export class Battle {
   // The enemy commander: hold until provoked or the wait is up, then pick sensible fights.
   thinkAI(s) {
     const st = STATS[s.kind];
+    if (st.engine) return this.thinkEngine(s);
     if (s.raid) return this.thinkRaid(s);
     const near = this.nearestSquad(s);
     if (s.home) {
@@ -621,9 +630,25 @@ export class Battle {
     if (pick && (pick !== s.target || (s.order !== 'attack' && s.order !== 'charge'))) this.attack(s, pick, !!st.mounted || nd < 9);
   }
 
+  // An engine left to itself: at whatever of the other side's walls stands in the way to the heart of their
+  // place (the storehouse, the keep, or the first of their buildings), then at the towers, then at what is left.
+  thinkEngine(s) {
+    const w = this.w, st = STATS[s.kind];
+    if (w.lost || (s.order === 'raze' && s.prey && s.prey.state !== 'gone')) return;
+    const theirs = w.buildings.filter((b) => (b.team || 0) !== s.team);
+    if (!theirs.length) { if (s.raid && s.order !== 'move' && Math.hypot(s.raid.x - s.cx, s.raid.z - s.cz) > 14) this.move(s, s.raid.x, s.raid.z); return; }
+    const near = (list) => list.reduce((a, b) => (!a || Math.hypot(b.cx - s.cx, b.cz - s.cz) < Math.hypot(a.cx - s.cx, a.cz - s.cz) ? b : a), null);
+    const heart = (s.team ? w.store : null) || near(theirs.filter((b) => b.def.keep)) || near(theirs.filter((b) => !b.def.ring)) || near(theirs);
+    let prey = this.walled() && !this.canReach(s, heart.ex + 0.5, heart.ez + 0.5) ? this.inTheWay(s, heart.cx, heart.cz) : null;
+    // (a catapult would sooner knock down the tower that covers the gate than the gate itself)
+    if (st.ranged && (!prey || prey.def.gate)) prey = near(theirs.filter((b) => b.def.tower && b.def.ring && b.state === 'done' && Math.hypot(b.cx - s.cx, b.cz - s.cz) < 26)) || prey;
+    this.raze(s, prey || heart);
+  }
+
   // A raiding band: whoever of ours is near is fought first; with nobody in the way, the nearest building burns.
   thinkRaid(s) {
     const st = STATS[s.kind], w = this.w;
+    if (st.engine) return this.thinkEngine(s);
     const near = this.nearestSquad(s, st.ranged ? 11 : 8.5);
     if (near) {
       const nd = Math.hypot(near.cx - s.cx, near.cz - s.cz);
@@ -663,7 +688,7 @@ export class Battle {
   thinkGuard(s) {
     const st = STATS[s.kind];
     if (s.order !== 'hold') return;
-    const near = st.ranged ? null : this.nearestSquad(s, 5.5);
+    const near = st.ranged || st.engine ? null : this.nearestSquad(s, 5.5);
     // (and not one who is on the far side of a wall: nobody opens the gate of their own accord)
     if (near && near.units.some((u) => this.w.seenAt(Math.floor(u.x), Math.floor(u.z))) && (!this.walled() || this.clear(s.cx, s.cz, near.cx, near.cz) || this.pathTo(s.cx, s.cz, near.cx, near.cz).length < 9)) {
       const stand = s.stand || { x: s.x, z: s.z, dir: s.dir };
@@ -680,7 +705,7 @@ export class Battle {
   batter(u, b, dt) {
     const st = STATS[u.kind], R = st.ranged;
     const px = clamp(u.x, b.x, b.x + b.w), pz = clamp(u.z, b.z, b.z + b.h), d = Math.hypot(px - u.x, pz - u.z);
-    const reach = R ? R.range * 0.6 : (st.reach || 0.74) + (st.mounted ? 0.3 : 0.1); // (archers stand off, but not beyond a tower's own reach)
+    const reach = R ? R.range * (R.siege ? 0.66 : 0.6) : (st.reach || 0.74) + (st.mounted ? 0.3 : 0.1); // (archers stand off, but not beyond a tower's own reach; a catapult, beyond it)
     if (d > reach) {
       this.goTo(u, px, pz, st.speed * 1.1, dt, d - reach * 0.85);
       u.atk = 0;
@@ -690,9 +715,15 @@ export class Battle {
     u.anim = 'fight'; u.pace = 0;
     const period = R ? R.period : st.period, at = R ? R.at : st.at, before = u.atk;
     u.atk += dt / period;
-    if (before < at && u.atk >= at) {
-      this.w.hit(b, (R ? R.power * 0.6 : st.att) / BATTER);
-      if (R) {
+    if (before < at && u.atk >= at && R && R.siege) {
+      // a stone from a catapult: the harm is done when it comes down (see updateShots), and it does not always come down true
+      const wild = this.rng() < 0.2, tx = b.cx + (this.rng() - 0.5) * (b.w * 0.5 + (wild ? 2.4 : 0)), tz = b.cz + (this.rng() - 0.5) * (b.h * 0.5 + (wild ? 2.4 : 0)), dd = Math.hypot(tx - u.x, tz - u.z);
+      this.shots.push({ kind: 'stone', team: u.team, by: u, x0: u.x, z0: u.z, h0: 0.9, x1: tx, z1: tz, t: 0, dur: dd / R.speed, arc: dd * 0.22, dist: dd, power: 0, range: R.range, dud: true, prey: wild ? null : b, dmg: (R.power * 0.6) / BATTER });
+      this.fx.push({ type: 'loose', x: u.x, z: u.z, kind: 'stone' });
+    } else if (before < at && u.atk >= at) {
+      this.w.hit(b, (st.batter || (R ? R.power * 0.6 : st.att)) / BATTER);
+      if (st.batter) this.fx.push({ type: 'smash', x: px, z: pz, ram: true });
+      else if (R) {
         // (a burning arrow into the thatch: it is for show, the harm is done above)
         const tx = b.cx + (this.rng() - 0.5) * b.w * 0.6, tz = b.cz + (this.rng() - 0.5) * b.h * 0.6, dd = Math.hypot(tx - u.x, tz - u.z);
         this.shots.push({ kind: R.kind, team: u.team, by: u, x0: u.x, z0: u.z, x1: tx, z1: tz, t: 0, dur: dd / R.speed, arc: dd * 0.13, dist: dd, power: 0, range: R.range, dud: true });
@@ -750,6 +781,7 @@ export class Battle {
   // near once the squad is committed; archers pick a mark within range.
   pickFoe(u) {
     const s = u.squad, st = STATS[u.kind];
+    if (st.engine) return (u.mode = null);
     let near = null, nd = Infinity;
     for (const o of this.live) {
       if (o.team === u.team || o.dead) continue;
@@ -781,7 +813,7 @@ export class Battle {
 
   reach(u, foe) {
     const st = STATS[u.kind];
-    return (st.reach || 0.74) + (st.mounted ? 0.22 : 0) + (STATS[foe.kind].mounted ? 0.22 : 0);
+    return (st.reach || 0.74) + (st.mounted ? 0.22 : 0) + (STATS[foe.kind].mounted ? 0.22 : STATS[foe.kind].engine ? 0.36 : 0);
   }
 
   updateUnit(u, dt) {
@@ -869,10 +901,10 @@ export class Battle {
   // Could a soldier stand at p: open ground, and nobody else within a body's width of it?
   placeFree(u, p) {
     if (this.paths && !this.w.walkable(Math.floor(p.x), Math.floor(p.z))) return false;
-    const ru = STATS[u.kind].mounted ? BODY.horse : BODY.foot;
+    const ru = bodyOf(STATS[u.kind]);
     for (const o of this.live) {
       if (o === u || o.dead) continue;
-      const dx = o.x - p.x, dz = o.z - p.z, r = ru + (STATS[o.kind].mounted ? BODY.horse : BODY.foot) - 0.04;
+      const dx = o.x - p.x, dz = o.z - p.z, r = ru + bodyOf(STATS[o.kind]) - 0.04;
       if (dx * dx + dz * dz < r * r) return false;
     }
     return true;
@@ -903,12 +935,12 @@ export class Battle {
     const k = Math.min(1, dt * 9), w = this.w;
     if (this.paths) for (const u of live) { u.px = u.x; u.pz = u.z; }
     for (let i = 0; i < live.length; i++) {
-      const a = live[i], ra = STATS[a.kind].mounted ? BODY.horse : BODY.foot;
+      const a = live[i], ra = bodyOf(STATS[a.kind]);
       for (let j = i + 1; j < live.length; j++) {
         const b = live[j];
         let dx = b.x - a.x, dz = b.z - a.z;
-        if (dx > 1 || dx < -1 || dz > 1 || dz < -1) continue;
-        const r = ra + (STATS[b.kind].mounted ? BODY.horse : BODY.foot);
+        if (dx > 1.4 || dx < -1.4 || dz > 1.4 || dz < -1.4) continue;
+        const r = ra + bodyOf(STATS[b.kind]);
         let d2 = dx * dx + dz * dz;
         if (d2 >= r * r) continue;
         // (two on exactly the same spot have no way to part: give them one, the same every time for the pair)
@@ -916,7 +948,7 @@ export class Battle {
         a.shoved = b.shoved = this.ticks; // (what a soldier standing in the ranks goes by: see crowdedOut)
         const d = Math.sqrt(d2) || 1e-4, push = ((r - d) / d) * 0.5 * k;
         // riders shoulder men aside
-        const wa = STATS[a.kind].mounted ? 0.3 : 1, wb = STATS[b.kind].mounted ? 0.3 : 1, sum = wa + wb;
+        const wa = STATS[a.kind].engine ? 0.08 : STATS[a.kind].mounted ? 0.3 : 1, wb = STATS[b.kind].engine ? 0.08 : STATS[b.kind].mounted ? 0.3 : 1, sum = wa + wb;
         a.x -= dx * push * (2 * wa / sum); a.z -= dz * push * (2 * wa / sum);
         b.x += dx * push * (2 * wb / sum); b.z += dz * push * (2 * wb / sum);
       }
@@ -994,6 +1026,13 @@ export class Battle {
       a.t += dt;
       if (a.t < a.dur) continue;
       this.shots.splice(i, 1);
+      if (a.kind === 'stone') {
+        // a catapult's stone comes down: on the wall it was thrown at (if that still stands), and on anybody standing where it lands
+        if (a.prey && a.prey.state !== 'gone') this.w.hit(a.prey, a.dmg);
+        this.fx.push({ type: 'smash', x: a.x1, z: a.z1, hit: !!a.prey });
+        for (const o of this.live) if (!o.dead && o.team !== a.team && Math.hypot(o.x - a.x1, o.z - a.z1) < 0.7 && this.rng() < 0.6) this.wound(o, a.by, 0.2, 'stone');
+        continue;
+      }
       if (a.dud) { this.fx.push({ type: 'stuck', x: a.x1, z: a.z1, kind: a.kind, dir: Math.atan2(a.x1 - a.x0, a.z1 - a.z0), quiet: true }); continue; }
       let hit = null, hd = 0.4;
       for (const o of this.live) {

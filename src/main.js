@@ -421,7 +421,7 @@ function pickSoldier(ev, sel = null) {
     const y = world.heightAt(u.x, u.z);
     _sp.set(u.x, y + view.unitScale * 0.06, u.z).project(camera);
     if (_sp.z > 1) continue;
-    _sq.set(u.x, y + view.unitScale * (STATS[u.kind].mounted ? 0.86 : 0.52), u.z).project(camera);
+    _sq.set(u.x, y + view.unitScale * (STATS[u.kind].mounted ? 0.86 : STATS[u.kind].engine ? 0.7 : 0.52), u.z).project(camera);
     const ax = (_sp.x * 0.5 + 0.5) * W, ay = (-_sp.y * 0.5 + 0.5) * H, bx = (_sq.x * 0.5 + 0.5) * W - ax, by = (-_sq.y * 0.5 + 0.5) * H - ay;
     const tall = Math.hypot(bx, by), t = Math.max(0, Math.min(1, ((ev.clientX - ax) * bx + (ev.clientY - ay) * by) / (tall * tall || 1)));
     const reach = Math.max(22, tall * 0.34) * (u.team !== 0 ? 1.2 : ordering && !linking ? 0.7 : 1.1);

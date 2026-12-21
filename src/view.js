@@ -418,7 +418,8 @@ export class View {
     this.paintGround();
     this.applyQuality();
     // everybody who is about to be drawn is put on order now (figures.js), to be modelled while the rest of this goes on
-    for (const u of this.world.units) wantFigure(u.kind, u.id, this.mats, this.pal, u.team != null ? TEAMS[u.team] : null);
+    this.eviews = new Map(); // siege engines, which are not figures (see syncEngine)
+    for (const u of this.world.units) if (!STATS[u.kind]?.engine) wantFigure(u.kind, u.id, this.mats, this.pal, u.team != null ? TEAMS[u.team] : null);
   }
 
   // The fog of war lifting: the edge of the known land is soft (each tile takes after its neighbours), and newly
@@ -1819,17 +1820,62 @@ export class View {
     }
   }
 
+  // A siege engine: a model like a building's, with one piece that moves (the catapult's arm, the ram's beam),
+  // rolled about the field as its squad goes and worked in time with the blows the battle counts.
+  syncEngine(u, dt) {
+    const w = this.world;
+    let v = (this.eviews ||= new Map()).get(u.id);
+    if (!v) {
+      const model = this.model(u.kind, u.team || 0), sp = model.spin[0];
+      const group = toObject(model.parts, this.mats), arm = toObject(sp.parts, this.mats);
+      arm.position.set(...sp.at);
+      group.add(arm);
+      group.traverse((o) => { o.userData.sharedGeo = true; if (o.isMesh) o.matrixAutoUpdate = false; });
+      this.dyn.add(group);
+      v = { group, arm, dir: u.dir, swing: 0 };
+      this.eviews.set(u.id, v);
+    }
+    const y = w.heightAt(u.x, u.z), S = this.unitScale;
+    let dd = u.dir - v.dir;
+    dd = Math.atan2(Math.sin(dd), Math.cos(dd));
+    v.dir += dd * Math.min(1, dt * 5);
+    // it rides the slope it stands on
+    const e = 0.45, px = (w.heightAt(u.x + Math.sin(v.dir) * e, u.z + Math.cos(v.dir) * e) - w.heightAt(u.x - Math.sin(v.dir) * e, u.z - Math.cos(v.dir) * e)) / (2 * e);
+    let sunk = 0, tilt = 0;
+    if (u.dead) { tilt = Math.min(1, u.deadT / 0.5) * 0.42; sunk = u.deadT > FALLEN.lie ? Math.min(1, (u.deadT - FALLEN.lie) / (FALLEN.gone - FALLEN.lie)) : 0; }
+    v.group.position.set(u.x, y - sunk * 0.5 * S, u.z);
+    v.group.rotation.set(-Math.atan(px), v.dir, tilt, 'YXZ');
+    v.group.scale.setScalar(S);
+    v.group.visible = this.sight.sees(u.x, y + 0.4 * S, u.z, S, S);
+    // the moving piece
+    const st = STATS[u.kind], at = st.ranged ? st.ranged.at : st.at, a = u.anim === 'fight' && !u.dead ? u.atk : -1;
+    let want = 0;
+    if (a >= 0 && st.ranged) {
+      // the arm is wound down, let go, flies up against the bar, and is wound down again
+      if (a < at) want = -0.1 * (a / at);
+      else { const k = (a - at) / (1 - at); want = k < 0.1 ? (k / 0.1) * 1.72 : 1.72 * Math.max(0, 1 - (k - 0.1) / 0.75) ** 1.6; }
+      v.swing = a >= at && (a - at) / (1 - at) < 0.1 ? want : v.swing + (want - v.swing) * Math.min(1, dt * 9);
+    } else if (a >= 0) {
+      // the beam is hauled back, swung into the gate, and swings back
+      if (a < at) want = 0.3 * (a / at) ** 0.7;
+      else { const k = (a - at) / (1 - at); want = k < 0.16 ? 0.3 - (k / 0.16) * 0.62 : -0.32 * Math.max(0, 1 - (k - 0.16) / 0.6); }
+      v.swing = want;
+    } else v.swing += (0 - v.swing) * Math.min(1, dt * 3);
+    v.arm.rotation.x = v.swing;
+  }
+
   syncUnits(dt) {
     const w = this.world;
     // a bubble painted before its picture had been made is painted again once it has
     if (this.bubbles && (this.bubbleT = (this.bubbleT || 0) + 1) % 20 === 0) for (const k in this.bubbles) if (!this.bubbles[k].full) this.paintBubble(k);
     if (w.removed?.length) {
-      for (const id of w.removed) { const v = this.uviews.get(id); if (v) { this.dyn.remove(v.group); disposeVillager(v); this.uviews.delete(id); } }
+      for (const id of w.removed) { const v = this.uviews.get(id); if (v) { this.dyn.remove(v.group); disposeVillager(v); this.uviews.delete(id); } const e = this.eviews?.get(id); if (e) { this.dyn.remove(e.group); this.eviews.delete(id); } }
       w.removed.length = 0;
     }
     this.unmade = 0;
     const frameNo = (this.unitFrame = (this.unitFrame || 0) + 1);
     for (const u of w.units) {
+      if (STATS[u.kind]?.engine) { this.syncEngine(u, dt); continue; }
       let v = this.uviews.get(u.id);
       if (!v) {
         // somebody not seen before is modelled on another thread, and steps into the picture when that is done (figures.js)
@@ -1906,10 +1952,11 @@ export class View {
         rings: mk(ring, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }), 240),
         pips: mk(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ toneMapped: false, depthTest: false, transparent: true }), 700),
         arrows: mk(new THREE.BoxGeometry(0.012, 0.012, 0.26), new THREE.MeshStandardMaterial({ color: '#b8a67c', roughness: 0.85 }), 400),
+        stones: mk(new THREE.IcosahedronGeometry(0.13, 1), new THREE.MeshStandardMaterial({ color: '#a9a498', roughness: 0.95, flatShading: true }), 40), // what the catapults throw
         flags: new Map(), stuck: [], late: [],
       };
       this.bt.pips.renderOrder = 20;
-      this.bt.arrows.castShadow = true;
+      this.bt.arrows.castShadow = true; this.bt.stones.castShadow = true;
       // the flash of a blade through the air: a crescent, bright in the middle and fading to its tips
       const arc = new THREE.RingGeometry(0.47, 0.56, 14, 1, -0.5, 2.2), ap = arc.attributes.position, ac = new Float32Array(ap.count * 3);
       for (let i = 0; i < ap.count; i++) {
@@ -2087,10 +2134,12 @@ export class View {
       _m.scale(_v2.set(bolt ? 1.6 : 1, bolt ? 1.6 : 1, (bolt ? 0.7 : 1) * k * 1.6));
       bt.arrows.setMatrixAt(n++, _m);
     };
+    let ns = 0;
     for (const a of B.shots) {
       const t = a.t / a.dur, x = a.x0 + (a.x1 - a.x0) * t, z = a.z0 + (a.z1 - a.z0) * t;
       const y0 = w.heightAt(a.x0, a.z0) + (a.h0 ?? 0.4 * this.unitScale), y1 = w.heightAt(a.x1, a.z1) + 0.15; // (h0: loosed from a tower's top)
       const y = y0 + (y1 - y0) * t + Math.sin(t * Math.PI) * a.arc;
+      if (a.kind === 'stone') { if (ns < 40) { _m.makeRotationX(a.t * 5).setPosition(x, y + (a.prey ? 0.6 * t : 0), z); bt.stones.setMatrixAt(ns++, _m); } continue; }
       put(x, y, z, -(a.x1 - a.x0), -((y1 - y0) + Math.cos(t * Math.PI) * Math.PI * a.arc), -(a.z1 - a.z0), a.kind === 'bolt');
     }
     for (let i = bt.stuck.length - 1; i >= 0; i--) {
@@ -2101,6 +2150,8 @@ export class View {
     }
     bt.arrows.count = n;
     bt.arrows.instanceMatrix.needsUpdate = true;
+    bt.stones.count = ns;
+    bt.stones.instanceMatrix.needsUpdate = true;
 
     // --- what just happened
     for (const e of B.fx) {
@@ -2112,13 +2163,23 @@ export class View {
         this.sound('thunk', e.x, e.z);
         this.spray(e.x, y + 0.45 * this.unitScale, e.z, 5, ['#fff6d8', '#ffe9a0', '#ffffff'], { speed: 1.3, up: 1.1, size: 0.022, life: 0.4 });
         if (Math.random() < 0.5) this.sound('voice', e.x, e.z, { mood: 'heave', gain: 0.7 });
+      } else if (e.type === 'death' && STATS[e.kind].engine) {
+        // an engine broken up: timber, not a body
+        this.sound('crash', e.x, e.z, { gain: 0.9 });
+        this.spray(e.x, y + 0.5, e.z, 16, CHIPS, { speed: 1.8, up: 1.6, size: 0.05, life: 0.9 });
+        this.dust(e.x, y + 0.3, e.z, 0.8, '#cdbf9c', 0.4);
+      } else if (e.type === 'smash') {
+        // a catapult's stone come down, or a ram's head gone home: dust and splinters of stone
+        this.sound(e.ram ? 'chop' : 'crash', e.x, e.z, { gain: e.ram ? 1.1 : e.hit ? 0.8 : 0.5 });
+        this.spray(e.x, y + (e.hit || e.ram ? 0.8 : 0.1), e.z, e.ram ? 6 : 12, e.ram ? CHIPS : FLAKES, { speed: 1.6, up: 1.5, size: 0.045, life: 0.8 });
+        this.dust(e.x, y + (e.hit ? 0.7 : 0.15), e.z, e.ram ? 0.35 : 0.7, '#d9d2b8', 0.36);
       } else if (e.type === 'death') {
         this.sound('thunk', e.x, e.z, { gain: 1.1 });
         this.sound('voice', e.x, e.z, { mood: 'oof', gain: 0.9 });
         if (STATS[e.kind].mounted) this.sound('neigh', e.x, e.z, { gain: 0.8 });
         bt.late.push({ t: 0.72, x: e.x, z: e.z, big: !!STATS[e.kind].mounted });
         bt.fallen.push({ t: 0, x: e.x, y, z: e.z, team: e.team ? 1 : 0, h: STATS[e.kind].mounted ? 0.85 : 0.55 });
-      } else if (e.type === 'loose') this.sound(e.kind === 'bolt' ? 'crossbow' : 'bow', e.x, e.z, { gain: 0.7 });
+      } else if (e.type === 'loose') { if (e.kind === 'stone') { this.sound('thunk', e.x, e.z, { gain: 1.2 }); this.sound('door', e.x, e.z, { gain: 0.8 }); } else this.sound(e.kind === 'bolt' ? 'crossbow' : 'bow', e.x, e.z, { gain: 0.7 }); }
       else if (e.type === 'stuck') { if (!e.quiet) { bt.stuck.push({ x: e.x, y, z: e.z, dir: e.dir, kind: e.kind, life: 9 }); if (bt.stuck.length > 160) bt.stuck.shift(); } }
       else if (e.type === 'batter') {
         // an axe into a doorpost: chips fly
