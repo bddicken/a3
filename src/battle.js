@@ -372,7 +372,7 @@ export class Battle {
     if (!b) return false;
     // (an army the game commands that has engines with it lets them make the breach: the soldiers stand off, out
     // of the towers' reach, until there is a way in or no engine left. A raiding band does not wait.)
-    if (this.ai[s.team] && !s.raid && !s.home && this.squads.some((o) => o.team === s.team && STATS[o.kind].engine && o.units.length && o.order === 'raze')) { this.standOff(s, b); return true; }
+    if (this.ai[s.team] && !s.raid && !s.home && this.squads.some((o) => o.team === s.team && STATS[o.kind].engine && o.units.length && !o.spent)) { this.standOff(s, b); return true; }
     const resume = { order: s.order, target: t };
     this.raze(s, b);
     s.resume = resume;
@@ -604,7 +604,7 @@ export class Battle {
   // against them: while it has, its soldiers keep out of their reach and let the engines work.
   siegeOf(team) {
     // (engines that are at work, that is: when there is nothing more they can safely do, the soldiers go in)
-    if (!this.walled() || !this.squads.some((o) => o.team === team && STATS[o.kind].ranged?.siege && o.units.length && (o.order === 'raze' || o.order === 'move'))) return null;
+    if (!this.walled() || !this.squads.some((o) => o.team === team && STATS[o.kind].ranged?.siege && o.units.length && !o.spent)) return null;
     const towers = this.w.buildings.filter((b) => b.def.tower && b.state === 'done' && (b.team || 0) !== team);
     return towers.length ? towers : null;
   }
@@ -715,6 +715,7 @@ export class Battle {
         return !towers.some((t) => t !== b && Math.hypot(t.cx - x, t.cz - z) < (t.def.shoot || TOWER).range + 1) && !bows.some((o) => Math.hypot(o.x - x, o.z - z) < STATS[o.kind].ranged.range + 1);
       };
       const prey = near(towers.filter((b) => (b.def.ring || !way) && far(b) < 30 && safe(b))) || (way && safe(way) ? way : null) || (!way && safe(heart) ? heart : null);
+      s.spent = !prey; // (nothing more it can safely do: the soldiers need not wait on it)
       if (prey) this.raze(s, prey);
       else if (s.raid && way) this.raze(s, way); // (a raiding band's does not wait for a better chance)
       else if (s.order !== 'hold') this.halt(s);
@@ -722,7 +723,7 @@ export class Battle {
     }
     // A ram: at whatever bars the way in, but not under towers that a catapult of its own side could knock down first.
     const prey = way || heart;
-    if (!s.raid && this.squads.some((o) => o.team === s.team && STATS[o.kind].ranged?.siege && o.units.length && (o.order === 'raze' || this.time < 20))) {
+    if (!s.raid && this.squads.some((o) => o.team === s.team && STATS[o.kind].ranged?.siege && o.units.length && !o.spent)) {
       const cover = towers.filter((b) => Math.hypot(b.cx - prey.cx, b.cz - prey.cz) < (b.def.shoot || TOWER).range);
       if (cover.length) { const t = near(towers); if (far(t) < (t.def.shoot || TOWER).range + 3) this.standOff(s, t); else if (s.order !== 'hold' && s.order !== 'move') this.halt(s); return; }
     }

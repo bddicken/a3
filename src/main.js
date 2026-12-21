@@ -437,7 +437,7 @@ const ptr = { x: 0, y: 0, shift: false, on: false, moved: false, wait: 0 };
 function trackPointer(ev) { ptr.x = ev.clientX; ptr.y = ev.clientY; ptr.shift = ev.shiftKey; ptr.on = true; ptr.moved = true; }
 canvas.addEventListener('pointerleave', () => { ptr.on = false; });
 // (a building of ours under the pointer is chosen by a click, squads or no squads: it is not ground to be marched to)
-function buildingAt(ev) { setRay(ev); return view.pickBuilding(raycaster); }
+function buildingAt(ev) { setRay(ev); const b = view.pickBuilding(raycaster); return b && b.team && !world.seenAt(b.x, b.z) ? null : b; } // (nothing of the enemy's can be pointed at in the fog of war)
 function foeBuildingAt(ev) { const b = buildingAt(ev); return b && b.team ? b : null; }
 function updateAim() {
   const A = battleUI || armyUI;
@@ -484,8 +484,7 @@ canvas.addEventListener('pointerup', (ev) => {
       } else audio.play('error');
     }
   } else if (mode === 'pan' && drag.moved <= 4) {
-    setRay(ev);
-    select(view.pickBuilding(raycaster));
+    select(buildingAt(ev));
   }
 });
 

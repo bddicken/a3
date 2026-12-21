@@ -205,18 +205,18 @@ function play(seed) {
       const nearest = (list, sq) => list.reduce((a, b) => (!a || Math.hypot(b.cx - sq.cx, b.cz - sq.cz) < Math.hypot(a.cx - sq.cx, a.cz - sq.cz) ? b : a), null);
       const way = foot.length ? B.inTheWay(foot[0], goal.x, goal.z) : null;
       if (way && !play.breach) play.breach = { x: way.cx, z: way.cz }; // (where they mean to go in: the towers that cover that spot come down first)
-      const cover = play.breach ? towers.filter((b) => Math.hypot(b.cx - play.breach.x, b.cz - play.breach.z) < 13) : [];
+      const cover = towers; // (every tower that looks down on the place comes down before anybody goes in)
       for (const sq of eng) {
         if (sq.order === 'raze' && sq.prey && sq.prey.state !== 'gone') continue;
         if (STATS[sq.kind].ranged) { const b = nearest(cover, sq) || way; if (b) B.raze(sq, b); }
-        else if (way && (!cover.length || t - since > 900)) B.raze(sq, way);
+        else if (way && (!cover.length || t - since > 1500)) B.raze(sq, way);
       }
       for (const sq of foot) { const foe = B.nearestSquad(sq, 9); if (foe && sq.target !== foe && sq.order !== 'attack' && sq.order !== 'charge' && B.canReach(sq, foe.cx, foe.cz)) B.attack(sq, foe); }
       // (a way through, that is: not the long way round by the other ford)
       const far = foot.length ? Math.hypot(foot[0].cx - goal.x, foot[0].cz - goal.z) : 0;
       const path = foot.length ? w.findPath(Math.floor(foot[0].cx), Math.floor(foot[0].cz), Math.floor(goal.x), Math.floor(goal.z), true, B.margin) : null;
       const open = !!path && path.length < far * 2 + 8;
-      if ((open && (!cover.length || t - since > 900)) || !eng.length || t - since > 1500) { say(t, open ? `the way is open: in with ${strength}` : `storms it with ${strength}`); phase = 'assault'; B.ai[0] = true; }
+      if ((open && (!cover.length || t - since > 1500)) || !eng.length || t - since > 2400) { say(t, open ? `the way is open: in with ${strength}` : `storms it with ${strength}`); phase = 'assault'; B.ai[0] = true; }
     } else if (phase === 'assault') {
       // (the fighting itself is left to the game's own sense of a battle: who shoots, who charges, where the riders go)
       const left = B.campLeft(goal);
