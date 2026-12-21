@@ -3,8 +3,9 @@
 
 import { mulberry32, makeNoise, fbm, lerp, clamp, smoothstep } from './noise.js';
 import { Battle, ENGINES } from './battle.js';
+import { CLUTCH, tendDragon } from './dragons.js';
 import { SCENARIOS, DEMOS } from './levels.js';
-import { fort, curtain } from './levels/tools.js';
+import { fort, curtain, war } from './levels/tools.js';
 
 export const N = 64; // map is N x N tiles, one tile = one world unit
 export const GROUND = { GRASS: 0, SAND: 1, WATER: 2, ROCK: 3 }; // (water and bare rock, 2 and up, cannot be walked or built on)
@@ -152,6 +153,11 @@ export const BUILDINGS = {
     worker: 'groom', in: ['grain'], out: 'horse', work: 20,
     desc: 'Raises horses on grain.',
   },
+  dragonfarm: {
+    name: 'Dragon Farm', w: 4, h: 3, cost: { plank: 10, stone: 12 }, buildTime: 40, hp: 310,
+    worker: 'groom', nest: true, accept: Object.keys(CLUTCH.cost),
+    desc: 'Coal warms the egg, pigs feed the hatchling and leather makes a saddle. A rider takes wing when the dragon is grown.',
+  },
   siegeshop: {
     name: 'Siege Workshop', short: 'Siege shop', w: 3, h: 2, cost: { plank: 6, stone: 4 }, buildTime: 24,
     worker: 'carpenter', engines: true, accept: ['plank', 'iron'],
@@ -223,7 +229,7 @@ export const BUILD_GROUPS = [
   ['Basics', ['woodcutter', 'sawmill', 'quarry', 'farm']],
   ['Food', ['mill', 'bakery', 'pigfarm', 'butcher', 'vineyard', 'fishery', 'inn']],
   ['Mining', ['coalmine', 'ironmine', 'goldmine', 'smelter', 'mint', 'tannery']],
-  ['Workshops', ['weaponshop', 'armorshop', 'weaponsmith', 'armorsmith', 'stables', 'siegeshop']],
+  ['Workshops', ['weaponshop', 'armorshop', 'weaponsmith', 'armorsmith', 'stables', 'siegeshop', 'dragonfarm']],
   ['Town', ['school', 'barracks', 'watchtower', 'townhall', 'market']],
   ['Castle', ['palisade', 'wall', 'gate', 'walltower', 'bastion', 'keep', 'palace', 'chapel']],
 ];
@@ -656,7 +662,7 @@ export class World {
   // Everyone and everything of ours looks about: a house sees further than someone on foot, a soldier furthest.
   look() {
     for (const b of this.buildings) if (!b.team) this.reveal(b.x + b.def.w / 2, b.z + b.def.h / 2, b.state === 'done' ? SIGHT.house : SIGHT.site);
-    for (const u of this.units) if (!u.dead && u.team !== 1 && !u.inside) this.reveal(u.x, u.z, u.squad ? SIGHT.soldier : SIGHT.villager);
+    for (const u of this.units) if (!u.dead && u.team !== 1 && !u.inside) this.reveal(u.x, u.z, u.flyY != null ? 15 : u.squad ? SIGHT.soldier : SIGHT.villager);
   }
 
   // What stands on a tile, for somebody stepping diagonally past its corner: 0 nothing, 1 a grown tree, 2 a
@@ -1110,7 +1116,7 @@ export class World {
     this.sfx('drum', b.cx, b.cz); this.sfx('voice', b.cx, b.cz, { mood: 'hup', delay: 0.6, deep: true });
     this.mustered = (this.mustered || 0) + 1;
     (this.musteredOf ||= {})[type] = (this.musteredOf[type] || 0) + 1;
-    if (this.battle) return void this.battle.enlist(type, b) || true; // in a level with an enemy they fall in as a squad to be commanded
+    if (this.battle && this.scenario !== 'town') return void this.battle.enlist(type, b) || true; // in a level with an enemy they fall in as a squad to be commanded
     const u = this.spawn(type, b.ex + 0.5, b.ez + 0.5);
     this.muster(b, u, type);
     u.timer = 0.5;
@@ -1133,11 +1139,20 @@ export class World {
     u.facing = SOLDIERS[type].ranged ? Math.PI / 2 : rank ? Math.PI : 0;
   }
 
+  // Reserve only what one clutch needs. The carriers deliver it in the same
+  // way as the materials for a siege engine, even when stores start empty.
+  raiseDragon(b, start = true) {
+    if (!this.battle || !b?.def.nest || b.team || b.state !== 'done' || b.work || !!b.brood === start) return false;
+    b.brood = start;
+    this.sfx('click', b.cx, b.cz);
+    return true;
+  }
+
   // Siege workshop: an engine, from the planks and iron in store. It takes the carpenter a while; then it rolls
   // out to be commanded like a squad. (Only where there is an enemy to take it to.)
   // (Asked for, an engine is brought its planks and iron by the carriers as a building site is, ahead of the
   // workshops: it need not wait for the stores to fill. One at a time; asking for none calls it off.)
-  canBuildEngine(kind) { return !!ENGINES[kind] && !!this.battle; }
+  canBuildEngine(kind) { return !!ENGINES[kind] && !!this.battle && this.scenario !== 'town'; }
   buildEngine(b, kind) {
     if (b.state !== 'done' || !b.def.engines || b.team) return false;
     if (!kind) { if (!b.making || b.work > 0) return false; b.making = null; return true; }
@@ -1518,6 +1533,8 @@ export class World {
         u.timer = this.rng() * 4;
       }
     }
+    // A peaceful practice ground for dragon orders. The garrison still drills.
+    war(this);
   }
 
   // The first level: a storehouse and a schoolhouse in an empty valley, a handful of carriers and
@@ -1690,9 +1707,9 @@ export class World {
           if (need > 0 && starved && had(res)) { urgent.push({ b, res, since: since('site') }); starved = false; need--; }
           while (need-- > 0) needs.push({ b, res, tier: 1 });
         }
-      } else if (b.def.engines) {
-        // the siege workshop: what the engine in hand is made of, and nothing when there is none
-        for (const [res, n] of Object.entries(ENGINES[b.making]?.cost || {})) {
+      } else if (b.def.engines || b.def.nest) {
+        const cost = b.brood && !b.work ? CLUTCH.cost : ENGINES[b.making]?.cost;
+        for (const [res, n] of Object.entries(cost || {})) {
           let need = n - b.inp[res] - b.incoming[res];
           if (need > 0 && !b.incoming[res] && had(res)) { urgent.push({ b, res, since: since('in ' + res) }); need--; } // (one load at a time is asked for at once: it is not left waiting behind the workshops' own wants)
           while (need-- > 0) needs.push({ b, res, tier: 1.2 });
@@ -2377,6 +2394,10 @@ export class World {
       if (b.state !== 'done') continue;
       const d = b.def;
       if (d.ring) continue;
+      if (d.nest) {
+        if (!b.team) tendDragon(this, b, dt);
+        continue;
+      }
       if (d.engines) {
         // the siege workshop: the engine in hand is finished and rolled out
         b.active = !!b.making && b.staffed && !Object.keys(this.engineLacks(b)).length;

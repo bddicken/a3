@@ -132,10 +132,10 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
   // --------------------------------------------------------------- goals ----
   const B = world.battle;
   const state = (g) => goalState(world, g);
-  const label = (g) => g.walled ? `${BUILDINGS[g.walled].short || BUILDINGS[g.walled].name} walled in` : g.fall ? g.name || `Their ${BUILDINGS[g.fall].name.toLowerCase()}` : g.engines ? 'Siege engines' :
+  const label = (g) => g.dragons ? 'Raise a dragon' : g.walled ? `${BUILDINGS[g.walled].short || BUILDINGS[g.walled].name} walled in` : g.fall ? g.name || `Their ${BUILDINGS[g.fall].name.toLowerCase()}` : g.engines ? 'Siege engines' :
     g.build ? BUILDINGS[g.build].short || BUILDINGS[g.build].name : g.road ? 'Roads' : g.muster ? g.name || 'Soldiers' : g.rout ? 'Raiders beaten' :
     g.camp != null ? B.camps[g.camp].name : g.waves ? 'Raids beaten off' : RES_NAMES[g.due != null ? world.rules.dues[g.due].res : g.make || g.stock];
-  const icon = (g) => g.walled ? bIcon('wall', P) : g.fall ? bIcon(g.fall, P) : g.engines ? bIcon('catapult', P) :
+  const icon = (g) => g.dragons ? uIcon('dragon', P, 0) : g.walled ? bIcon('wall', P) : g.fall ? bIcon(g.fall, P) : g.engines ? bIcon('catapult', P) :
     g.build ? bIcon(g.build, P) : g.road ? bIcon('road', P) : g.muster ? uIcon(g.of ? g.of[0] : 'axeman', P, 0) : g.rout ? uIcon('militia', P, 1) :
     g.camp != null ? uIcon(B.camps[g.camp].kind || 'axeman', P, 1) : g.waves ? uIcon('axeman', P, 1) : rIcon(g.due != null ? world.rules.dues[g.due].res : g.make || g.stock, P);
 
@@ -205,7 +205,7 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
     if (due) { const left = Math.max(0, due.by - world.clock); return `${RES_NAMES[due.res]} due in <b${left < 90 ? ' class="alarm"' : ''}>${clock(left)}</b>`; }
     if (level.deadline) return `${level.clockName || 'Time left'} <b>${clock(Math.max(0, level.deadline - world.clock))}</b>`;
     const t = world.nextRaid?.();
-    if (t != null && B && !B.alive(1)) return `Next raid in <b>${clock(t)}</b>`;
+    if (t != null && B && (!B.alive(1) || level.goals.some((g) => g.dragons) && !B.waves.some((v) => B.waveLeft(v.id)))) return `Next raid in <b>${clock(t)}</b>`;
     if (t != null || (B && B.waves.length && B.alive(1))) return B.waves.some((v) => B.waveLeft(v.id)) ? '<b class="alarm">Raiders in the field</b>' : '';
     return '';
   }

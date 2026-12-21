@@ -13,6 +13,7 @@
 //   { due: i }               the i-th of the goods the level's rules call for, handed over (world.rules.dues)
 //   { walled: type }         a finished building of that kind standing inside a closed ring of walls
 //   { fall: type, name }     every building of that kind the enemy has, broken down (called `name` among the goals)
+//   { dragons: n }           riders raised from eggs at a Dragon Farm
 //   { engines: n }           siege engines built at the siege workshop
 // A level may also have a `deadline` (seconds of play, and `late`, what to say when it has passed), and `march: true`
 // where there is no village to build, only soldiers to command. `cam` is where the camera starts, `menuCam` the
@@ -124,6 +125,14 @@ export const LEVELS = {
     menuCam: { tx: 15, tz: 47, yaw: 0.8, pitch: 0.5, dist: 40 },
     goals: [{ build: 'siegeshop' }, { engines: 2 }, { camp: 0 }, { camp: 1 }, { fall: 'keep', name: 'The Black Keep' }],
   },
+  14: {
+    id: 14, n: 'XIV', name: 'The Ember Strait', scenario: 'level14',
+    end: 'The smoke lifts. Blue sails fill the strait once more.',
+    brief: "One dragon flies beneath your flag.\nRaise one more to storm the crag.\nBurn the red nest in the west,\nthen put the Red Rider to the test.\nBeware the bolts, fly high and sweep\na river of fire through Ember Keep.",
+    cam: { tx: 19.2, tz: 41.8, yaw: 0.427, pitch: 0.597, dist: 33 },
+    menuCam: { tx: 18.6, tz: 42.2, yaw: 0.43, pitch: 0.548, dist: 34 },
+    goals: [{ dragons: 1 }, { fall: 'dragonfarm', name: 'Burn the red nest' }, { camp: 0 }, { fall: 'keep', name: 'Ember Keep' }],
+  },
 };
 
 // How a goal stands in a world: { done, busy (begun but not finished), count (what to show beside it) }.
@@ -141,6 +150,11 @@ export function goalState(world, g) {
   if (g.fall) {
     const left = world.buildings.filter((b) => b.type === g.fall && b.team === 1), b = left[0];
     return { done: !left.length, busy: !!b && (b.hp ?? world.maxHp(b)) < world.maxHp(b), count: b && b.hp != null && b.hp < world.maxHp(b) ? `${Math.round((1 - b.hp / world.maxHp(b)) * 100)}%` : '' };
+  }
+  if (g.dragons) {
+    const result = count(world.dragonsRaised || 0, g.dragons);
+    result.busy ||= world.buildings.some((b) => !b.team && b.brood);
+    return result;
   }
   if (g.engines) {
     const n = world.engines || 0;

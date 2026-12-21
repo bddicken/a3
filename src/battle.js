@@ -12,6 +12,8 @@
 // It runs without the renderer (see tools/battle-sim.mjs), so the numbers can
 // be tuned by playing it thousands of times.
 
+import { DRAGON, flightHeight, flyDragon, raidDragon, roostDragon } from './dragons.js';
+
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
@@ -35,7 +37,9 @@ export const STATS = {
   catapult: { name: 'Catapult', hp: 7, att: 0, def: 3, engine: 1, proof: 0.25, speed: 0.62, period: 3, at: 0.5,
     ranged: { range: 19, min: 4.5, period: 7.5, at: 0.55, power: 1150, speed: 8.5, kind: 'stone', siege: true } },
   ram: { name: 'Battering Ram', hp: 12, att: 0, def: 3, engine: 1, proof: 0.25, speed: 0.72, period: 2.4, at: 0.62, reach: 1.0, batter: 560 },
+  dragon: DRAGON,
 };
+export const canAttack = (kind, foe) => !STATS[foe].flying || (!!STATS[kind].ranged && !STATS[kind].engine);
 export const ENGINES = { catapult: { name: 'Catapult', cost: { plank: 12, iron: 2 }, time: 75 }, ram: { name: 'Battering Ram', cost: { plank: 10, iron: 2 }, time: 60 } };
 export const TEAMS = [
   { name: 'Blue', color: '#2c5fd0', dark: '#1d3f8c', trim: '#f2d24a' },
@@ -141,6 +145,7 @@ export class Battle {
       ox: 0, oz: 0, dir: s.dir, team: s.team, squad: s, hp: st.hp, maxHp: st.hp, atk: 0, foe: null, mode: null, hurt: 0, block: 0,
       dead: false, deadT: 0, think: this.rng() * 0.3, attackers: 0, charge: false, pace: 0, food: 1,
     });
+    if (st.flying) Object.assign(u, { flyY: flightHeight(this.w, u), bank: 0, cool: 0 });
     s.units.push(u);
     return u;
   }
@@ -200,10 +205,10 @@ export class Battle {
     const dir = Math.atan2(to.x - from.x, to.z - from.z), rx = Math.cos(dir), rz = -Math.sin(dir);
     list.forEach(([kind, n, cols = 4], i) => {
       const off = (i - (list.length - 1) / 2) * 4.4;
-      const p = this.openNear(from.x + rx * off, from.z + rz * off);
+      const p = STATS[kind].flying ? this.clampPoint(from.x + rx * off, from.z + rz * off) : this.openNear(from.x + rx * off, from.z + rz * off);
       const s = this.addSquad(1, kind, n, p.x, p.z, dir, Math.min(cols, n));
       // (nobody falls in on the far side of a thicket from the rest of the squad, to be left behind there)
-      for (const u of s.units) if (!this.clear(p.x, p.z, u.x, u.z)) { u.x = p.x + (this.rng() - 0.5) * 0.4; u.z = p.z + (this.rng() - 0.5) * 0.4; }
+      if (!STATS[kind].flying) for (const u of s.units) if (!this.clear(p.x, p.z, u.x, u.z)) { u.x = p.x + (this.rng() - 0.5) * 0.4; u.z = p.z + (this.rng() - 0.5) * 0.4; }
       s.raid = { x: to.x, z: to.z };
       s.wave = wave.id;
       wave.n += n;
@@ -297,9 +302,9 @@ export class Battle {
 
   // Where a squad sent to (x, z) would really end up: on the field, and not in the river or a house (the nearest
   // open ground to it instead).
-  destFor(x, z) {
+  destFor(x, z, flying = false) {
     const p = this.clampPoint(x, z);
-    if (this.paths && !this.w.walkable(Math.floor(p.x), Math.floor(p.z))) {
+    if (!flying && this.paths && !this.w.walkable(Math.floor(p.x), Math.floor(p.z))) {
       const best = this.openNear(p.x, p.z, 5);
       p.x = best.x; p.z = best.z;
     }
@@ -307,7 +312,7 @@ export class Battle {
   }
 
   move(s, x, z, dir) {
-    const p = this.destFor(x, z);
+    const p = this.destFor(x, z, STATS[s.kind].flying);
     const d = Math.hypot(p.x - s.cx, p.z - s.cz);
     s.dest = { x: p.x, z: p.z, dir: dir ?? (d > 0.5 ? Math.atan2(p.x - s.cx, p.z - s.cz) : s.dir) };
     s.order = 'move'; s.target = null; s.melee = false; s.prey = null;
@@ -316,7 +321,7 @@ export class Battle {
   }
 
   attack(s, target, storm = false) {
-    if (!target || target.team === s.team || !target.units.length) return;
+    if (!target || target.team === s.team || !target.units.length || !canAttack(s.kind, target.kind)) return;
     s.order = storm ? 'charge' : 'attack'; s.target = target; s.dest = null; s.prey = null; s.resume = null;
     s.x = s.cx; s.z = s.cz;
   }
@@ -419,6 +424,8 @@ export class Battle {
     s.x = s.cx; s.z = s.cz;
   }
 
+  roost(s) { return !!STATS[s.kind].flying && roostDragon(this, s); }
+
   // Wider and shallower, or narrower and deeper.
   setCols(s, cols) { s.cols = clamp(cols | 0, 1, Math.max(1, s.units.length)); }
 
@@ -436,7 +443,7 @@ export class Battle {
 
   // One of the squad is stood down: the last man of the rear rank hands in his arms and goes home. Not while
   // they are fighting. A squad that loses its last man leaves the field with him.
-  canDismiss(s) { return s.units.length > 0 && !s.melee && !s.units.some((u) => u.foe && !u.foe.dead); }
+  canDismiss(s) { return !STATS[s.kind].flying && s.units.length > 0 && !s.melee && !s.units.some((u) => u.foe && !u.foe.dead); }
   dismiss(s) {
     if (!this.canDismiss(s)) return false;
     const u = s.units.pop(), i = this.w.units.indexOf(u);
@@ -450,7 +457,7 @@ export class Battle {
   // Two squads of the same kind fall in together: the men of `b` go over to `a`, which keeps its ground and its
   // orders, and widens its front so that the squad they make is still no more than three ranks deep.
   link(a, b) {
-    if (a === b || a.team !== b.team || a.kind !== b.kind || !a.units.length || !b.units.length) return false;
+    if (a === b || a.team !== b.team || a.kind !== b.kind || STATS[a.kind].flying || !a.units.length || !b.units.length) return false;
     for (const u of b.units) { u.squad = a; a.units.push(u); }
     a.cols = clamp(Math.max(a.cols, b.cols, Math.ceil(a.units.length / 3)), 1, a.units.length);
     a.size = Math.max(a.size || 0, a.units.length);
@@ -483,7 +490,7 @@ export class Battle {
       w.side = s.team;
       this.updateSquad(s, dt);
     }
-    for (const u of live) { w.side = u.team; this.updateUnit(u, dt); }
+    for (const u of live) if (!u.dead) { w.side = u.team; this.updateUnit(u, dt); }
     this.separate(live, dt);
     w.side = 0;
     if (this.skirmish || this.forts) { this.towers(dt); this.rest(dt); }
@@ -529,6 +536,7 @@ export class Battle {
       else if (this.skirmish) { s.think = 0.5 + this.rng() * 0.3; this.thinkGuard(s); }
     }
 
+    if (st.flying) return; // both steering and the rider's attack are handled in flyDragon
     let tx = s.x, tz = s.z, faceTo = null, storm = false;
     if ((s.order === 'attack' || s.order === 'charge') && this.breakIn(s, dt)) return;
     if (s.order === 'attack' || s.order === 'charge') {
@@ -607,7 +615,7 @@ export class Battle {
   nearestSquad(s, within = Infinity, score = null) {
     let best = null, bd = Infinity;
     for (const o of this.squads) {
-      if (o.team === s.team || !o.units.length) continue;
+      if (o.team === s.team || !o.units.length || !canAttack(s.kind, o.kind)) continue;
       if (s.home && !this.nearCamp(o, this.campOf(s))) continue; // the camp's own do not go looking for trouble
       if (s.home && !this.inside(s, o)) continue; // (nor out at their own gate: they hold their walls until somebody is through them)
       const d = Math.hypot(o.cx - s.cx, o.cz - s.cz);
@@ -620,7 +628,7 @@ export class Battle {
 
   // Can one of a camp's own squads get at an enemy without going out through a gate of its own side's?
   inside(s, o) {
-    if (!this.walled()) return true;
+    if (STATS[s.kind].flying || STATS[o.kind].flying || !this.walled()) return true;
     const c = s.in;
     if (c && c.o === o && c.t > this.time) return c.ok;
     const ok = this.canReach(s, o.cx, o.cz, 9); // (reckoned with every gate shut, their own and the other side's: side 9 is nobody's)
@@ -718,6 +726,7 @@ export class Battle {
       if (d < bd) { bd = d; best = b; }
     }
     if (!best) return;
+    if (STATS[s.kind].flying) return this.raze(s, best);
     const by = this.standBy(s, best);
     this.raze(s, this.canReach(s, by.x, by.z) ? best : this.inTheWay(s, best.cx, best.cz) || best);
   }
@@ -760,6 +769,7 @@ export class Battle {
   // A raiding band: whoever of ours is near is fought first; with nobody in the way, the nearest building burns.
   thinkRaid(s) {
     const st = STATS[s.kind], w = this.w;
+    if (st.flying) return raidDragon(this, s);
     if (st.engine) return this.thinkEngine(s);
     const near = this.nearestSquad(s, st.ranged ? 11 : 8.5);
     if (near) {
@@ -861,12 +871,13 @@ export class Battle {
       }
       if (!foe) { b.shotT = 0.35; continue; }
       b.shotT = T.period * (0.85 + this.rng() * 0.3);
-      const dur = fd / T.speed, lead = foe.pace ? foe.pace * dur * 0.8 : 0, err = 0.1 + fd * 0.03;
+      const dur = Math.hypot(fd, foe.flyY == null ? 0 : foe.flyY - this.w.heightAt(b.cx, b.cz) - (T.h || 2.3)) / T.speed;
+      const lead = foe.pace ? foe.pace * dur * 0.8 : 0, err = 0.1 + fd * 0.03;
       const g = () => (this.rng() + this.rng() + this.rng() - 1.5) * 0.9;
       this.shots.push({
         kind: 'arrow', team: mine, by: { x: b.cx, z: b.cz }, x0: b.cx, z0: b.cz, h0: T.h || 2.3, high: true,
         x1: foe.x + Math.sin(foe.dir) * lead + g() * err, z1: foe.z + Math.cos(foe.dir) * lead + g() * err,
-        t: 0, dur, arc: fd * 0.09, dist: fd, power: T.power, range: T.range * 1.4,
+        t: 0, dur, arc: fd * 0.09, dist: fd, power: T.power, range: T.range * 1.4, flyY: foe.flyY,
       });
       this.fx.push({ type: 'loose', x: b.cx, z: b.cz, kind: 'arrow' });
     }
@@ -877,14 +888,15 @@ export class Battle {
     if ((this.restT = (this.restT || 0) + dt) < 1) return;
     this.restT -= 1;
     for (const s of this.squads) {
-      const easy = s.order === 'hold' && !s.melee && !this.nearestSquad(s, 9);
+      const easy = s.order === 'hold' && !s.melee && !this.nearestSquad(s, STATS[s.kind].flying ? DRAGON.ranged.airRange : 9);
+      const nest = STATS[s.kind].flying && this.w.buildings.some((b) => b.def.nest && b.state === 'done' && (b.team || 0) === s.team && Math.hypot(s.cx - b.cx, s.cz - b.cz) < 7);
       // (by the fire of a camp they have taken, ours mend three times as fast: somewhere to fall back to between fights)
       // (and within reach of a chapel of their own side)
       const warm = (s.team === 0 && this.camps.some((c) => c.taken && Math.hypot(s.cx - c.x, s.cz - c.z) < 7.5)) ||
         this.w.buildings.some((b) => b.def.heal && b.state === 'done' && (b.team || 0) === s.team && Math.hypot(s.cx - b.cx, s.cz - b.cz) < b.def.heal) ? 3 : 1;
       for (const u of s.units) {
         if (!easy || u.hp >= u.maxHp) { u.restT = 0; continue; }
-        if ((u.restT = (u.restT || 0) + warm) >= REST[s.team]) { u.restT = 0; u.hp++; }
+        if ((u.restT = (u.restT || 0) + (nest ? 6 : warm)) >= REST[s.team]) { u.restT = 0; u.hp++; }
       }
     }
   }
@@ -896,21 +908,21 @@ export class Battle {
     if (st.engine) return (u.mode = null);
     let near = null, nd = Infinity;
     for (const o of this.live) {
-      if (o.team === u.team || o.dead) continue;
+      if (o.team === u.team || o.dead || !canAttack(u.kind, o.kind)) continue;
       const d = Math.hypot(o.x - u.x, o.z - u.z);
       const v = d + o.attackers * 0.35 - (o.squad === s.target ? 0.5 : 0);
       if (v < nd) { nd = v; near = o; }
     }
     if (!near) return (u.mode = null);
     const d = Math.hypot(near.x - u.x, near.z - u.z);
-    if (st.ranged && d > st.ranged.min) {
+    if (st.ranged && (d > st.ranged.min || STATS[near.kind].flying)) {
       if (s.order === 'move') return (u.mode = null);
       // a mark within range, by preference from the squad they were told to shoot
       let best = null, bs = Infinity;
       for (const o of this.live) {
         if (o.team === u.team || o.dead) continue;
         const od = Math.hypot(o.x - u.x, o.z - u.z);
-        if (od > st.ranged.range || od < st.ranged.min) continue;
+        if (od > st.ranged.range || (od < st.ranged.min && !STATS[o.kind].flying)) continue;
         const v = od * (0.7 + this.rng() * 0.6) - (o.squad === s.target ? 3 : 0);
         if (v < bs) { bs = v; best = o; }
       }
@@ -931,6 +943,7 @@ export class Battle {
   updateUnit(u, dt) {
     const s = u.squad, st = STATS[u.kind];
     u.hurt = Math.max(0, u.hurt - dt); u.block = Math.max(0, u.block - dt);
+    if (st.flying) return flyDragon(this, u, dt);
     if (this.over) {
       u.foe = null; u.pace = 0;
       u.anim = this.over.winner === u.team ? 'cheer' : 'idle';
@@ -1015,7 +1028,7 @@ export class Battle {
     if (this.paths && !this.w.walkable(Math.floor(p.x), Math.floor(p.z))) return false;
     const ru = bodyOf(STATS[u.kind]);
     for (const o of this.live) {
-      if (o === u || o.dead) continue;
+      if (o === u || o.dead || STATS[o.kind].flying) continue;
       const dx = o.x - p.x, dz = o.z - p.z, r = ru + bodyOf(STATS[o.kind]) - 0.04;
       if (dx * dx + dz * dz < r * r) return false;
     }
@@ -1058,6 +1071,19 @@ export class Battle {
       const a = live[i], ra = bodyOf(STATS[a.kind]);
       for (let j = i + 1; j < live.length; j++) {
         const b = live[j];
+        if (a.flyY != null || b.flyY != null) {
+          if (a.flyY == null || b.flyY == null) continue;
+          // Give other fliers wing room. Their shadows never push a soldier.
+          const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+          if (d >= 5) continue;
+          const dy = b.flyY - a.flyY;
+          if (Math.abs(dy) >= 5) continue;
+          const push = (Math.sqrt(25 - dy * dy) - d) * 0.5 * k;
+          if (push <= 0) continue;
+          const x = (d ? dx / d : 1) * push, z = (d ? dz / d : 0) * push;
+          a.x -= x; a.z -= z; b.x += x; b.z += z;
+          continue;
+        }
         let dx = b.x - a.x, dz = b.z - a.z;
         if (dx > 1.4 || dx < -1.4 || dz > 1.4 || dz < -1.4) continue;
         const r = ra + bodyOf(STATS[b.kind]);
@@ -1074,9 +1100,19 @@ export class Battle {
       }
     }
     const bd = this.bounds;
-    for (const u of live) { u.x = clamp(u.x, bd.x0 - 1, bd.x1 + 1); u.z = clamp(u.z, bd.z0 - 1, bd.z1 + 1); }
+    for (const u of live) {
+      if (u.flyY != null) {
+        // A rider is its own squad. Keep the banner and target where the
+        // rider actually ended up after making room for other wings.
+        u.x = u.squad.cx = u.squad.x = clamp(u.x, bd.x0, bd.x1);
+        u.z = u.squad.cz = u.squad.z = clamp(u.z, bd.z0, bd.z1);
+      } else {
+        u.x = clamp(u.x, bd.x0 - 1, bd.x1 + 1);
+        u.z = clamp(u.z, bd.z0 - 1, bd.z1 + 1);
+      }
+    }
     // nobody is jostled into the river or through a wall
-    if (this.paths) for (const u of live) { w.side = u.team; if ((!w.walkable(Math.floor(u.x), Math.floor(u.z)) && w.walkable(Math.floor(u.px), Math.floor(u.pz))) || this.squeezes(u.px, u.pz, u.x, u.z)) { u.x = u.px; u.z = u.pz; } }
+    if (this.paths) for (const u of live) { if (u.flyY != null) continue; w.side = u.team; if ((!w.walkable(Math.floor(u.x), Math.floor(u.z)) && w.walkable(Math.floor(u.px), Math.floor(u.pz))) || this.squeezes(u.px, u.pz, u.x, u.z)) { u.x = u.px; u.z = u.pz; } }
     w.side = 0;
   }
 
@@ -1088,7 +1124,7 @@ export class Battle {
 
   // A blow lands if a throw beats the odds: attack against armour, swung by where it comes from.
   strike(u, foe) {
-    if (foe.dead) return;
+    if (foe.dead || STATS[foe.kind].flying) return;
     const st = STATS[u.kind], fs = STATS[foe.kind];
     const d = Math.hypot(foe.x - u.x, foe.z - u.z);
     if (d > this.reach(u, foe) + 0.3) return; // they stepped away
@@ -1111,8 +1147,9 @@ export class Battle {
     }
   }
 
-  wound(foe, by, knock, how) {
-    foe.hp -= 1;
+  wound(foe, by, knock, how, damage = 1) {
+    foe.hp = Math.max(0, foe.hp - damage);
+    if (foe.flyY != null) knock = 0;
     foe.hurt = 0.5;
     const dx = foe.x - by.x, dz = foe.z - by.z, d = Math.hypot(dx, dz) || 1;
     if (knock && (!this.paths || (this.w.walkable(Math.floor(foe.x + (dx / d) * knock), Math.floor(foe.z + (dz / d) * knock)) && !this.squeezes(foe.x, foe.z, foe.x + (dx / d) * knock, foe.z + (dz / d) * knock)))) { foe.x += (dx / d) * knock; foe.z += (dz / d) * knock; }
@@ -1120,23 +1157,24 @@ export class Battle {
     if (foe.squad.home && this.campOf(foe.squad)) { const c = this.campOf(foe.squad); c.alarm = Math.max(c.alarm, this.time + 12); } // the whole camp turns out
     if (foe.hp <= 0) {
       foe.dead = true; foe.deadT = 0; foe.anim = 'die'; foe.foe = null; foe.pace = 0;
+      if (foe.flyY != null) foe.fire = null;
       foe.fall = Math.atan2(dx, dz); // which way the blow threw them
       const s = foe.squad, i = s.units.indexOf(foe);
       if (i >= 0) s.units.splice(i, 1);
       s.cols = Math.max(1, Math.min(s.cols, s.units.length));
       this.losses[foe.team]++;
-      this.fx.push({ type: 'death', x: foe.x, z: foe.z, kind: foe.kind, team: foe.team, how });
-    } else this.fx.push({ type: 'hit', x: foe.x, z: foe.z, kind: foe.kind, how });
+      this.fx.push({ type: 'death', x: foe.x, z: foe.z, flyY: foe.flyY, kind: foe.kind, team: foe.team, how });
+    } else this.fx.push({ type: 'hit', x: foe.x, z: foe.z, flyY: foe.flyY, kind: foe.kind, how });
   }
 
   // An arrow or bolt in the air. It comes down where the mark is expected to be; whoever is there takes it.
   loose(u, foe) {
     const R = STATS[u.kind].ranged;
-    const d = Math.hypot(foe.x - u.x, foe.z - u.z), dur = d / R.speed;
+    const d = Math.hypot(foe.x - u.x, foe.z - u.z), dur = Math.hypot(d, foe.flyY == null ? 0 : foe.flyY - this.w.heightAt(u.x, u.z) - 0.72) / R.speed;
     const lead = foe.pace ? foe.pace * dur * 0.8 : 0, err = 0.1 + d * 0.035;
     const g = () => (this.rng() + this.rng() + this.rng() - 1.5) * 0.9;
     const tx = foe.x + Math.sin(foe.dir) * lead + g() * err, tz = foe.z + Math.cos(foe.dir) * lead + g() * err;
-    this.shots.push({ kind: R.kind, team: u.team, by: u, x0: u.x, z0: u.z, x1: tx, z1: tz, t: 0, dur, arc: d * (R.kind === 'bolt' ? 0.06 : 0.13), dist: d, power: R.power, range: R.range });
+    this.shots.push({ kind: R.kind, team: u.team, by: u, x0: u.x, z0: u.z, x1: tx, z1: tz, t: 0, dur, arc: d * (R.kind === 'bolt' ? 0.06 : 0.13), dist: d, power: R.power, range: R.range, flyY: foe.flyY });
     this.fx.push({ type: 'loose', x: u.x, z: u.z, kind: R.kind });
   }
 
@@ -1150,26 +1188,26 @@ export class Battle {
         // a catapult's stone comes down: on the wall it was thrown at (if that still stands), and on anybody standing where it lands
         if (a.prey && a.prey.state !== 'gone') this.w.hit(a.prey, a.dmg);
         this.fx.push({ type: 'smash', x: a.x1, z: a.z1, hit: !!a.prey, b: a.prey || null, dir: Math.atan2(a.x1 - a.x0, a.z1 - a.z0) });
-        for (const o of this.live) if (!o.dead && o.team !== a.team && Math.hypot(o.x - a.x1, o.z - a.z1) < 0.7 && this.rng() < 0.6) this.wound(o, a.by, 0.2, 'stone');
+        for (const o of this.live) if (!o.dead && o.flyY == null && o.team !== a.team && Math.hypot(o.x - a.x1, o.z - a.z1) < 0.7 && this.rng() < 0.6) this.wound(o, a.by, 0.2, 'stone');
         continue;
       }
       if (a.dud) { this.fx.push({ type: 'stuck', x: a.x1, z: a.z1, kind: a.kind, dir: Math.atan2(a.x1 - a.x0, a.z1 - a.z0), quiet: true }); continue; }
-      let hit = null, hd = 0.4;
+      let hit = null, hd = a.flyY == null ? 0.4 : 1.18;
       for (const o of this.live) {
-        if (o.dead || o.team === a.team) continue;
-        const d = Math.hypot(o.x - a.x1, o.z - a.z1) - (STATS[o.kind].mounted ? 0.15 : 0);
+        if (o.dead || o.team === a.team || (o.flyY == null) !== (a.flyY == null)) continue;
+        const d = Math.hypot(o.x - a.x1, o.z - a.z1, o.flyY == null ? 0 : o.flyY - a.flyY) - (STATS[o.kind].mounted ? 0.15 : 0);
         if (d < hd) { hd = d; hit = o; }
       }
-      if (!hit) { this.fx.push({ type: 'stuck', x: a.x1, z: a.z1, kind: a.kind, dir: Math.atan2(a.x1 - a.x0, a.z1 - a.z0) }); continue; }
+      if (!hit) { if (a.flyY == null) this.fx.push({ type: 'stuck', x: a.x1, z: a.z1, kind: a.kind, dir: Math.atan2(a.x1 - a.x0, a.z1 - a.z0) }); continue; }
       const fs = STATS[hit.kind];
       // somebody close behind a wall of their own is hard to hit from the ground beyond it (from a tower's top, less so)
-      if (this.paths && this.w.cover(hit.x, hit.z, a.x0, a.z0, hit.team) && this.rng() < (a.high ? 0.3 : 0.6)) { this.fx.push({ type: 'stuck', x: a.x1, z: a.z1, kind: a.kind, dir: Math.atan2(a.x1 - a.x0, a.z1 - a.z0), quiet: true }); continue; }
+      if (!fs.flying && this.paths && this.w.cover(hit.x, hit.z, a.x0, a.z0, hit.team) && this.rng() < (a.high ? 0.3 : 0.6)) { this.fx.push({ type: 'stuck', x: a.x1, z: a.z1, kind: a.kind, dir: Math.atan2(a.x1 - a.x0, a.z1 - a.z0), quiet: true }); continue; }
       // a shield only helps against what comes from the front
       const front = Math.abs(angDiff(Math.atan2(a.x0 - hit.x, a.z0 - hit.z), hit.dir)) < 1.2;
       const def = fs.def + (fs.shield && front ? 1 : 0);
       const p = clamp((a.power * (fs.proof ?? 1) * (1 - 0.3 * (a.dist / a.range))) / (38 * def), fs.proof ? 0.04 : 0.08, 0.9);
       if (this.rng() < p) this.wound(hit, a.by, 0.05, a.kind);
-      else { hit.block = 0.4; this.fx.push({ type: 'block', x: hit.x, z: hit.z, steel: false, by: a.kind }); }
+      else { hit.block = 0.4; this.fx.push({ type: 'block', x: hit.x, z: hit.z, flyY: hit.flyY, steel: false, by: a.kind }); }
     }
   }
 }

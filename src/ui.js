@@ -4,6 +4,7 @@ import { BUILDINGS, BUILD_GROUPS, RES, RES_NAMES, RES_GROUPS, SOLDIERS, SOLDIER_
 import { STYLES, STYLE } from './styles.js';
 import { bIconHtml, rIconHtml, uIconHtml, eIconHtml } from './icons.js';
 import { STATS, ENGINES } from './battle.js';
+import { CLUTCH, nestStage } from './dragons.js';
 import { SLIDERS } from './quality.js';
 
 // What a soldier is worth in a fight, as a row of small figures under their name in the barracks: wounds they can
@@ -129,6 +130,8 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
   drawer($('helpbtn'), $('help'));
   // (where there are walls to lay, the card of controls says how)
   if (GROUPS.some(([, list]) => list.includes('wall'))) [...$('help').children].find((d) => /road/.test(d.textContent))?.insertAdjacentHTML('afterend', '<div><kbd>V</kbd> wall <small>(drag a run)</small></div>');
+  if (GROUPS.some(([, list]) => list.includes('dragonfarm'))) $('help').insertAdjacentHTML('beforeend',
+    '<div><kbd>Y</kbd> follow rider</div><div><kbd>G</kbd> fly home to heal</div>');
 
   // a clicked button should not keep the keyboard: Space is pause
   $('hud').addEventListener('click', (e) => { if (e.detail) e.target.closest('button')?.blur(); });
@@ -343,14 +346,14 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
       }
     } else {
       const ins = d.in || [], outs = Object.keys(b.out);
-      if (d.accept && !d.engines) html += `<h3>${b.type === 'inn' ? 'Larder' : 'In stock'}</h3>` + goods(d.accept, (r) => b.inp[r]);
+      if (d.accept && !d.engines && !d.nest) html += `<h3>${b.type === 'inn' ? 'Larder' : 'In stock'}</h3>` + goods(d.accept, (r) => b.inp[r]);
       if (ins.length || outs.length) {
         html += '<div class="flow">' +
           (ins.length ? `<div class="slot"><h3>Needs</h3>${goods(ins, (r) => b.inp[r])}</div>${ARROW}` : '') +
           (outs.length ? `<div class="slot"><h3>${ins.length ? 'Makes' : 'Ready'}</h3>${goods(outs, (r) => b.out[r])}</div>` : '') + '</div>';
       }
       if (d.in) { frac = b.work / (d.work || 7); html += '<div class="bar"><i></i></div>'; }
-      if (d.worker) {
+      if (d.worker && !d.nest) {
         let cls = '', text = 'Worker on the way', passed = false;
         if (b.staffed && (!d.in || b.active)) { cls = ' ok'; text = b.type === 'inn' ? 'Serving' : d.in ? 'Working' : 'At work'; }
         else if (b.staffed) {
@@ -400,9 +403,29 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
           return `<button class="act soldier" data-act="recruit" data-arg="${k}" title="${SOLDIER_NOTES[k] || ''}" ${world.canRecruit(k) ? '' : 'disabled'}>${uIcon(k, P)}<span class="nm"><span>${s.name}</span>${soldierStats(k)}</span><span class="kit">${kit}</span><span class="can${can ? '' : ' none'}" title="${can ? `There are arms in store for ${can} of them` : 'There are not the arms in store for one'}">×${can}</span><span class="seal">+</span></button>`;
         }).join('') + '</div>';
       }
+      if (d.nest) {
+        const stage = nestStage(b), cost = CLUTCH.cost;
+        const time = (t) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+        if (stage === 'empty') {
+          const kit = Object.entries(cost).map(([r, n]) => `<span class="ico" title="${n} ${rName(r).toLowerCase()}"><b>${n}</b>${rIcon(r, P)}</span>`).join('');
+          const supplied = Object.entries(cost).every(([r, n]) => b.inp[r] >= n);
+          html += `<h3>${supplied ? 'All supplies ready' : 'Empty nest'}</h3><div class="acts">` +
+            `<button class="act soldier engine" data-act="dragon" data-arg="raise">${uIcon('dragon', P, 0)}<span class="nm"><span>Raise dragon</span><span class="use">Hatch in ${time(CLUTCH.hatch)} · Grow in ${time(CLUTCH.grow)}</span></span><span class="kit">${kit}</span></button></div>`;
+        } else if (stage === 'supplies') {
+          const waiting = !b.staffed ? 'Waiting for the groom' : d.accept.some((r) => b.inp[r] < cost[r]) ? 'Waiting for deliveries' : 'Ready to incubate';
+          html += '<h3>Supplies for one egg</h3>' + goods(d.accept, (r) => b.inp[r], (r) => cost[r]) +
+            `<div class="state wait">${waiting}</div><button class="send" data-act="dragon" data-arg="cancel">Call it off</button>`;
+        } else {
+          const egg = stage === 'egg', age = egg ? b.work : b.work - CLUTCH.hatch, duration = egg ? CLUTCH.hatch : CLUTCH.grow;
+          frac = age / duration;
+          html += `<h3>${egg ? 'Incubating the egg' : 'Raising the hatchling'}</h3><div class="bar"><i></i></div>` +
+            `<div class="state ${b.active ? 'ok' : 'wait'}">${b.active ? (egg ? 'Hatches' : 'Rider takes wing') + ' in ' + time(Math.ceil(duration - age)) : 'Waiting for the groom'}</div>`;
+        }
+        html += '<p class="note">Dragons can fly over walls. Watch for bows, crossbows and towers. Select a rider and press G to fly home and heal.</p>';
+      }
       if (d.engines) {
         // the siege workshop: one engine at a time, brought its planks and iron as a building site is
-        if (!world.battle) html += '<p class="note">There is nobody here to lay siege to.</p>';
+        if (!world.battle || world.scenario === 'town') html += '<p class="note">There is nobody here to lay siege to.</p>';
         else {
           if (b.making) {
             const cost = ENGINES[b.making].cost, short = Object.keys(world.engineLacks(b)).length > 0;
@@ -469,6 +492,7 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
     else if (act === 'recruit') world.recruit(selected, arg);
     else if (act === 'trade') world.trade(selected, trade.give, trade.get);
     else if (act === 'engine') world.buildEngine(selected, arg);
+    else if (act === 'dragon') world.raiseDragon(selected, arg === 'raise');
     renderInfo();
   });
   $('info').addEventListener('change', (e) => {
@@ -509,7 +533,7 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
       paintCosts();
       const own = world.units.filter((u) => !u.dead && u.team !== 1); // the enemy's men are not ours to count
       const count = (f) => own.filter(f).length;
-      const carriers = count((u) => u.kind === 'carrier'), builders = count((u) => u.kind === 'builder'), soldiers = count((u) => SOLDIER_KINDS.includes(u.kind) || !!ENGINES[u.kind]);
+      const carriers = count((u) => u.kind === 'carrier'), builders = count((u) => u.kind === 'builder'), soldiers = count((u) => SOLDIER_KINDS.includes(u.kind) || !!ENGINES[u.kind] || STATS[u.kind]?.flying);
       const chip = (k, name, n) => `<span class="chip" title="${name}">${uIcon(k, P)}<b>${n}</b></span>`;
       const pop = chip('carrier', 'Carriers', carriers) + chip('builder', 'Builders', builders) +
         chip('worker', 'Workers', own.length - carriers - builders - soldiers) + chip('soldier', 'Soldiers', soldiers);

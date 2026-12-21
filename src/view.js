@@ -10,6 +10,7 @@ import { Geo, toObject, weldParts, weldLods, casterGeometry, FAR_PIECE } from '.
 import { treeModel, rockModel, shrubModel, stoneModel, grassGeometry, cropGeometry, TREE_VARIANTS, TREE_TINT, ROCK_VARIANTS, SHRUB_VARIANTS } from './nature.js';
 import { buildingModel, scaffoldModel } from './buildings.js';
 import { makeVillager, animateVillager, clearPeopleCache, goodsObject, setVillagerDetail, fadeVillager, canFadeVillager, disposeVillager, S as FIGURE_SCALE, DISTANT_FIGURE } from './people.js';
+import { DragonView } from './dragon/view.js';
 import { wantFigure } from './figures.js';
 import { mulberry32, makeNoise, fbm, smoothstep } from './noise.js';
 import { stationModel } from './stations.js';
@@ -396,6 +397,8 @@ export class View {
   setTime(t) { this.time = t; this.lighting.apply(this.style, t); }
 
   rebuildAll() {
+    this.dragons?.dispose();
+    this.dragons = null;
     const kill = [];
     this.dyn.traverse((o) => { if (o.isMesh && !o.userData.sharedGeo) kill.push(o); });
     for (const o of kill) o.geometry.dispose();
@@ -446,7 +449,7 @@ export class View {
     this.applyQuality();
     // everybody who is about to be drawn is put on order now (figures.js), to be modelled while the rest of this goes on
     this.eviews = new Map(); // siege engines, which are not figures (see syncEngine)
-    for (const u of this.world.units) if (!STATS[u.kind]?.engine) wantFigure(u.kind, u.id, this.mats, this.pal, u.team != null ? TEAMS[u.team] : null);
+    for (const u of this.world.units) if (!STATS[u.kind]?.engine && u.flyY == null) wantFigure(u.kind, u.id, this.mats, this.pal, u.team != null ? TEAMS[u.team] : null);
   }
 
   // The fog of war lifting: the edge of the known land is soft (each tile takes after its neighbours), and newly
@@ -2107,6 +2110,7 @@ export class View {
     this.unmade = 0;
     const frameNo = (this.unitFrame = (this.unitFrame || 0) + 1);
     for (const u of w.units) {
+      if (u.flyY != null) continue;
       if (STATS[u.kind]?.engine) { this.syncEngine(u, dt); continue; }
       let v = this.uviews.get(u.id);
       if (!v) {
@@ -2265,8 +2269,8 @@ export class View {
     const ringFor = (s, col) => {
       for (const u of s.units) {
         if (n >= 240) return;
-        const r = (STATS[u.kind].mounted ? 1.7 : 1) * k;
-        _m.compose(_v.set(u.x, w.heightAt(u.x, u.z) + 0.03, u.z), _q0, _v2.set(r, 1, r));
+        const r = u.flyY != null ? 6.7 : (STATS[u.kind].mounted ? 1.7 : 1) * k;
+        _m.compose(_v.set(u.x, u.flyY != null ? u.flyY - 1.52 : w.heightAt(u.x, u.z) + 0.03, u.z), _q0, _v2.set(r, 1, r));
         bt.rings.setMatrixAt(n, _m); bt.rings.setColorAt(n, col); n++;
       }
     };
@@ -2279,7 +2283,7 @@ export class View {
       const mk = this.btMarks[i];
       if ((mk.life -= dt) <= 0) { this.btMarks.splice(i, 1); continue; }
       const r = (1 + mk.life * 3.5) * k;
-      _m.compose(_v.set(mk.x, w.heightAt(mk.x, mk.z) + 0.04, mk.z), _q0, _v2.set(r, 1, r));
+      _m.compose(_v.set(mk.x, Math.max(0, w.heightAt(mk.x, mk.z)) + 0.04, mk.z), _q0, _v2.set(r, 1, r));
       if (n < 240) { bt.rings.setMatrixAt(n, _m); bt.rings.setColorAt(n, mk.foe ? RED : GOLD); n++; }
     }
     bt.rings.count = n;
@@ -2299,11 +2303,14 @@ export class View {
         bt.glow.setMatrixAt(g, _m); bt.glow.setColorAt(g, col); g++;
       };
       bt.goal.visible = false;
-      for (const s of sel) { const size = (STATS[s.kind].mounted ? 1.55 : 1) * k * 0.7; for (const u of s.units) lit(u.x, u.z, size, GOLD); }
+      for (const s of sel) {
+        const size = STATS[s.kind].flying ? 3.04 : (STATS[s.kind].mounted ? 1.55 : 1) * k * 0.7;
+        for (const u of s.units) if (u !== this.follow) lit(u.x, u.z, size, GOLD);
+      }
       if (H && H.squad && H.squad.units.length) {
         const s = H.squad, foe = H.type === 'attack', horse = STATS[s.kind].mounted;
-        for (const u of s.units) lit(u.x, u.z, (horse ? 1.55 : 1) * k * (foe ? 0.78 + beat * 0.1 : 0.72), foe ? HOT : PALE);
-        if (foe) tip = { x: s.cx, z: s.cz, h: (horse ? 1.05 : 0.7) * this.unitScale, col: HOT };
+        for (const u of s.units) lit(u.x, u.z, (u.flyY != null ? 4 : horse ? 1.55 : 1) * k * (foe ? 0.78 + beat * 0.1 : 0.72), foe ? HOT : PALE);
+        if (foe) tip = { x: s.cx, z: s.cz, h: STATS[s.kind].flying ? s.units[0].flyY + 2.79 - Math.max(0, w.heightAt(s.cx, s.cz)) : (horse ? 1.05 : 0.7) * this.unitScale, col: HOT };
       } else if (H && H.type === 'move') {
         const size = k * far * (1.15 + beat * 0.1);
         bt.goal.visible = true;
@@ -2329,11 +2336,12 @@ export class View {
     n = 0;
     const cq = cam ? _q1.setFromEuler(_e1.set(-cam.pitch, cam.yaw, 0, 'YXZ')) : _q0, ps = 0.05 * k * Math.max(1, (cam?.dist || 30) / 26);
     for (const u of B.live || []) {
-      if (u.hp >= u.maxHp && !sel.has(u.squad)) continue;
-      const y = w.heightAt(u.x, u.z) + (STATS[u.kind].mounted ? 1.02 : 0.62) * this.unitScale;
-      for (let i = 0; i < u.maxHp && n < 700; i++) {
-        _m.compose(_v.set(u.x, y, u.z).add(_v2.set((i - (u.maxHp - 1) / 2) * ps * 1.25, 0, 0).applyQuaternion(cq)), cq, _v2.set(ps, ps, ps));
-        bt.pips.setMatrixAt(n, _m); bt.pips.setColorAt(n, i < u.hp ? (u.team === 0 ? PIP_BLUE : PIP_RED) : PIP_OUT); n++;
+      if ((u.hp >= u.maxHp && !sel.has(u.squad)) || (u.team && !w.seenAt(Math.floor(u.x), Math.floor(u.z)))) continue;
+      const count = Math.min(u.maxHp, 10);
+      const y = u.flyY != null ? u.flyY + 2.55 : w.heightAt(u.x, u.z) + (STATS[u.kind].mounted ? 1.02 : 0.62) * this.unitScale;
+      for (let i = 0; i < count && n < 700; i++) {
+        _m.compose(_v.set(u.x, y, u.z).add(_v2.set((i - (count - 1) / 2) * ps * 1.25, 0, 0).applyQuaternion(cq)), cq, _v2.set(ps, ps, ps));
+        bt.pips.setMatrixAt(n, _m); bt.pips.setColorAt(n, i * u.maxHp < u.hp * count ? (u.team === 0 ? PIP_BLUE : PIP_RED) : PIP_OUT); n++;
       }
     }
     bt.pips.count = n;
@@ -2361,7 +2369,7 @@ export class View {
     const seen = new Set();
     for (const s of B.squads) {
       const lead = s.units[0];
-      if (!lead) continue;
+      if (!lead || STATS[s.kind].flying) continue;
       seen.add(s.id);
       let f = bt.flags.get(s.id);
       if (!f) { f = this.flagObject(s); bt.flags.set(s.id, f); this.dyn.add(f); }
@@ -2386,7 +2394,7 @@ export class View {
     let ns = 0;
     for (const a of B.shots) {
       const t = a.t / a.dur, x = a.x0 + (a.x1 - a.x0) * t, z = a.z0 + (a.z1 - a.z0) * t;
-      const y0 = w.heightAt(a.x0, a.z0) + (a.h0 ?? 0.4 * this.unitScale), y1 = w.heightAt(a.x1, a.z1) + 0.15; // (h0: loosed from a tower's top)
+      const y0 = w.heightAt(a.x0, a.z0) + (a.h0 ?? 0.4 * this.unitScale), y1 = a.flyY ?? w.heightAt(a.x1, a.z1) + 0.15; // (h0: loosed from a tower's top)
       const y = y0 + (y1 - y0) * t + Math.sin(t * Math.PI) * a.arc;
       if (a.kind === 'stone') {
         if (ns >= 40) continue;
@@ -2414,14 +2422,18 @@ export class View {
 
     // --- what just happened
     for (const e of B.fx) {
-      const y = w.heightAt(e.x || 0, e.z || 0);
-      if (e.type === 'block') {
+      const y = e.flyY ?? w.heightAt(e.x || 0, e.z || 0);
+      if (e.type === 'breath') this.sound('breath', e.x, e.z);
+      else if (e.type === 'death' && e.flyY != null) {
+        this.sound('roar', e.x, e.z, { rate: 0.72 });
+        bt.late.push({ t: 1.28, x: e.x, z: e.z, big: true });
+      } else if (e.type === 'block') {
         this.sound(e.steel ? 'clash' : 'thunk', e.x, e.z, { gain: 0.8 });
-        if (e.steel) this.spray(e.x, y + 0.45 * this.unitScale, e.z, 4, ['#fff2c0', '#ffd870'], { speed: 1.5, up: 0.8, size: 0.018, life: 0.35 });
+        if (e.steel || e.flyY != null) this.spray(e.x, e.flyY ?? y + 0.45 * this.unitScale, e.z, 4, ['#fff2c0', '#ffd870'], { speed: 1.5, up: 0.8, size: 0.018, life: 0.35 });
       } else if (e.type === 'hit') {
         this.sound('thunk', e.x, e.z);
-        this.spray(e.x, y + 0.45 * this.unitScale, e.z, 5, ['#fff6d8', '#ffe9a0', '#ffffff'], { speed: 1.3, up: 1.1, size: 0.022, life: 0.4 });
-        if (Math.random() < 0.5) this.sound('voice', e.x, e.z, { mood: 'heave', gain: 0.7 });
+        this.spray(e.x, e.flyY ?? y + 0.45 * this.unitScale, e.z, 5, ['#fff6d8', '#ffe9a0', '#ffffff'], { speed: 1.3, up: 1.1, size: 0.022, life: 0.4 });
+        if (e.flyY == null && Math.random() < 0.5) this.sound('voice', e.x, e.z, { mood: 'heave', gain: 0.7 });
       } else if (e.type === 'death' && STATS[e.kind].engine) {
         // an engine broken up: timber, not a body
         this.sound('crash', e.x, e.z, { gain: 0.9 });
@@ -3537,6 +3549,8 @@ export class View {
     this.walls.update(this.eye);
     this.lodBuildings();
     this.syncUnits(dt);
+    if (!this.dragons && w.battle && (w.buildings.some((b) => b.def.nest) || w.battle.live.some((u) => u.flyY != null))) this.dragons = new DragonView(this);
+    this.dragons?.sync(w, dt);
     if (w.battle) this.syncBattle(dt, cam);
     if (w.scenario !== 'battle') this.greetings(dt);
     this.syncFields();

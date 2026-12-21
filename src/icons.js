@@ -18,6 +18,8 @@ import { Geo, V, toObject } from './geo.js';
 import { OAK, HP, crate } from './kit.js';
 import { mulberry32 } from './noise.js';
 import { makeVillager, animateVillager, disposeVillager, goodsParts, VILLAGER_KINDS } from './people.js';
+import { dragonMesh } from './dragon/mesh.js';
+import { J, socket } from './dragon-pose.js';
 import { TEAMS } from './battle.js';
 import { SHROUD } from './lighting.js';
 
@@ -431,6 +433,12 @@ function slim(v) {
 const _p = new THREE.Vector3(), _q = new THREE.Vector3();
 function unitSubject(key, r) {
   const [name, team] = key.split('@');
+  if (name === 'dragon') {
+    const model = dragonMesh(+team || 0);
+    model.pose({ id: 1, pace: 2.1 }, 1.17);
+    const centre = socket(model.joints, J.skull, [0, 0.816, 2.63]);
+    return { object: model.object, frame: { centre, side: 2.66 }, view: { yaw: -1.1, pitch: 0.15, sun: [-0.61, 0.46, 0.8] }, done: model.dispose };
+  }
   const kind = VILLAGER_KINDS.includes(ALIAS[name] || name) ? ALIAS[name] || name : 'carrier';
   const v = figure(kind, team != null ? TEAMS[+team] : null, r);
   slim(v);

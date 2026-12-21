@@ -10,13 +10,14 @@ import { buildingModel, scaffoldModel, propModel, engineModel } from './building
 import { VILLAGER_KINDS, makeVillager, animateVillager, goodsObject } from './people.js';
 import { mulberry32 } from './noise.js';
 import { stationModel } from './stations.js';
+import { dragonMesh } from './dragon/mesh.js';
 import { campModel } from './camp.js';
 
 // The bench that goes with each workshop pose, and how far back from it the worker stands (metres).
 const BENCH = { forge: ['anvil', 0.56], saw: ['sawhorse', 0.5], cleave: ['block', 0.52], knead: ['table', 0.5], scrape: ['frame', 0.46], stoke: ['crucible', 0.56], scoop: ['sacks', 0.5] };
 
 export const GROUPS = [
-  ['B', 'Buildings'], ['V', 'Villagers'], ['T', 'Trees'], ['R', 'Rocks'], ['G', 'Ground cover & crops'],
+  ['B', 'Buildings'], ['V', 'Villagers'], ['D', 'Dragons'], ['T', 'Trees'], ['R', 'Rocks'], ['G', 'Ground cover & crops'],
   ['P', 'Props'], ['C', 'Carried goods'], ['E', 'Terrain & roads'], ['M', 'Surface materials'],
 ];
 
@@ -174,6 +175,12 @@ const LIST = [
   ['B-40', { name: 'Palisade', note: 'A run of the wooden wall: sharpened logs lashed to a rail', build: (c) => obj(buildingModel('palisade'), c) }],
   ['B-38', { name: 'Catapult', note: 'A siege engine: throws stones at walls and towers from beyond the reach of their archers', build: (c) => obj(engineModel('catapult'), c) }],
   ['B-39', { name: 'Battering Ram', note: 'A siege engine: a roofed ram on wheels, for gates', build: (c) => obj(engineModel('ram'), c) }],
+  ['B-41', { name: 'Dragon Farm', note: 'A fire-warmed hatching basket, a tack room and a lookout for the groom', build: (c) => obj(buildingModel('dragonfarm'), c) }],
+  // ---- dragons
+  ['D-01', { name: 'Dragon Rider', note: 'Ocean scales and copper wings under a blue pennon', build: () => dragonMesh() }],
+  ['D-02', { name: 'The Red Rider', note: 'The scarred, broken-horned guardian of Ember Keep', build: () => dragonMesh(1) }],
+  ['D-03', { name: 'Hatchling', note: 'A young dragon exercising its wings', build: () => dragonMesh(0, 'hatchling') }],
+  ['D-04', { name: 'Dragon Egg', note: 'Heat seeps through the crack in a gilded eggshell', build: () => dragonMesh(0, 'egg') }],
   // ---- villagers
   ['V-01', villager('carrier', 'Carrier', 'Hooded serf who hauls goods between buildings')],
   ['V-02', villager('builder', 'Builder', 'Straw hat and mallet; lays roads and raises buildings')],

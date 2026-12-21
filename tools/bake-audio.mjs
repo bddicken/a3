@@ -70,10 +70,11 @@ await send('Page.navigate', { url: `http://localhost:${server.address().port}/` 
 for (let i = 0; i < 50; i++) { await sleep(100); if ((await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true })).result?.result?.value === 'complete') break; }
 
 // ----------------------------------------------------------- recording ----
-const jobs = await evaluate(`import('/synth.js').then((m) => { window.synth = m; if (m.RATE !== ${RATE}) throw new Error('rate'); return m.jobs(); })`);
+const jobs = await evaluate(`import('/synth.js').then((m) => { if (m.RATE !== ${RATE}) throw new Error('rate'); return m.jobs(); })`);
 console.log(`recording ${jobs.length} sounds in ${browser.split('/').pop()} …`);
 for (const j of jobs) {
-  const r = await evaluate(`synth.record(${JSON.stringify(j.id)})`);
+  // Chrome can replace the page's execution context during a long bake.
+  const r = await evaluate(`import('/synth.js').then((m) => m.record(${JSON.stringify(j.id)}))`);
   const all = new Float32Array(new Uint8Array(Buffer.from(r.b64, 'base64')).buffer);
   j.pcm = Array.from({ length: r.channels }, (_, c) => all.subarray(c * r.frames, (c + 1) * r.frames));
   j.peak = j.pcm.reduce((m, d) => { for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > m) m = v; } return m; }, 0);

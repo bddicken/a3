@@ -181,9 +181,8 @@ body.menu .liblink.menu { display: none; }
 
 /* ----------------------------------------------------------- the levels ---- */
 
-/* ten stones are too many for one column: they go in two, five a side, and the sign is wider for it */
 #menu .hang { width: min(1060px, calc(100vw - 32px)); }
-/* (thirteen levels: three columns of five where the window has room for them, two of seven where it has not) */
+/* Three columns of five where the window has room for them, two of seven where it has not. */
 #menu .levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: column; grid-template-rows: repeat(5, auto); gap: 7px 10px; }
 @media (max-width: 1040px) { #menu .hang { width: min(820px, calc(100vw - 32px)); } #menu .levels { grid-template-columns: 1fr 1fr; grid-template-rows: repeat(7, auto); } }
 #menu .levels .begin, #menu .levels .begin + .begin { margin: 0; gap: 9px; padding: 8px 10px; min-width: 0; }
@@ -201,6 +200,13 @@ body.menu .liblink.menu { display: none; }
   #menu .levels { grid-template-columns: 1fr; grid-auto-flow: row; grid-template-rows: none; }
   #menu { overflow-y: auto; }
 }
+@media (max-width: 460px) {
+  #menu .sign { padding-inline: 19px; }
+  #menu .levels .begin, #menu .levels .begin + .begin { gap: 6px; }
+  #menu .levels .begin span { font-size: 15px; }
+  #menu .levels .begin em { font-size: 9px; padding-inline: 5px; }
+}
+@media (max-height: 680px) { #menu { overflow-y: auto; } }
 @media (max-height: 800px) {
   #menu .hang { margin-top: 26px; }
   #menu .crest { width: 60px; height: 67px; }

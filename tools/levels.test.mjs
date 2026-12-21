@@ -11,7 +11,7 @@ const make = (level, opts = {}) => new World(11, { scenario: `level${level}`, fo
 const run = (w, seconds, until = () => false) => { for (let t = 0; t < seconds && !until(); t += 0.05) { w.update(0.05); w.events.length = 0; } };
 const LEVELS = Object.keys(SCENARIOS).map((k) => +k.slice(5));
 
-test('there are eleven of them, III to XIII', () => assert.deepEqual(LEVELS, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]));
+test('there are twelve of them, III to XIV', () => assert.deepEqual(LEVELS, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]));
 
 // (level XIII once asked for a siege workshop that its building menu did not offer)
 test('whatever a level asks to have built is on its building menu', () => {

@@ -13,6 +13,7 @@ import * as castle from './bld/castle.js';
 import * as keeps from './bld/keep.js';
 import * as palaces from './bld/palace.js';
 import * as engines from './bld/engines.js';
+import { dragonfarm } from './bld/dragonfarm.js';
 
 // -------------------------------------------------------------- buildings ----
 
@@ -316,7 +317,7 @@ function farm() {
 }
 
 export const BUILDERS = {
-  storehouse, woodcutter, sawmill, quarry, farm,
+  storehouse, woodcutter, sawmill, quarry, farm, dragonfarm,
   ...food, ...mining, ...craft,
   inn: civic.inn, school: civic.school, barracks: civic.barracks, watchtower: civic.watchtower, townhall: civic.townhall, market: civic.market, // (by name: civic.js also hands out the pieces the castle is made of)
   // the castle (a builder that is not a building of the game's, like the pieces a wall is put together from, has no entry in BUILDINGS)

@@ -8,6 +8,7 @@ import { loadScans } from './scans.js';
 import { GameAudio } from './audio.js';
 import { initBattleUI } from './battle-ui.js';
 import { STATS } from './battle.js';
+import { fireAim } from './dragons.js';
 import { LEVELS, initCampaign } from './campaign.js';
 import { initIcons, iconsReady, rushIcons } from './icons.js';
 import { PRESETS, BEST, fromPreset, tidy, resolve } from './quality.js';
@@ -85,9 +86,48 @@ const YAW_SWING = Math.PI / 4;
 const clampYaw = (y) => Math.max(-YAW_SWING, Math.min(YAW_SWING, Math.atan2(Math.sin(y), Math.cos(y))));
 if (!MENU) cam.yaw = clampYaw(cam.yaw); // (a camera saved before the limit)
 const camGoal = { ...cam };
+let flightLift = 0, flightZoom = 0, tracking = null;
+const angle = (radians) => Math.atan2(Math.sin(radians), Math.cos(radians));
+// Track the rider over one shoulder. A side view keeps the target and the
+// fire in the same shot, clear of the near wing. The player can orbit freely
+// while following. Leaving flight restores the strategy camera's bearing.
+function followRider(dt) {
+  const u = view.follow;
+  if (!u) {
+    if (tracking) {
+      Object.assign(camGoal, tracking.before);
+      tracking = null;
+    }
+    flightZoom *= Math.exp(-dt * 6);
+    return 0;
+  }
+  if (!tracking || tracking.u !== u) {
+    const before = tracking?.before || { yaw: camGoal.yaw, pitch: camGoal.pitch, dist: camGoal.dist };
+    const side = Math.sin(camGoal.yaw - u.dir) >= 0 ? 1 : -1;
+    tracking = { u, before, offset: side * 1.23, lead: 0, bearing: u.dir };
+    camGoal.dist = Math.max(18, Math.min(camGoal.dist, 22));
+    camGoal.pitch = Math.min(camGoal.pitch, 0.52);
+  }
+  const target = u.fire?.target || u.foe || u.squad.prey || u.squad.target?.units[0];
+  const aim = u.fire || (target && fireAim(world, target));
+  const horizontal = aim ? Math.hypot(aim.x - u.x, aim.z - u.z) : Infinity;
+  const duel = target?.flyY != null;
+  const fighting = horizontal < (duel ? 14 : 10);
+  const otherHeight = aim?.y ?? u.flyY;
+  const focus = duel ? Math.min(horizontal * 0.5, 5.5) : Math.min(horizontal * 0.41, 3.3);
+  tracking.lead += ((fighting ? focus : 0.25) - tracking.lead) * (1 - Math.exp(-dt * 4));
+  // Keep both ends of the flame in shot on steep dives and over ramparts.
+  const pullback = !fighting ? 0 : duel ? 7 : Math.min(6, Math.max(0, u.flyY - otherHeight - 3.5));
+  flightZoom += (pullback - flightZoom) * (1 - Math.exp(-dt * 4));
+  tracking.bearing += angle(u.dir - tracking.bearing) * (1 - Math.exp(-dt * 5.4));
+  camGoal.tx = u.x + Math.sin(tracking.bearing) * tracking.lead;
+  camGoal.tz = u.z + Math.cos(tracking.bearing) * tracking.lead;
+  camGoal.yaw = angle(tracking.bearing + tracking.offset);
+  return u.flyY + (otherHeight - u.flyY) * tracking.lead / Math.max(7, horizontal);
+}
 
 function applyCamera() {
-  const y0 = Math.max(0, world.heightAt(cam.tx, cam.tz));
+  const y0 = Math.max(0, world.heightAt(cam.tx, cam.tz)) + flightLift;
   const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
   camera.position.set(
     cam.tx + Math.sin(cam.yaw) * cp * cam.dist,
@@ -214,6 +254,7 @@ const ui = initUI({
 applyGraphics();
 
 function setTool(t) {
+  if (t) view.follow = null;
   if (t !== tool) audio.play('click');
   // (a run of wall being dragged out is called off with the tool: nothing is laid or pulled down)
   if (drag.mode === 'wall') { drag.mode = null; drag.plan = null; drag.from = null; ui.setPlan?.(0); }
@@ -244,7 +285,7 @@ function select(b) {
   selected = b;
   view.setSelection(b);
   ui.select(b);
-  armyUI?.setAtArms(b && (b.def.recruit || b.def.tower)); // the barracks or a watchtower: the squads' board comes up with it
+  armyUI?.setAtArms(b && (b.def.recruit || b.def.tower || b.def.nest)); // the barracks or a watchtower: the squads' board comes up with it
 }
 
 // ----------------------------------------------------------------- input ----
@@ -391,7 +432,8 @@ canvas.addEventListener('pointermove', (ev) => {
     drag.moved += Math.abs(dx) + Math.abs(dy);
     if (drag.moved > 4) canvas.classList.add('grab'); // the hand takes hold of the map to turn it, as it does to pan
     camGoal.yaw -= dx * 0.006;
-    if (!campaign?.menu) camGoal.yaw = clampYaw(camGoal.yaw);
+    if (view.follow && tracking) tracking.offset -= dx * 0.006;
+    else if (!campaign?.menu) camGoal.yaw = clampYaw(camGoal.yaw);
     camGoal.pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, camGoal.pitch + dy * 0.004));
     cam.yaw = camGoal.yaw; cam.pitch = camGoal.pitch;
     drag.x = ev.clientX; drag.y = ev.clientY;
@@ -399,6 +441,7 @@ canvas.addEventListener('pointermove', (ev) => {
     drag.moved += Math.abs(dx) + Math.abs(dy);
     drag.x = ev.clientX; drag.y = ev.clientY;
     if (drag.moved > 4 && drag.anchor) {
+      view.follow = null;
       canvas.classList.add('grab');
       const p = planePoint(ev);
       if (p) {
@@ -430,6 +473,11 @@ function pickSoldier(ev, sel = null) {
   for (const u of world.battle?.live || []) {
     if (u.team !== 0 && !world.seenAt(Math.floor(u.x), Math.floor(u.z))) continue; // nobody can be pointed at in the fog of war
     if (u.team === 0 && ordering && !ev.shiftKey && sel.has(u.squad)) continue;
+    if (STATS[u.kind].flying) {
+      setRay(ev);
+      if (view.dragons?.hit(u, raycaster)) return u;
+      continue;
+    }
     const y = world.heightAt(u.x, u.z);
     _sp.set(u.x, y + view.unitScale * 0.06, u.z).project(camera);
     if (_sp.z > 1) continue;
@@ -440,6 +488,10 @@ function pickSoldier(ev, sel = null) {
     const d = Math.hypot(ev.clientX - ax - bx * t, ev.clientY - ay - by * t) / reach;
     if (d < bd) { bd = d; best = u; }
   }
+  if (best && view.dragons) {
+    setRay(ev);
+    if (view.dragons.farmAt(raycaster, best)) return null;
+  }
   return best;
 }
 
@@ -448,7 +500,11 @@ const ptr = { x: 0, y: 0, shift: false, on: false, moved: false, wait: 0 };
 function trackPointer(ev) { ptr.x = ev.clientX; ptr.y = ev.clientY; ptr.shift = ev.shiftKey; ptr.on = true; ptr.moved = true; }
 canvas.addEventListener('pointerleave', () => { ptr.on = false; });
 // (a building of ours under the pointer is chosen by a click, squads or no squads: it is not ground to be marched to)
-function buildingAt(ev) { setRay(ev); const b = view.pickBuilding(raycaster); return b && b.team && !world.seenAt(b.x, b.z) ? null : b; } // (nothing of the enemy's can be pointed at in the fog of war)
+function buildingAt(ev) {
+  setRay(ev);
+  const b = view.dragons?.farmAt(raycaster) ?? view.pickBuilding(raycaster);
+  return b && b.team && !world.seenAt(b.x, b.z) ? null : b;
+}
 function foeBuildingAt(ev) { const b = buildingAt(ev); return b && b.team ? b : null; }
 function updateAim() {
   const A = battleUI || armyUI;
@@ -532,13 +588,17 @@ function updateCamera(dt) {
   if (keys.has('d') || keys.has('arrowright')) fx += 1;
   if (keys.has('a') || keys.has('arrowleft')) fx -= 1;
   if (fx || fz) {
+    view.follow = null;
     const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
     camGoal.tx += (fx * cy - fz * sy) * move;
     camGoal.tz += (-fx * sy - fz * cy) * move;
   }
-  if (keys.has('q')) camGoal.yaw -= dt * 1.6;
-  if (keys.has('e')) camGoal.yaw += dt * 1.6;
-  if (!campaign?.menu) camGoal.yaw = clampYaw(camGoal.yaw);
+  const turn = ((+keys.has('e')) - (+keys.has('q'))) * dt * 1.6;
+  if (tracking) tracking.offset += turn;
+  else camGoal.yaw += turn;
+  if (view.follow?.dead) view.follow = null;
+  const flightHeight = followRider(dt);
+  if (!view.follow && !campaign?.menu) camGoal.yaw = clampYaw(camGoal.yaw);
   camGoal.tx = Math.max(0, Math.min(N, camGoal.tx));
   camGoal.pitch = Math.max(MIN_PITCH, Math.min(MAX_PITCH, camGoal.pitch)); // (a camera saved before the limits, or set from outside)
   camGoal.tz = Math.max(0, Math.min(N, camGoal.tz));
@@ -547,9 +607,11 @@ function updateCamera(dt) {
   const k = 1 - Math.exp(-dt * (glide > 0 ? 2.2 : 14));
   cam.tx += (camGoal.tx - cam.tx) * k;
   cam.tz += (camGoal.tz - cam.tz) * k;
-  cam.yaw += (camGoal.yaw - cam.yaw) * k;
+  cam.yaw = angle(cam.yaw + angle(camGoal.yaw - cam.yaw) * (view.follow ? 1 - Math.exp(-dt * 5) : k));
   cam.pitch += (camGoal.pitch - cam.pitch) * k;
-  cam.dist += (camGoal.dist - cam.dist) * k;
+  cam.dist += (camGoal.dist + flightZoom - cam.dist) * k;
+  const lift = view.follow ? flightHeight - Math.max(0, world.heightAt(cam.tx, cam.tz)) : 0;
+  flightLift += (lift - flightLift) * k;
   applyCamera();
 }
 
@@ -568,7 +630,7 @@ const campaign = GOALS ? initCampaign({
   status: levelStatus,
   onWon() { world.won = true; if (LEVEL) try { localStorage.setItem(wonKey(LEVEL), '1'); } catch {} },
   // a place in the news: the camera goes there
-  onGoto(x, z) { camGoal.tx = x; camGoal.tz = z; glide = 0.9; },
+  onGoto(x, z) { view.follow = null; camGoal.tx = x; camGoal.tz = z; glide = 0.9; },
   // after a defeat: the level from its beginning
   onRetry() { saving = false; if (SAVE_KEY) clearGame(SAVE_KEY); location.assign(LEVEL ? levelLink(LEVEL) : location.href); },
   onBegin() {
@@ -594,7 +656,7 @@ let saving = !!SAVE_KEY, saveT = 10;
 function saveNow() {
   if (!saving || !campaign || campaign.menu) return; // nothing to keep until the player has begun
   if (world.lost) { saving = false; clearGame(SAVE_KEY); return; } // a lost level is begun again, not picked up
-  const extra = { cam: { ...camGoal }, campaign: campaign.save };
+  const extra = { cam: { ...camGoal, ...tracking?.before }, campaign: campaign.save };
   if (saveGame(SAVE_KEY, world, extra)) return;
   // The browser gives a page only so much room, and ten villages do not all fit in it. When this one will not go
   // in, the games kept of other levels make way for it: those already won first (the win itself is kept apart).
@@ -666,7 +728,7 @@ function frame(now) {
 
   updateCamera(dt);
   updateAim();
-  view.allRound = !!campaign?.menu; // (behind the title menu the land turns, and buildings are seen from behind: nowhere else)
+  view.allRound = !!campaign?.menu || !!view.follow || Math.abs(cam.yaw) > YAW_SWING + 0.001;
   view.update(dt * pace, cam, dt);
   post.render(view.lighting);
   if (peopleIn && drawn >= 2 && !view.unmade) { post.warm(); post.warm(view.warmObjects()); peopleIn(); peopleIn = null; } // (behind the loading screen still)

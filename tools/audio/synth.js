@@ -5,6 +5,8 @@
 //
 // To change a sound, change it here and bake again.
 
+import { dragonSounds } from './dragons.js';
+
 export const RATE = 48000;
 
 const midi = (m) => 440 * 2 ** ((m - 69) / 12);
@@ -412,6 +414,8 @@ for (const deep of [false, true]) {
 SOUNDS['voice.whistle'] = { n: 1, len: 0.7, wet: 0.25, voice: true, make(S, t, d) {
   for (const [dt, m] of [[0, 84], [0.16, 88], [0.32, 86], [0.5, 91]]) S.tone(d, t + dt, { f: midi(m), dur: 0.14, gain: 0.05, vib: 0.01, attack: 0.02, curve: 'flat' });
 } };
+
+Object.assign(SOUNDS, dragonSounds);
 
 // ---------------------------------------------------------------- score ----
 // An original tune in D dorian, six quavers to the bar. Each bar: the chord,

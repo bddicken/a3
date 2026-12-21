@@ -15,7 +15,7 @@
 // is marked where the squads would be sent, the pointer itself turns to a sword or a banner, and a tag beside it
 // spells the order out.
 import './battle.css';
-import { STATS, TEAMS } from './battle.js';
+import { STATS, TEAMS, canAttack } from './battle.js';
 import { uIcon } from './ui.js';
 
 const svg = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`;
@@ -24,6 +24,8 @@ const svg = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="cur
 const cut = (d) => `<svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">${d}</svg>`;
 const line = (w = 2.6) => `fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`;
 const CUT = {
+  roost: `<path d="M1 12 12 2l11 10h-4v9h-5v-7h-4v7H5v-9Z"/>`,
+  follow: `<path d="M1 12Q12-4 23 12 12 28 1 12Z" ${line(2.4)}/><circle cx="12" cy="12" r="4.6"/>`,
   // a hand held up
   halt: `<rect x="6.400" y="4.400" width="3" height="9.600" rx="1.500"/><rect x="9.800" y="2.600" width="3" height="11" rx="1.500"/><rect x="13.200" y="3.600" width="3" height="10" rx="1.500"/><rect x="16.600" y="6" width="2.900" height="8" rx="1.450"/><path d="M6.400 11.500h13.100v3.700c0 3.800-2.700 6.300-6.500 6.300-3.900 0-6.600-2.500-6.600-6.300z"/><path d="M3.300 11.400 7.800 16.600" ${line(3)}/>`,
   // a sword thrust forward, at the run
@@ -95,8 +97,9 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
   let linking = false;
   const mine = () => B.squads.filter((s) => s.team === me && s.units.length);
   const kindsOf = (list) => [...new Set(list.map((s) => s.kind))];
-  const groups = () => kindsOf([...sel]).map((k) => [...sel].filter((s) => s.kind === k)).filter((g) => g.length > 1);
-  const canJoin = (s) => s.team === me && s.units.length > 0 && !sel.has(s) && [...sel].some((o) => o.kind === s.kind);
+  const airborne = () => sel.size > 0 && [...sel].every((s) => STATS[s.kind].flying);
+  const groups = () => kindsOf([...sel]).filter((k) => !STATS[k].flying).map((k) => [...sel].filter((s) => s.kind === k)).filter((g) => g.length > 1);
+  const canJoin = (s) => !STATS[s.kind].flying && s.team === me && s.units.length > 0 && !sel.has(s) && [...sel].some((o) => o.kind === s.kind);
   const partners = () => mine().filter(canJoin);
   // The squads of `list` become one: the largest of them takes the others in, so the fewest men have to walk.
   function join(list) {
@@ -142,6 +145,12 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
     ...(level ? [{ id: 'dismiss', group: 'Squads', name: 'Dismiss', say: 'Send one soldier home: the arms go back to the store',
       off: (list) => !list.some((s) => B.canDismiss(s)) && 'Not while they are fighting',
       run: () => { for (const s of [...sel]) B.dismiss(s); } }] : []),
+    { id: 'roost', group: 'Flight', name: 'Roost', key: 'g', say: 'Return to a farm to heal',
+      off: () => !airborne() || !(world.hasNest ?? world.buildings.some((b) => b.def.nest && !b.team && b.state === 'done')) && 'Build a Dragon Farm first',
+      run: () => each((s) => B.roost(s)) },
+    { id: 'follow', group: 'Flight', name: 'Follow', key: 'y', say: 'Follow this rider · Pan to stop',
+      off: () => !airborne() || sel.size !== 1 && 'Choose one rider',
+      run: () => { view.follow = view.follow ? null : [...sel][0].units[0]; } },
   ];
   const buttons = {};
   let pointed = null; // the order whose stone the pointer is on
@@ -229,12 +238,14 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
     return best;
   }
 
-  // Where the chosen squads would go if sent to p: each keeps its place relative to the others, and they turn
-  // to face the way they go.
+  // March the ground formation together. A rider scouting beyond the river
+  // shouldn't pull that formation off course. Riders rally at the mark and
+  // make room for one another as they arrive.
   function plan(p) {
-    let cx = 0, cz = 0;
-    for (const s of sel) { cx += s.cx; cz += s.cz; }
-    cx /= sel.size; cz /= sel.size;
+    let cx = 0, cz = 0, n = 0;
+    for (const s of sel) if (!STATS[s.kind].flying) { cx += s.cx; cz += s.cz; n++; }
+    if (!n) return {};
+    cx /= n; cz /= n;
     return { cx, cz, dir: Math.hypot(p.x - cx, p.z - cz) > 1 ? Math.atan2(p.x - cx, p.z - cz) : undefined };
   }
 
@@ -254,7 +265,10 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
     if (linking) return u && !right && canJoin(u.squad) ? { type: 'link', squad: u.squad } : { type: 'nolink', squad: u && u.team === me && !sel.has(u.squad) ? u.squad : null };
     if (u && u.team === me && !right) return { type: 'select', squad: u.squad };
     if (!sel.size || B.ai[me]) return null;
-    if (u && u.team !== me) return { type: 'attack', squad: u.squad };
+    if (u && u.team !== me) {
+      const ok = [...sel].some((s) => canAttack(s.kind, u.kind));
+      return { type: ok ? 'attack' : 'unreachable', squad: u.squad };
+    }
     if (bld && bld.state !== 'gone' && (bld.team || 0) !== me) return { type: 'raze', b: bld };
     return p ? { type: 'move', x: p.x, z: p.z } : null;
   }
@@ -264,6 +278,7 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
   function click(p, right, ev, hit, bld = null) {
     const it = intent(p, hit, right, bld);
     if (!it) return false;
+    if (it.type === 'unreachable') { audio.play('error'); return true; }
     if (it.type === 'raze') {
       each((s) => B.raze(s, it.b), 'charge');
       view.battleMark = null;
@@ -285,13 +300,13 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
   function hover(p, hit, at, bld = null) {
     let it = at ? intent(p, hit, false, bld) : null;
     if (it && it.type === 'select' && sel.has(it.squad) && sel.size === 1) it = null; // (already the one chosen: nothing to say)
-    if (it && it.type === 'move') { const goal = B.destFor(p.x, p.z); it.x = goal.x; it.z = goal.z; } // (where they would really end up: not in the river)
+    if (it && it.type === 'move') { const goal = B.destFor(p.x, p.z, airborne()); it.x = goal.x; it.z = goal.z; } // (where they would really end up: not in the river)
     view.battleHover = it && it.type === 'nolink' ? null : it && it.type === 'raze' ? { type: 'move', x: it.b.cx, z: it.b.cz, raze: true } : it; // (a squad the chosen would join is lit as one that would be chosen is)
     const type = it ? it.type : '', storm = !!at?.shift;
-    const key = !it ? '' : type === 'move' ? 'move' : type === 'raze' ? `raze:${it.b.id}` : !it.squad ? type : `${type}:${it.squad.id}:${it.squad.units.length}:${storm}:${sel.has(it.squad)}:${sel.size}`;
+    const key = !it ? '' : type === 'move' ? (airborne() ? 'fly' : 'move') : type === 'raze' ? `raze:${it.b.id}` : !it.squad ? type : `${type}:${it.squad.id}:${it.squad.units.length}:${storm}:${sel.has(it.squad)}:${sel.size}`;
     if (key !== aimKey) {
       aimKey = key;
-      const cursor = type === 'link' ? 'select' : type === 'nolink' ? '' : type === 'raze' ? 'attack' : type;
+      const cursor = type === 'unreachable' ? '' : type === 'link' ? 'select' : type === 'nolink' ? '' : type === 'raze' ? 'attack' : type;
       for (const t of ['attack', 'move', 'select']) field?.classList.toggle(`aim-${t}`, t === cursor);
       tag.hidden = !it;
       tag.className = type === 'raze' ? 'attack' : type;
@@ -300,11 +315,12 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
         const want = kindWords(kindsOf(partners()), 'or', 'the same kind');
         const [head, sub] = type === 'raze' ? [`Click to attack the ${(it.b.def.short || it.b.def.name).toLowerCase()}`, it.b.def.gate ? '<i>Break it down to get in</i>' : it.b.def.wall ? '<i>A gate is quicker to break than a wall</i>' : '']
           : type === 'attack' ? [storm ? 'Click to storm' : 'Click to attack', `${name}${storm ? '' : ' <i>· Shift: storm</i>'}`]
-          : type === 'move' ? ['Click to march here', '']
+          : type === 'unreachable' ? ['Out of reach', 'Use bows, crossbows or another dragon']
+          : type === 'move' ? [airborne() ? 'Click to fly here' : 'Click to march here', '']
           : type === 'link' ? ['Click to link', `${name} <i>· ${s.units.length + [...sel].reduce((n, o) => n + (o.kind === s.kind ? o.units.length : 0), 0)} strong once joined</i>`]
           : type === 'nolink' ? (s ? [`${named(s.kind)} cannot join`, `Click a squad of ${want}`] : [`Click a squad of ${want}`, '<i>A click here calls it off</i>'])
           : [storm ? (sel.has(s) ? 'Click to leave out' : 'Click to add') : 'Click to choose', name];
-        tag.innerHTML = `${svg(ICON[type === 'raze' ? 'attack' : type])}<div><b>${head}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
+        tag.innerHTML = `${svg(ICON[type === 'raze' ? 'attack' : type === 'unreachable' ? 'nolink' : type])}<div><b>${head}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
         tagW = tag.offsetWidth; tagH = tag.offsetHeight;
       }
     }
@@ -324,9 +340,12 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
       view.orderMark?.(u.squad.cx, u.squad.cz, true);
     } else if (p) {
       const { cx, cz, dir } = plan(p);
-      each((s) => B.move(s, p.x + (s.cx - cx), p.z + (s.cz - cz), dir));
+      each((s) => {
+        if (STATS[s.kind].flying) B.move(s, p.x, p.z);
+        else B.move(s, p.x + (s.cx - cx), p.z + (s.cz - cz), dir);
+      });
       view.battleMark = null;
-      const goal = B.destFor(p.x, p.z);
+      const goal = B.destFor(p.x, p.z, airborne());
       view.orderMark?.(goal.x, goal.z);
     }
     refresh();
@@ -340,7 +359,7 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
     if (k === 'tab') { ev.preventDefault(); const list = roster.querySelectorAll('.bt-squad:not(.gone)'); if (list.length) { const cur = [...list].findIndex((b) => b.classList.contains('sel')); list[(cur + 1) % list.length].click(); } return true; }
     if (k >= '1' && k <= '9') { const c = [...cards.values()][+k - 1]; if (c && c.s.units.length) choose(c.s, ev.shiftKey); return true; }
     const o = ORDERS.find((o) => o.key === k);
-    if (o && sel.size) { if (o.off?.([...sel])) audio.play('error'); else o.run(); refresh(); return true; }
+    if (o && sel.size) { if (o.group === 'Flight' && !airborne()) return false; if (o.off?.([...sel])) audio.play('error'); else o.run(); refresh(); return true; }
     return false;
   }
 
@@ -350,6 +369,10 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
   function refresh() {
     for (const s of sel) if (!s.units.length) sel.delete(s);
     const list = [...sel];
+    const flying = airborne();
+    orders.classList.toggle('flying', flying);
+    if (view.follow && (!flying || list.length !== 1 || list[0].units[0] !== view.follow)) view.follow = null;
+    buttons.follow.classList.toggle('on', !!view.follow);
     if (level) roster.hidden = !cards.size || !(list.length || atArms);
     if (linking && !partners().length) linking = false;
     orders.classList.toggle('none', !list.length);
@@ -366,7 +389,10 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
     const count = (k) => { const n = list.reduce((a, s) => a + (s.kind === k ? s.units.length : 0), 0); return `${n} ${named(k, n).toLowerCase()}`; };
     put('pic', same ? kinds[0] : 'swordsman', (k) => { pic.innerHTML = uIcon(k, null, me); });
     put('name', same ? `${men} ${named(kinds[0], men)}` : `${list.length} squads`, (v) => { whoName.textContent = v; });
-    put('sub', same ? (list.length > 1 ? `${list.length} squads` : '') : kinds.length < 3 ? kinds.map(count).join(', ') : `${men} soldiers of ${kinds.length} kinds`, (v) => { whoSub.textContent = v; });
+    const rider = flying && men === 1 ? list[0].units[0] : null;
+    const breath = rider && (rider.fire ? 'Breathing fire' : rider.cool > 0 ? `Fire in ${Math.ceil(rider.cool)}s` : 'Fire ready');
+    const range = rider?.foe?.flyY != null ? STATS.dragon.ranged.airRange : STATS.dragon.ranged.range;
+    put('sub', rider ? `${breath} · ${range} tiles` : same ? (list.length > 1 ? `${list.length} squads` : '') : kinds.length < 3 ? kinds.map(count).join(', ') : `${men} soldiers of ${kinds.length} kinds`, (v) => { whoSub.textContent = v; });
     put('fit', fit, (v) => { fitSay.textContent = `${v}% fit`; fitBar.style.width = `${v}%`; fitBar.className = v < 34 ? 'low' : v < 67 ? 'mid' : ''; });
 
     const shape = list.map((s) => `${s.units.length}/${s.cols}`).join(' ');
@@ -387,6 +413,8 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
       say = `<b>${pointed.name}</b> ${pointed.key ? `<kbd>${pointed.key.toUpperCase()}</kbd> ` : ''}${off[pointed.id] ? `<em class="off">${off[pointed.id]}</em>` : pointed.say}`;
     } else if (linking) {
       say = `<b>Linking:</b> click a squad of <b>${kindWords(kindsOf(partners()), 'or', 'the same kind')}</b><br><em><kbd>Esc</kbd> to cancel</em>`;
+    } else if (flying) {
+      say = '<b>Click</b> to fly or breathe fire<br><em>Beware of archers and towers</em>';
     } else {
       say = '<b>Click</b> to march / attack<br><em><b>Shift-click</b> to multi-select</em>';
     }

@@ -142,3 +142,10 @@ body.army #bt-orders { left: var(--gap); bottom: var(--gap); transform: none; }
 body.army #bt-orders.none { display: none; }
 /* narrow windows: the orders go above the build menu when they cannot fit beside it */
 @media (max-width: 1010px) { body.army #bt-orders { bottom: calc(var(--gap) + var(--build-h, 124px) + 12px); } }
+
+/* A rider flies alone. The two formation slots give way to flight orders. */
+#bt-orders:not(.flying) [data-group='Flight'],
+#bt-orders.flying :is([data-group='Ranks'], [data-group='Squads']) { display: none; }
+#bt-orders.flying .btns { justify-content: space-between; }
+#bt-orders.flying .bt-btn { width: 62px; }
+#bt-orders.flying .who { min-width: 132px; }
