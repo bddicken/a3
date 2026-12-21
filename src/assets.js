@@ -171,6 +171,7 @@ const LIST = [
   ['B-35', { name: 'Keep', note: 'The heart of the castle', build: (c) => obj(buildingModel('keep'), c) }],
   ['B-36', { name: 'Palace', note: "The lord's residence", build: (c) => obj(buildingModel('palace'), c) }],
   ['B-37', { name: 'Chapel', note: 'Where the wounded are tended', build: (c) => obj(buildingModel('chapel'), c) }],
+  ['B-40', { name: 'Palisade', note: 'A run of the wooden wall: sharpened logs lashed to a rail', build: (c) => obj(buildingModel('palisade'), c) }],
   ['B-38', { name: 'Catapult', note: 'A siege engine: throws stones at walls and towers from beyond the reach of their archers', build: (c) => obj(engineModel('catapult'), c) }],
   ['B-39', { name: 'Battering Ram', note: 'A siege engine: a roofed ram on wheels, for gates', build: (c) => obj(engineModel('ram'), c) }],
   // ---- villagers

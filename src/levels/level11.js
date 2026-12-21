@@ -56,7 +56,7 @@ export default {
   setup(w, opts = {}) {
     begin(w, {
       stock: { log: 8, plank: 56, stone: 96, gold: 8, grain: 12, flour: 3, bread: 16, sausage: 8, fish: 6, wine: 6, leather: 4, axe: 6, spear: 4, bow: 4, shield: 4, jerkin: 8 },
-      build: [...MENU.leather.slice(0, 3), ['Town', ['school', 'barracks', 'watchtower']], ['Castle', ['wall', 'gate', 'walltower', 'keep', 'chapel']]],
+      build: [...MENU.leather.slice(0, 3), ['Town', ['school', 'barracks', 'watchtower']], ['Castle', ['palisade', 'wall', 'gate', 'walltower', 'keep', 'chapel']]],
       soldiers: ['militia', 'axeman', 'spearman', 'bowman'],
     });
     village(w, {

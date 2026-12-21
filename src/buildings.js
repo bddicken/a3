@@ -319,7 +319,7 @@ export const BUILDERS = {
   storehouse, woodcutter, sawmill, quarry, farm,
   ...food, ...mining, ...craft, ...civic,
   // the castle (a builder that is not a building of the game's, like the pieces a wall is put together from, has no entry in BUILDINGS)
-  wall: castle.wall, gate: castle.gate, walltower: castle.walltower, keep: keeps.keep, bastion: keeps.bastion, palace: palaces.palace, chapel: palaces.chapel,
+  palisade: castle.palisade, wall: castle.wall, gate: castle.gate, walltower: castle.walltower, keep: keeps.keep, bastion: keeps.bastion, palace: palaces.palace, chapel: palaces.chapel,
   catapult: engines.catapult, ram: engines.ram,
 };
 // A siege engine ('catapult', 'ram'): a model like a building's, its moving piece apart (`spin`).

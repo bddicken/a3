@@ -182,6 +182,10 @@ export const BUILDINGS = {
   },
   // ---- the castle. `ring`: a piece of the curtain (walls join to these and to the keep, and nobody walks through
   // them); `gate`: its owner's people pass; `shoot`: its archers' reach, pace and strength (see Battle.towers)
+  palisade: {
+    name: 'Palisade', w: 1, h: 1, cost: { log: 1 }, buildTime: 4, hp: 110, ring: true, wall: true, wood: true,
+    desc: 'A fence of sharpened logs: cheap and quick to raise, and soon broken down. Laid as the stone wall is, and joins to it; stone can be laid over it later.',
+  },
   wall: {
     name: 'Stone Wall', short: 'Wall', w: 1, h: 1, cost: { stone: 2 }, buildTime: 7, hp: 320, ring: true, wall: true,
     desc: 'A curtain wall. Drag to lay a run of it, straight or slantwise: it joins to the walls, towers and gates beside it.',
@@ -220,7 +224,7 @@ export const BUILD_GROUPS = [
   ['Mining', ['coalmine', 'ironmine', 'goldmine', 'smelter', 'mint', 'tannery']],
   ['Workshops', ['weaponshop', 'armorshop', 'weaponsmith', 'armorsmith', 'stables', 'siegeshop']],
   ['Town', ['school', 'barracks', 'watchtower', 'townhall', 'market']],
-  ['Castle', ['wall', 'gate', 'walltower', 'bastion', 'keep', 'palace', 'chapel']],
+  ['Castle', ['palisade', 'wall', 'gate', 'walltower', 'bastion', 'keep', 'palace', 'chapel']],
 ];
 export const CASTLE_GROUP = BUILD_GROUPS[5];
 export const BUILD_MENU = BUILD_GROUPS.flatMap((g) => g[1]);
@@ -789,7 +793,7 @@ export class World {
   canFortify(def, x, z) {
     if (!this.inb(x, z) || !this.seenAt(x, z)) return false;
     const i = this.idx(x, z), old = this.buildingAt(x, z);
-    if (old) { if (def.wall || !old.def.wall || old.team) return false; }
+    if (old) { if ((def.wall && !(old.def.wood && !def.wood)) || !old.def.wall || old.team) return false; } // (stone may also be laid where a palisade of ours runs)
     else if (this.ground[i] >= GROUND.WATER || this.rockAt[i] || this.propAt[i] || this.fieldAt[i]) return false;
     else if (this.treeAt[i] && this.trees.get(this.treeAt[i] - 1).reserved) return false; // (a tree in the way is cleared, unless the woodcutter is at it this minute)
     else if (this.road[i] && (!def.gate || !this.canRemoveRoad(x, z))) return false;
@@ -933,7 +937,7 @@ export class World {
     const what = b.def.short || b.def.name;
     if (b.team) this.note(b.def.ring ? `Their ${what.toLowerCase()} is down` : `Their ${what.toLowerCase()} has fallen`, b.cx, b.cz, 'good');
     else if (!b.def.wall) this.note(b.def.ring ? `The ${what.toLowerCase()} has been broken down` : `${what} burnt down`, b.cx, b.cz, 'bad');
-    else if (this.time - (this.breachT ?? -99) > 15) { this.breachT = this.time; this.note('The wall is breached!', b.cx, b.cz, 'bad'); }
+    else if (this.time - (this.breachT ?? -99) > 15) { this.breachT = this.time; this.note(b.def.wood ? 'The palisade is broken through!' : 'The wall is breached!', b.cx, b.cz, 'bad'); }
     this.demolish(b, true);
   }
   lose(why, x, z) {
@@ -1251,7 +1255,7 @@ export class World {
     this.groundDirty = true;
     if (b.def.ring || b.def.keep) this.fortRev++;
     // (a broken wall leaves a heap of its stones, which can be walked over; anything else that burns leaves its mark on the ground)
-    if (sacked && b.def.ring && b.w === 1) { if (this.rubble.length < 400) this.rubble.push({ x: b.x, z: b.z }); }
+    if (sacked && b.def.ring && b.w === 1) { if (this.rubble.length < 400) this.rubble.push({ x: b.x, z: b.z, wood: !!b.def.wood }); }
     else if (sacked) (this.scorch ||= []).push({ x: b.cx, z: b.cz + 0.2, r: Math.max(b.w, b.h) / 2 + 0.7 });
     this.events.push({ type: 'razed', b, sacked });
     return true;

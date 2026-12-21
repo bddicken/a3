@@ -313,7 +313,7 @@ function wallLine(a, b) {
 // stands there of ours). Shown as it is dragged, and done when the button comes up.
 function planWall(t) {
   const line = wallLine(drag.from || t, t);
-  for (const p of line) p.ok = drag.erase ? !!world.ringAt(p.x, p.z)?.def.wall : world.canPlace('wall', p.x, p.z);
+  for (const p of line) p.ok = drag.erase ? !!world.ringAt(p.x, p.z)?.def.wall : world.canPlace(tool, p.x, p.z);
   drag.plan = line;
   view.setPlan(line);
   ui.setPlan?.(line.filter((p) => p.ok).length, drag.erase);
@@ -323,7 +323,7 @@ function layWall() {
   for (const p of drag.plan || []) {
     if (!p.ok) continue;
     if (drag.erase) { const b = world.ringAt(p.x, p.z); if (b && b.def.wall && world.demolish(b)) n++; }
-    else if (world.canPlace('wall', p.x, p.z)) { world.addBuilding('wall', p.x, p.z); n++; }
+    else if (world.canPlace(tool, p.x, p.z)) { world.addBuilding(tool, p.x, p.z); n++; }
   }
   if (n) { const p = drag.plan[drag.plan.length - 1]; audio.play(drag.erase ? 'roadPlan' : 'place', p.x + 0.5, p.z + 0.5); if (!drag.erase) audio.say('yes', p.x + 0.5, p.z + 0.5, { delay: 0.4 }); }
   else if (drag.plan?.length) audio.play('error');
@@ -336,7 +336,7 @@ function updateHover(ev) {
   if (!tool) return;
   const t = pickTile(ev);
   if (!t) return view.clearGhost();
-  if (tool === 'wall') return drag.mode === 'wall' ? planWall(t) : view.setHoverTile(t.x, t.z, ev.shiftKey ? !!world.ringAt(t.x, t.z)?.def.wall : world.canPlace('wall', t.x, t.z));
+  if (BUILDINGS[tool]?.wall) return drag.mode === 'wall' ? planWall(t) : view.setHoverTile(t.x, t.z, ev.shiftKey ? !!world.ringAt(t.x, t.z)?.def.wall : world.canPlace(tool, t.x, t.z));
   if (tool === 'road' || tool === 'unroad') return view.setHoverTile(t.x, t.z, (drag.mode === 'road' ? drag.erase : tool === 'unroad' || ev.shiftKey) ? world.canRemoveRoad(t.x, t.z) : roadOk(t.x, t.z));
   const d = BUILDINGS[tool];
   const x = t.x - (d.w >> 1), z = t.z - (d.h >> 1);
@@ -358,8 +358,8 @@ canvas.addEventListener('pointerdown', (ev) => {
     drag.lastTile = null;
     const t = pickTile(ev);
     if (t) paintRoad(t);
-  } else if (tool === 'wall') {
-    // a run of wall: from where the button goes down to where it comes up
+  } else if (BUILDINGS[tool]?.wall) {
+    // a run of wall (stone, or a palisade): from where the button goes down to where it comes up
     drag.mode = 'wall';
     drag.erase = ev.shiftKey;
     drag.from = pickTile(ev);

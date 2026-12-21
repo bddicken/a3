@@ -185,7 +185,7 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
     };
     for (const key of GROUPS[group][1]) {
       const d = BUILDINGS[key];
-      add(key, d.short || d.name, costHtml(d.cost, true), `<b>${d.name}</b><span>${d.desc}${d.seam && world.seams ? ` Build it on a seam of ${d.seam}.` : ''}</span>${costHtml(d.cost)}${d.wall ? '<span>a tile</span>' : ''}`, d.wall ? '<kbd class="key">V</kbd>' : '');
+      add(key, d.short || d.name, costHtml(d.cost, true), `<b>${d.name}</b><span>${d.desc}${d.seam && world.seams ? ` Build it on a seam of ${d.seam}.` : ''}</span>${costHtml(d.cost)}${d.wall ? '<span>a tile</span>' : ''}`, key === 'wall' ? '<kbd class="key">V</kbd>' : '');
     }
     // the road is always the last tile, at the far right; the buildings of the open group fill in to its left
     const sep = document.createElement('div');
@@ -208,8 +208,8 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
     showTip(tool === 'road'
       ? '<b>Road</b><span>Drag across the ground to plan it</span><span><kbd>Shift</kbd> drag to remove · <kbd>Esc</kbd> done</span>'
       : tool === 'unroad' ? '<b>Remove road</b><span>Click a road, or drag along it, to take it up</span><span><kbd>Esc</kbd> done</span>'
-      : tool === 'wall' ? (planN ? `<b>${planErase ? 'Pull down' : 'Stone Wall'}</b><span>${planN} ${planN === 1 ? 'tile' : 'tiles'}${planErase ? '' : ` · ${planN * BUILDINGS.wall.cost.stone} stone`}</span><span>Let go to ${planErase ? 'pull it down' : 'lay it'}</span>`
-        : '<b>Stone Wall</b><span>Drag from one end of the run to the other: straight, or slantwise</span><span><kbd>Shift</kbd> drag to pull wall down · <kbd>Esc</kbd> done</span>')
+      : BUILDINGS[tool].wall ? (planN ? `<b>${planErase ? 'Pull down' : BUILDINGS[tool].name}</b><span>${planN} ${planN === 1 ? 'tile' : 'tiles'}${planErase ? '' : ` · ${Object.entries(BUILDINGS[tool].cost).map(([r, n]) => `${planN * n} ${rName(r).toLowerCase()}`).join(', ')}`}</span><span>Let go to ${planErase ? 'pull it down' : 'lay it'}</span>`
+        : `<b>${BUILDINGS[tool].name}</b><span>Drag from one end of the run to the other: straight, or slantwise</span><span><kbd>Shift</kbd> drag to pull wall down · <kbd>Esc</kbd> done</span>`)
       : BUILDINGS[tool].ring ? `<b>${BUILDINGS[tool].name}</b><span>On open ground, or set into a wall of yours that is already there</span><span><kbd>Shift</kbd> place more · <kbd>Esc</kbd> cancel</span>`
       : `<b>${BUILDINGS[tool].name}</b>${BUILDINGS[tool].seam && world.seams ? `<span>It must stand on a seam of ${BUILDINGS[tool].seam}: the ${SEAM_LOOK[BUILDINGS[tool].seam]} ground in the hills, shown in gold</span>` : ''}<span><kbd>Shift</kbd> place more · <kbd>Esc</kbd> cancel</span>`);
   }

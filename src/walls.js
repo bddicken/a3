@@ -10,7 +10,7 @@
 // and plainer still, once, for the sun's shadows.
 import * as THREE from 'three';
 import { weldParts, casterGeometry } from './geo.js';
-import { wallPieces, wallExtras, WALL } from './bld/castle.js';
+import { wallPieces, palisadePieces, wallExtras, WALL } from './bld/castle.js';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]; // (as world.js has them)
 const OPPOSITE = [0b0011, 0b1100, 0b10010000, 0b01100000]; // the pairs of joins that make a straight run: no pier wanted
@@ -69,8 +69,11 @@ export class Walls {
     this.lots.far = { run: L(far.run), slant: L(far.slant), pier: L(far.pier) };
     const shade = wallPieces(2);
     this.lots.cast = { run: L(shade.run, { cast: true }), slant: L(shade.slant, { cast: true }), pier: L(shade.pier, { cast: true }) };
+    // (and the palisade, the same three pieces in timber: close to and further off)
+    const set = (p, o) => ({ run: L(p.run, o), slant: L(p.slant, o), pier: L(p.pier, o) });
+    this.wood = { close: set(palisadePieces(0)), far: set(palisadePieces(1)), cast: set(palisadePieces(2), { cast: true }) };
     const ex = wallExtras();
-    this.rubble = L(ex.rubble); this.scaffold = L(ex.scaffold);
+    this.rubble = L(ex.rubble); this.scaffold = L(ex.scaffold); this.wreck = L(ex.wreck);
     this.broken = { run: L(ex.brokenRun), slant: L(ex.brokenSlant) }; // a wall more than half way to coming down (one detail does for every distance)
     this.rev = -1; this.rubbleN = -1;
   }
@@ -94,11 +97,12 @@ export class Walls {
           if (dx ? side(0, 1) || side(0, -1) : side(1, 0) || side(-1, 0)) continue;
         }
         mask |= 1 << k;
+        if (o.def.wall && !!o.def.wood !== !!b.def.wood) mask |= 256; // (stone meeting timber: the stone ends in a pier)
         const kind = k < 4 ? 'run' : 'slant', ry = Math.atan2(dx, dz), len = k < 4 ? 0.5 : Math.SQRT1_2, ux = dx / Math.hypot(dx, dz), uz = dz / Math.hypot(dx, dz);
         pieces.push([kind, 0, 0, ry]);
         if (big) pieces.push([kind, ux * len, uz * len, ry]); // (on into the tower's own stone, whatever its shape)
       }
-      if (!OPPOSITE.includes(mask)) pieces.push(['pier', 0, 0, 0]);
+      if (!OPPOSITE.includes(mask) && !(b.def.wood && mask & 256 && OPPOSITE.includes(mask & 255))) pieces.push(['pier', 0, 0, 0]);
       const site = b.state === 'site';
       building ||= site;
       this.tiles.push({ b, x: b.cx, z: b.cz, y: w.heightAt(b.cx, b.cz), pieces, site, k: (b.x * 7 + b.z * 13) % VARIANTS, hurt: this.hurt(b) });
@@ -118,21 +122,21 @@ export class Walls {
     if (this.building) redo = true; // (a wall going up rises a little every frame)
     if (!redo && this.eye.distanceToSquared(eye) < 0.36) { this.drawRubble(); return; }
     this.eye.copy(eye);
-    const { close, near, far, cast } = this.lots, all = [...close, near, far, cast];
+    const { close, near, far, cast } = this.lots, W = this.wood, all = [...close, near, far, cast, W.close, W.far, W.cast];
     for (const set of all) for (const k of ['run', 'slant', 'pier']) set[k].begin();
     this.scaffold.begin(); this.broken.run.begin(); this.broken.slant.begin();
     const rise = WALL.top + WALL.sunk;
     for (const t of this.tiles) {
       const d = Math.hypot(t.x - eye.x, t.y - eye.y, t.z - eye.z);
-      const set = d < NEAR ? close[t.k] : d < FAR ? near : far;
+      const wood = t.b.def.wood, set = wood ? (d < NEAR ? W.close : W.far) : d < NEAR ? close[t.k] : d < FAR ? near : far, shadow = wood ? W.cast : cast;
       // (a wall being built comes up out of its footing as the work goes on)
       const y = t.site ? t.y - rise * (1 - Math.min(1, Math.max(0, t.b.progress))) : t.y;
       for (const [kind, ox, oz, ry] of t.pieces) {
         _m.compose(_p.set(t.x + ox, y, t.z + oz), _q.setFromEuler(_e.set(0, ry, 0)), _s);
-        (t.hurt && kind !== 'pier' ? this.broken[kind] : set[kind]).put(_m);
-        cast[kind].put(_m);
+        (t.hurt && kind !== 'pier' && !wood ? this.broken[kind] : set[kind]).put(_m);
+        shadow[kind].put(_m);
       }
-      if (t.site) { _m.compose(_p.set(t.x, t.y, t.z), _q.identity(), _s); this.scaffold.put(_m); }
+      if (t.site && !wood) { _m.compose(_p.set(t.x, t.y, t.z), _q.identity(), _s); this.scaffold.put(_m); }
     }
     for (const set of all) for (const k of ['run', 'slant', 'pier']) set[k].end();
     this.scaffold.end(); this.broken.run.end(); this.broken.slant.end();
@@ -146,13 +150,13 @@ export class Walls {
     const key = list.length * 1000 + w.buildings.length;
     if (key === this.rubbleN) return;
     this.rubbleN = key;
-    this.rubble.begin();
+    this.rubble.begin(); this.wreck.begin();
     for (const r of list) {
       if (w.bld[w.idx(r.x, r.z)]) continue;
       _m.compose(_p.set(r.x + 0.5, w.heightAt(r.x + 0.5, r.z + 0.5), r.z + 0.5), _q.setFromEuler(_e.set(0, (r.x * 2.3 + r.z * 1.7) % 6.28, 0)), _s);
-      this.rubble.put(_m);
+      (r.wood ? this.wreck : this.rubble).put(_m);
     }
-    this.rubble.end();
+    this.rubble.end(); this.wreck.end();
   }
 
   // The tile of wall a ray strikes, if any: walls are not models of their own to be picked out the usual way, so

@@ -4,7 +4,7 @@
 // down to the river. Nothing attacks it: the garrison drills, the palace gathers its dues, and the walls can be
 // pulled about and built on with everything in the Castle tab.
 import { N } from '../world.js';
-import { fbm, lerp, smoothstep, rim, path, rag, pool, within, tree, begin, folk, war, army, fort, curtain, MENU } from './tools.js';
+import { fbm, lerp, smoothstep, rim, path, rag, pool, within, tree, begin, folk, war, army, fort, curtain, tilesBetween, MENU } from './tools.js';
 
 const HOME = { x: 32.5, z: 30.5, r: 22 };
 const RIVER = [[-6, 57], [12, 55], [26, 57.5], [40, 55.5], [52, 58], [70, 56]];
@@ -56,6 +56,9 @@ export default {
     const keep = fort(w, 'keep', 31, 23);
     curtain(w, OUTER, { gates: [[32, 41], [48, 28], [16, 28]], towers: [[31, 41], [33, 41], [48, 23], [48, 35], [16, 35], [16, 23], [27, 17], [37, 17], [48, 27], [48, 29], [16, 27], [16, 29], [26, 41], [38, 41]] });
     curtain(w, INNER, { gates: [[32, 30]], towers: [[26, 21], [38, 21], [38, 30], [26, 30]] });
+    // a palisade round the hamlet below the south gate, open where the lanes come through
+    for (const run of [[[20, 43], [20, 51], [24, 53]], [[46, 43], [46, 51], [42, 53]], [[26, 53], [30, 53]], [[34, 53], [40, 53]]])
+      for (let i = 0; i + 1 < run.length; i++) for (const [x, z] of tilesBetween(run[i], run[i + 1])) if (!w.buildingAt(x, z) && !w.road[w.idx(x, z)]) fort(w, 'palisade', x, z);
     w.store = w.found('storehouse', 27, 33);
     for (const [type, x, z] of [
       ['palace', 20, 33], ['barracks', 34, 33], ['inn', 41, 33],

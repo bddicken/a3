@@ -124,6 +124,46 @@ export function wallScaffold(g) {
   for (const sz of [-1, 1]) g.mat('wood', POLE).rod(V(-hx, 0, sz * (hz + 0.012)), V(hx, 0.5, sz * (hz + 0.012)), 0.008, 0.008, { seg: 4 });
 }
 
+// ------------------------------------------------------------- palisade ----
+
+// The wooden wall: sharpened logs set upright in the ground and lashed to a rail. The same three pieces as the
+// stone wall is put together from (a length along +z from 0 to `len`, and a post for the middle of a tile).
+const LOGS = ['#9a7a52', '#8a6c48', '#a8875c', '#7e6444', '#94744e'];
+export function palisadeRun(g, len, detail = 0) {
+  const n = Math.max(2, Math.round(len / 0.118)), step = len / n, stage = g.stageId;
+  g.stage(ST.walls);
+  for (let i = 0; i < n; i++) {
+    const z = (i + 0.5) * step, r = 0.056 + g.rng() * 0.008, h = 1.0 + g.rng() * 0.2, x = (g.rng() - 0.5) * 0.02, lean = (g.rng() - 0.5) * 0.03;
+    g.mat('wood', shade(LOGS[Math.floor(g.rng() * LOGS.length)], 0.85 + g.rng() * 0.25)).rod(V(x, -0.3, z), V(x + lean, h, z + lean * 0.5), r, r * 0.94, { seg: detail > 1 ? 4 : detail ? 5 : 7 });
+    // the point, pale where the axe cut it
+    g.mat('wood', shade('#d9c49a', 0.85 + g.rng() * 0.2)).cone(0, 0, 0, r * 0.95, 0.17, { x: x + lean, y: h, z: z + lean * 0.5, seg: detail > 1 ? 4 : detail ? 5 : 7 });
+  }
+  g.stage(ST.upper);
+  if (detail < 2) {
+    // a rail along the back and one along the front, and the lashings
+    for (const [sx, y] of [[1, 0.74], [-1, 0.36]]) g.mat('wood', OAK).rod(V(sx * 0.07, y, 0), V(sx * 0.07, y + 0.01, len), 0.026, 0.026, { seg: 5 });
+    if (!detail) for (let i = 0; i < n; i += 2) g.mat('rope', '#b8a67c').torus(0.015, 0.74, (i + 0.5) * step, 0.066, 0.009, { rx: HP, seg: 7 });
+  }
+  g.stage(stage);
+}
+export function palisadePost(g, detail = 0) {
+  const stage = g.stageId;
+  g.stage(ST.walls);
+  g.mat('wood', shade(LOGS[1], 0.9)).rod(V(0, -0.3, 0), V(0, 1.36, 0), 0.095, 0.085, { seg: detail > 1 ? 5 : 8 });
+  g.mat('wood', '#d9c49a').cone(0, 1.36, 0, 0.082, 0.2, { seg: detail > 1 ? 5 : 8 });
+  if (detail < 2) for (const y of [0.4, 1.05]) g.mat('iron', IRON).cyl(0, y, 0, 0.097, 0.099, 0.035, { seg: 8 });
+  g.stage(stage);
+}
+// What is left of a palisade broken through: stakes snapped off and thrown down.
+export function palisadeWreck(g) {
+  for (let i = 0; i < 7; i++) {
+    const a = g.rng() * TAU, d = g.rng() * 0.36, len = 0.3 + g.rng() * 0.45, tilt = 0.08 + g.rng() * 0.25;
+    const x = Math.cos(a) * d, z = Math.sin(a) * d, b = g.rng() * TAU;
+    g.mat('wood', shade(LOGS[i % LOGS.length], 0.7 + g.rng() * 0.25)).rod(V(x, 0.04, z), V(x + Math.cos(b) * len, 0.04 + len * tilt, z + Math.sin(b) * len), 0.055, 0.05, { seg: 5 });
+  }
+  for (let i = 0; i < 3; i++) g.mat('wood', shade(LOGS[i], 0.6)).rod(V((i - 1) * 0.2, -0.1, (g.rng() - 0.5) * 0.2), V((i - 1) * 0.2 + 0.03, 0.2 + g.rng() * 0.15, 0), 0.056, 0.05, { seg: 5 });
+}
+
 // The pieces a wall is put together from, at one level of detail, each as the parts of a model.
 export function wallPieces(detail = 0, variant = 0) {
   const make = (seed, fn, grime = 0.22) => { const g = new Geo(seed); fn(g); return g.build({ grime }); };
@@ -133,10 +173,18 @@ export function wallPieces(detail = 0, variant = 0) {
     pier: make(341, (g) => wallPier(g, detail)),
   };
 }
+export function palisadePieces(detail = 0, variant = 0) {
+  const make = (seed, fn) => { const g = new Geo(seed); fn(g); return g.build({ grime: 0.3 }); };
+  return {
+    run: make(361 + variant * 5, (g) => palisadeRun(g, 0.5, detail)),
+    slant: make(367 + variant * 5, (g) => palisadeRun(g, Math.SQRT1_2, detail)),
+    pier: make(373, (g) => palisadePost(g, detail)),
+  };
+}
 export const wallExtras = () => {
   const make = (seed, fn, grime = 0) => { const g = new Geo(seed); fn(g); return g.build({ grime }); };
   return {
-    rubble: make(347, wallRubble, 0.2), scaffold: make(349, wallScaffold),
+    rubble: make(347, wallRubble, 0.2), scaffold: make(349, wallScaffold), wreck: make(379, palisadeWreck, 0.2),
     brokenRun: make(353, (g) => wallRunBroken(g, 0.5), 0.3), brokenSlant: make(359, (g) => wallRunBroken(g, Math.SQRT1_2), 0.3),
   };
 };
@@ -147,6 +195,14 @@ export function wall() {
   for (const s of [1, -1]) { g.push({ ry: s * HP }); wallRun(g, 0.5, 0); g.pop(); }
   wallPier(g, 0);
   return { parts: g.build({ grime: 0.22 }), height: WALL.top, smoke: null };
+}
+
+// A tile of palisade as it stands by itself: for the picture on its button and for the model library.
+export function palisade() {
+  const g = new Geo(305);
+  for (const s of [1, -1]) { g.push({ ry: s * HP }); palisadeRun(g, 0.5, 0); g.pop(); }
+  palisadePost(g, 0);
+  return { parts: g.build({ grime: 0.3 }), height: 1.4, smoke: null };
 }
 
 // ------------------------------------------------------------- gatehouse ----
