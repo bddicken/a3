@@ -314,6 +314,7 @@ function wallLine(a, b) {
 function planWall(t) {
   const line = wallLine(drag.from || t, t);
   for (const p of line) p.ok = drag.erase ? !!world.ringAt(p.x, p.z)?.def.wall : world.canPlace(tool, p.x, p.z);
+  if (!drag.erase) for (const p of line) p.has = !p.ok && !!world.ringAt(p.x, p.z);
   drag.plan = line;
   view.setPlan(line);
   ui.setPlan?.(line.filter((p) => p.ok).length, drag.erase);

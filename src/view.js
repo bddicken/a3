@@ -3036,7 +3036,7 @@ export class View {
   setPlan(tiles) {
     if (this.ghost) this.ghost.visible = false;
     let k = 0;
-    for (const t of tiles) this.placeHi(k++, t.x, t.z, t.ok ? this.hiMat : this.hiMatBad);
+    for (const t of tiles) this.placeHi(k++, t.x, t.z, t.ok ? this.hiMat : t.has ? this.hiMatDoor : this.hiMatBad); // (pale where the wall already runs)
     for (; k < this.his.length; k++) this.his[k].visible = false;
   }
 
