@@ -134,8 +134,8 @@ body.battle #drops { right: 150px; } /* beside the roster of squads */
 #bt-over button:hover { filter: brightness(1.08); }
 
 /* in a level of the game the squads share the screen with the village's own HUD: the roster hangs under the top bar
-   on the right, and the orders for the chosen squads take the bottom-left corner, where a chosen building's panel goes */
-body.army #drops { right: 150px; }
+   on the right while a squad or one of the soldiers' buildings is chosen, and the orders for the chosen squads take the bottom-left corner, where a chosen building's panel goes */
+body.army:has(#bt-roster:not([hidden])) #drops { right: 150px; }
 body.army #bt-roster[hidden] { display: none; }
 body.army #bt-orders { left: var(--gap); bottom: var(--gap); transform: none; }
 body.army #bt-orders.none { display: none; }

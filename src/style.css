@@ -36,6 +36,17 @@ img.bpic, img.rpic, img.upic { display: block; object-fit: contain; }
 #topbar { position: relative; display: flex; align-items: flex-start; gap: 0 8px; min-height: 40px; padding: 0 22px; min-width: 0; }
 .crest { width: 26px; height: 30px; filter: drop-shadow(0 1px 1px rgba(10, 4, 0, 0.6)); }
 
+/* the chest that the stores come out of and go back into: drawn straight on the board, shut or open (.on). While
+   they are put away the board is cut down to the chest: no more wood than its two sawn ends */
+#stockbtn { flex: none; display: grid; place-items: center; width: 30px; height: 40px; padding: 0; border: 0; background: none; cursor: var(--cur-hand, pointer); transition: transform 0.08s, filter 0.1s; }
+#stockbtn svg { width: 28px; height: 26px; filter: drop-shadow(0 1px 1px rgba(10, 4, 0, 0.6)); }
+#stockbtn:hover { filter: brightness(1.15); }
+#stockbtn:active { transform: translateY(1px); }
+#stockbtn .open, #stockbtn.on .shut { display: none; }
+#stockbtn.on .open { display: inline; }
+#topbar:has(#stock[hidden]) { padding: 0 12px; }
+#topbar:has(#stockbtn.on) { padding-left: 14px; }
+
 /* one line: when there are many kinds of goods the bar tightens (see fitStock in ui.js). Only in a window too narrow
    for them even at half size do they go on to a second line (.wrap, below) */
 #stock { display: flex; flex-wrap: nowrap; gap: 0 calc(14px * var(--fit, 1)); min-width: 0; padding: 0; white-space: nowrap; }

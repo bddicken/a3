@@ -236,6 +236,7 @@ function select(b) {
   selected = b;
   view.setSelection(b);
   ui.select(b);
+  armyUI?.setAtArms(b && (b.def.recruit || b.def.tower)); // the barracks or a watchtower: the squads' board comes up with it
 }
 
 // ----------------------------------------------------------------- input ----
