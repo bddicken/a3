@@ -4,6 +4,8 @@ This Unity 6 HDRP desktop version shares the browser game's world, campaign, pat
 
 ## Playing
 
+Get the [Mac playtest and opening instructions](https://github.com/bddicken/a3/releases) for Apple silicon, macOS 12 or later. Playtests have a local signature and no Apple notarization. See [Releasing a Mac build](RELEASING.md) to prepare a new download.
+
 Open the local build from the repository root.
 
 ```sh
