@@ -4,7 +4,7 @@ Share the [release page](https://github.com/bddicken/a3/releases) with players. 
 
 ## Publish a playtest from an activated Mac
 
-Use the [build prerequisites](README.md#building-from-source) and GitHub CLI with write access to the repo. Run from the repository root after pushing the desired commit to `main`. The script builds the committed files in a temporary directory. Local edits and existing Unity caches are excluded.
+Use the [build prerequisites](README.md#building-from-source) and GitHub CLI with write access to the repo. Run from the repository root after pushing the desired commit to `main`. The script builds the committed files in a temporary directory. Local edits, imported assets and old player files are excluded. It reuses the Metal shader compiler cache when available. Set `ACRE_CLEAN_SHADERS=1` to recompile everything.
 
 ```sh
 native/release.sh v0.1.0-playtest.2 --publish-playtest

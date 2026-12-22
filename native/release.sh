@@ -17,7 +17,7 @@ if [[ "$playtest" == false ]]; then
 fi
 commit=$(git rev-parse HEAD)
 output="$PWD/preview/releases/$tag"
-[[ ! -e "$output/$zip" ]] || fail "This build already exists in $output"
+[[ ! -e "$output" ]] || fail "This build already exists in $output"
 if [[ "$mode" != --local ]]; then
     export GH_REPO=${GH_REPO:-bddicken/a3}
     git fetch origin main
@@ -29,14 +29,21 @@ echo "Building $tag from $commit. Local uncommitted edits are excluded."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 git archive "$commit" | tar -x -C "$work"
+# These shader compiler results are keyed by their inputs. Keep the expensive
+# Metal compilation cache separate from imported assets and the player build.
+if [[ -d native/Library/ShaderCache && "${ACRE_CLEAN_SHADERS:-0}" != 1 ]]; then
+    ditto native/Library/ShaderCache "$work/native/Library/ShaderCache"
+fi
 (
     cd "$work"
     check_version
     npm ci
     native/build.sh
+    ACRE_VERIFY_PACKAGED_APP=1 native/release/package.sh pack "$tag" "$work/release"
 )
-ACRE_VERIFY_PACKAGED_APP=1 native/release/package.sh pack "$tag" "$output" "$work/native/Build/Axe & Acre.app"
-echo "$commit" > "$output/source.txt"
+echo "$commit" > "$work/release/source.txt"
+mkdir -p "$(dirname "$output")"
+mv "$work/release" "$output"
 echo "Saved $output/$zip"
 if [[ "$mode" != --local ]]; then
     native/release/github.sh stage "$tag" "$output" "$commit"
