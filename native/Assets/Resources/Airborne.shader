@@ -23,7 +23,7 @@ Shader "Acre/Airborne" {
                 float4 p:SV_POSITION; float2 uv:TEXCOORD0;
                 float4 color:COLOR; float2 shape:TEXCOORD1;
             };
-            Output vert(Input v){
+            Output vert(Input v, uint vertexID : SV_VertexID){
                 Output o;
                 float t=_TimeParameters.x;
                 float3 a=v.p;a.y=max(a.y,0);
@@ -54,18 +54,21 @@ Shader "Acre/Airborne" {
                     if(!sleet)stretch=float2(.2,5.761);
                     radius=(sleet?.036:.043)*(.462+v.seed.y);
                 }else{
-                    // Pollen catches the key at noon. The same clearings
-                    // become home to pulsing fireflies in the evening.
+                    // Seasons.cs emits four vertices per mote. Keep one in
+                    // four as a firefly and let the other pollen fade at dusk.
+                    bool lightsUp=(vertexID / 4u) % 4u == 0u;
+                    float dusk=smoothstep(.23,.94,night);
                     a.x+=.556*breeze+.34*sin(t*.39+seed);
                     a.z+=.655*sin(t*.774+phase);
                     a.y+=.239+v.seed.y*1.442+.172*sin(t*1.73+phase)+.082*breeze;
-                    float firefly=smoothstep(.23,.94,night)*(1-saturate(snow+rain));
+                    float firefly=lightsUp ? dusk*(1-saturate(snow+rain)) : 0;
                     opacity=lerp(.12+.38*pulse,.61+.37*pulse,firefly);
                     opacity*=.451+.549*smoothstep(-.71,.75,sin(seed+t*.73));
                     opacity*=saturate(1-snow-rain)*smoothstep(-.127,.11,v.p.y);
                     rgb=lerp(float3(1.6,1.24,.619),float3(3.14,3.43,.369)*(.462+1.69*pulse),firefly);
                     glow=firefly;
                     radius=lerp(.061,.204,firefly)*(.343+.896*v.seed.w);
+                    if(!lightsUp)radius*=1-dusk;
                     if(dust>.1) {
                         rgb=lerp(rgb,float3(1.32,.797,.34),dust);
                         a.x+=.63*(breeze+sin(t*.716));a.y*=1.011;
