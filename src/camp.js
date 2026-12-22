@@ -1,5 +1,6 @@
 // The raiders' camp: what a war band puts up when it settles on a hill for the season. Built in metres like the
 // people and the workshop benches (the view scales them to match), with the open side of each piece towards +z.
+import { wreckage } from './bld/ships.js';
 import { Geo, V } from './geo.js';
 
 const HP = Math.PI / 2;
@@ -240,14 +241,22 @@ Object.assign(BUILD, {
     for (const [x, z, s] of [[2.6, 0.9, 0.45], [2.2, -1.6, 0.38], [3.1, -0.3, 0.3], [-0.4, 2.7, 0.36], [1.2, 2.4, 0.28]]) g.mat('rock', STONE).box(x, 0, z, s * 1.6, s, s * 1.2, { ry: x * 2 });
     g.mat('wood', OAK_DARK).beam(V(-1.3, 0.2, -0.6), V(0.9, 1.9, 0.4), 0.16, 0.16);
   },
+
+  // a galleon on the rocks (afloat, as the king's ship is; the browser's game has no brass and no sailcloth of its own)
+  wreck(g) {
+    const mat = g.mat;
+    g.mat = (key, tint) => mat.call(g, { brass: 'paint', sail: 'fabric' }[key] || key, tint);
+    wreckage(g, 1.75);
+    delete g.mat;
+  },
 });
 
 export const CAMP_KINDS = Object.keys(BUILD);
 // (how tall each stands, for whoever needs to see over it)
-const HEIGHT = { standard: 5.6, ship: 11.5, ruin: 3.9, stones: 3 };
+const HEIGHT = { standard: 5.6, ship: 11.5, ruin: 3.9, stones: 3, wreck: 5 };
 
 export function campModel(kind) {
   const g = new Geo(820 + CAMP_KINDS.indexOf(kind) * 11, { jitter: 0.05, uvMul: 1 / 3.5 });
   BUILD[kind](g);
-  return { parts: g.build({ grime: kind === 'ship' ? 0 : 0.3 }), height: HEIGHT[kind] || 2.6 };
+  return { parts: g.build({ grime: kind === 'ship' || kind === 'wreck' ? 0 : 0.3 }), height: HEIGHT[kind] || 2.6 };
 }

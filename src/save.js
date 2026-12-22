@@ -107,7 +107,7 @@ export function loadText(world, text) {
   // was saved: a level whose menu has been put right since is put right for a game already begun)
   const menu = { buildGroups: world.buildGroups, resGroups: world.resGroups, soldierKinds: world.soldierKinds };
   Object.assign(world, state, menu);
-  world._byId = null; world.side = 0; // (who stands where is looked up afresh)
+  world._byId = world._chart = null; world.side = 0; // (who stands where is looked up afresh, and so are the jetties on the chart of the sea)
   if (fight) world.battle.restore(fight);
   world.events.length = 0;
   if (world.removed) world.removed.length = 0;

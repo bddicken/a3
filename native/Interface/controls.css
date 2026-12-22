@@ -49,13 +49,14 @@ body.inspecting:has(#goals:not([hidden])) #info {
 #menu #gfx label { grid-template-columns:146px minmax(74px,1fr) 66px; }
 #bt-aim { pointer-events:none; }
 #bt-orders .fit { width:100px; white-space:nowrap; }
-#bt-orders .bt-btn:not([data-order="narrower"],[data-order="wider"]) { width:68px; }
+#bt-orders .bt-btn:not([data-order="narrower"],[data-order="wider"]) { width:auto; min-width:68px; padding-inline:6px; }
 #bt-orders .bt-hint { min-height:40px; }
 /* WebKit rounds small text differently at fractional Retina scales. Let
    the longest label set the width within each pair of flight orders. */
-#bt-orders.flying .row { display:grid; grid-template-columns:repeat(2,1fr); }
-#bt-orders.flying .bt-btn[data-order] { width:auto; min-width:74px; padding-inline:7px; }
-#bt-orders.flying .bt-btn span { white-space:nowrap; }
+#bt-orders:is(.flying,.afloat) .row { display:grid; grid-template-columns:repeat(2,1fr); }
+#bt-orders:is(.flying,.afloat) .bt-btn[data-order] { width:auto; min-width:74px; padding-inline:7px; }
+#bt-orders:is(.flying,.afloat) .bt-btn span { white-space:nowrap; }
+#bt-orders.afloat [data-group='Flight'] .row { grid-template-columns:1fr; }
 
 /* The display turntable occupies the same centre line as its two boards. */
 #gallery { display:flex; flex-direction:column; overflow:hidden; }

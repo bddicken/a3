@@ -10,7 +10,7 @@ Open the local build from the repository root.
 open "native/Build/Axe & Acre.app"
 ```
 
-The title opens on the last campaign mission played, or The First Hearth on first launch. All fourteen missions are available from the start. Mission XIV, **The Ember Strait**, starts with a dragon rider and a farm where you can raise another. Choose **Village** to explore a developed settlement, **Battle** for a field battle or **Siege** for siege combat. These three sandboxes do not save progress.
+The title opens on the last campaign mission played, or The First Hearth on first launch. All sixteen missions are available from the start. Mission XIV, **The Ember Strait**, starts with a dragon rider and a farm where you can raise another. Missions XV, **The Iron Isle**, and XVI, **The Red Admiral**, are played over water. In the first you build a shipyard and fetch iron from another island. In the second you launch a galleon against an enemy fleet. [Ships](../README.md#ships) lists what each kind is for. Choose **Village** to explore a developed settlement, **Battle** for a field battle or **Siege** for siege combat. These three sandboxes do not save progress.
 
 | Input | Action |
 | --- | --- |
@@ -28,14 +28,20 @@ The title opens on the last campaign mission played, or The First Hearth on firs
 | Shift while changing an order | Change the order by five |
 | Click a squad, then click a destination, enemy or fortification | March, attack or raze |
 | Shift-click | Add or remove a friendly squad, or storm an enemy |
-| 1–9, Tab, F | Choose a squad, cycle squads or select the army |
+| Click a squad, then click a cog | Go aboard |
+| Click a ship, then click open water or an enemy | Sail there or attack |
+| Click a cog with soldiers aboard, then click the shore | Land them |
+| Click a cog, then click a quay | Fetch goods to and fro until told otherwise |
+| 1–9, Tab, F | Choose a squad, cycle squads or select the army. Press F again for the fleet |
 | H, C, X, L, [ and ] | Halt, storm, split, link or change ranks |
-| Y while a dragon squad is selected | Follow the rider. Pan or press Y again to leave Follow |
+| Y while a dragon squad or a ship is selected | Follow it. Pan or press Y again to leave Follow |
 | G while a dragon squad is selected | Recall the rider to the roost |
+| G while a ship is selected | Return to a friendly shipyard for repairs |
+| L while a laden cog is selected | Land her soldiers at the nearest shore |
 | Esc | Cancel a tool or selection, leave Models, or go back from Settings to the mission board |
 | F1 | Hide or restore the HUD. On open maps this also allows a lower tilt and full-circle orbit. The second press restores the previous viewing angles |
 
-The gold rings show your selection. Point at an open tile to preview a destination, or an enemy to highlight the target in red. A shrinking ring confirms a click even while paused. Select a rider and a ground squad together to send them to the same point. The troops keep their relative formation and the rider flies directly to the mark.
+The gold rings show your selection. Point at an open tile to preview a destination, or an enemy to highlight the target in red. A shrinking ring confirms a click even while paused. A chosen ship has a gold line round her hull and her course drawn on the water ahead of her. Select a rider and a ground squad together to send them to the same point. The troops keep their relative formation and the rider flies directly to the mark.
 
 Open **Settings** on the title board or the gear during play to adjust sound, resolution, terrain detail, lighting and anti-aliasing. **Auto** starts each map at full detail, lowers resolution first under sustained load and brings detail back as performance recovers. It keeps grass and wildflowers even on its lowest setting. Choose **Low** terrain manually to hide them.
 
@@ -47,7 +53,7 @@ Choose **Models** on the mission board. Search by name, use the arrow keys to br
 
 Try **Grass** for a field outside the castle or **Grey** for a plain studio. **Hall** brings back the brass compass and banners. The light slider changes the time of day in the viewer only. **Builder for scale** places a builder beside a building at the current character scale. Use the arrows beside the title to switch looks and the buttons below to play an action. Escape or **Back to game** leaves Models.
 
-Launch directly into a map with `open "native/Build/Axe & Acre.app" --args -acreMap level7`. Other names are `level1` through `level14`, `town`, `battle`, and `siege`.
+Launch directly into a map with `open "native/Build/Axe & Acre.app" --args -acreMap level7`. Other names are `level1` through `level16`, `town`, `battle`, and `siege`.
 
 Campaign saves are separate from browser storage. Each mission has a JSON file under Unity's `Application.persistentDataPath`, normally `~/Library/Application Support/Axe and Acre/Axe & Acre/`. The player saves the camera and completed goals with the world every ten seconds, when changing maps, on loss of focus and on exit. Losing clears the current attempt. A separate completion marker survives a restart. Clearing campaign saves from the menu requires a second click and removes both the attempts and the completion markers. The native menu and controls are adapted for desktop. The tests cover representative play and do not establish equivalence for every possible playthrough.
 
@@ -71,9 +77,9 @@ The first command installs the repository's locked dependencies. The build compi
 | `npm test` | Run the original game tests |
 | `native/verify.sh preview/run1` | Launch the built player, capture representative views, load every map, check errors, benchmark and exit |
 
-The verification player opens a visible window with saves disabled. It visits all fourteen missions, changes and restores volume from the title board, checks the market, model viewer, flight controls and dragon farm, and issues march and attack orders while paused. It captures the actual WebKit interface over matching Metal frames. Its gesture tests send synthetic scroll, pinch and wheel samples through the macOS input handlers. Check a physical trackpad separately.
+The verification player opens a visible window with saves disabled. It visits all sixteen missions, changes and restores volume from the title board, checks the market, model viewer, flight controls and dragon farm, and issues march and attack orders while paused. Then it lays down a ship, sails one, sends her against another and carries soldiers to a beach. It captures the actual WebKit interface over matching Metal frames. Its gesture tests send synthetic scroll, pinch and wheel samples through the macOS input handlers. Check a physical trackpad separately.
 
-Three 120-frame samples measure the town in high detail, the town in performance mode and an automated 4× field battle. All include the HUD and use display sync. See the player log for frame-time percentiles. The average includes frame pacing and any stalls. Set `WIDTH` and `HEIGHT` to override 1440 × 900. The player log and screenshots go to the supplied directory. Unity batch logs go to `native/Logs`.
+Four 120-frame samples measure the town in high detail, the town in performance mode, an automated 4× field battle and a ship under way. All include the HUD and use display sync. See the player log for frame-time percentiles. The average includes frame pacing and any stalls. Set `WIDTH` and `HEIGHT` to override 1440 × 900. The player log and screenshots go to the supplied directory. Unity batch logs go to `native/Logs`.
 
 Set `ACRE_TIMINGS=1` for per-frame timings in milliseconds, including the simulation, map, buildings, people, effects, sound and interface. The `Other` column includes presentation, engine work and waiting for the display. It is not a GPU timer. The `gc` column counts managed collections.
 
@@ -106,6 +112,7 @@ Give each take a unique name. Position and distance use map tiles, angles use ra
 - [Pipeline/simulation.js](Pipeline/simulation.js) exposes the original simulation to [Simulation.cs](Assets/Scripts/Simulation.cs) using commands and snapshots. Change shared rules in the original sources.
 - [Tests/rules.test.mjs](Tests/rules.test.mjs) compares the bundle with direct game calls. [Check.cs](Assets/Editor/Check.cs) exercises the compiled C# bridge and JavaScriptCore.
 - [Pipeline/models.mjs](Pipeline/models.mjs) bakes the meshes and rigs. [regalia.mjs](Pipeline/regalia.mjs), [curtain.mjs](Pipeline/curtain.mjs) and [guild.mjs](Pipeline/guild.mjs) dress the castles and workshops. [costume.mjs](Pipeline/costume.mjs) and [performance.mjs](Pipeline/performance.mjs) dress and animate the townspeople and soldiers. [drake.mjs](Pipeline/drake.mjs) uses the shared dragon model and poses.
+- [fleet.mjs](Pipeline/fleet.mjs) bakes the ships and what stands in the water beside a harbour building, from the shared models in [ships.js](../src/bld/ships.js) and [harbour.js](../src/bld/harbour.js). `node native/Pipeline/models.mjs --fleet` bakes only those. [Fleet.cs](Assets/Scripts/Fleet.cs) floats, heels and sinks them, [Harbour.cs](Assets/Scripts/Harbour.cs) builds jetties and slipways, [Wakes.cs](Assets/Scripts/Wakes.cs) draws what they leave on the water and [Seamarks.cs](Assets/Scripts/Seamarks.cs) the lines that show orders. [FleetCheck.cs](Assets/Scripts/FleetCheck.cs) holds their checks. Add `-acreCheck 100` to `-acreShots` to run those alone.
 - [workshop.py](Pipeline/workshop.py) builds the Blender assets. [surfaces.mjs](Pipeline/surfaces.mjs) extends the installed HDRP Lit passes with wind, terrain and sea shading. The [game credits](../README.md#credits) cover the source textures.
 - [audio.mjs](Pipeline/audio.mjs) renders four synchronized arrangements, the victory and loss cues and effects. [Music.cs](Assets/Scripts/Music.cs) follows the shore, daylight and battles. The [recording credits and licences](Pipeline/Orchestra/README.md) include links to Versilian Studios' two CC0 sample libraries.
 - [Village.cs](Assets/Scripts/Village.cs) owns the game loop, camera, input and save lifecycle. [Actors.cs](Assets/Scripts/Actors.cs), [Landscape.cs](Assets/Scripts/Landscape.cs) and [Atmosphere.cs](Assets/Scripts/Atmosphere.cs) render the world.

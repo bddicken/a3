@@ -6,11 +6,13 @@ import { N, GROUND } from './world.js';
 import { STYLES } from './styles.js';
 import { Lighting, SHROUD } from './lighting.js';
 import { makeMaterials, disposeMaterials, makeTerrainMaterial, makeWaterMaterial, applyGlow } from './materials.js';
-import { Geo, toObject, weldParts, weldLods, casterGeometry, FAR_PIECE } from './geo.js';
+import { Geo, toObject, weldParts, weldLods, casterGeometry, CASTER, FAR_PIECE } from './geo.js';
 import { treeModel, rockModel, shrubModel, stoneModel, grassGeometry, cropGeometry, TREE_VARIANTS, TREE_TINT, ROCK_VARIANTS, SHRUB_VARIANTS } from './nature.js';
 import { buildingModel, scaffoldModel } from './buildings.js';
 import { makeVillager, animateVillager, clearPeopleCache, goodsObject, setVillagerDetail, fadeVillager, canFadeVillager, disposeVillager, S as FIGURE_SCALE, DISTANT_FIGURE } from './people.js';
 import { DragonView } from './dragon/view.js';
+import { FleetView } from './fleet/view.js';
+import { isShip } from './hulls.js';
 import { wantFigure } from './figures.js';
 import { mulberry32, makeNoise, fbm, smoothstep } from './noise.js';
 import { stationModel } from './stations.js';
@@ -143,8 +145,6 @@ function figureWorld(force) {
 function figureBones() { const v = this.figure; if (!v.boned) { v.boned = true; _bones.call(this); } }
 // Something that stays where it is put: its place is worked out now, and again only when asked (o.updateMatrix()).
 const still = (o) => { o.updateMatrix(); o.matrixAutoUpdate = false; return o; };
-// A building's stand-in for casting its shadow is drawn in these: never seen (it is on a layer of its own),
-// only whether a face is taken from one side or both matters.
 // A tree, bush or stone as a Scatter wants it: its plainer models for further off and the one that casts its shadow
 // (nature.js), each as a geometry for every part of the full model, or nothing where that part is left out.
 function scatterLods(model) {
@@ -152,7 +152,6 @@ function scatterLods(model) {
   const pick = (list) => model.parts.map((p) => list.find((f) => f.key === p.key)?.geometry || null);
   return { tiers: model.tiers.map((t) => ({ geometries: pick(t.parts), piece: t.piece })), shadow: model.shadow ? pick(model.shadow) : null };
 }
-const CASTER = [new THREE.MeshBasicMaterial({ side: THREE.FrontSide }), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })];
 
 function hexRgb(hex) {
   const n = parseInt(hex.slice(1), 16);
@@ -399,6 +398,8 @@ export class View {
   rebuildAll() {
     this.dragons?.dispose();
     this.dragons = null;
+    this.fleet?.dispose();
+    this.fleet = null;
     const kill = [];
     this.dyn.traverse((o) => { if (o.isMesh && !o.userData.sharedGeo) kill.push(o); });
     for (const o of kill) o.geometry.dispose();
@@ -449,7 +450,7 @@ export class View {
     this.applyQuality();
     // everybody who is about to be drawn is put on order now (figures.js), to be modelled while the rest of this goes on
     this.eviews = new Map(); // siege engines, which are not figures (see syncEngine)
-    for (const u of this.world.units) if (!STATS[u.kind]?.engine && u.flyY == null) wantFigure(u.kind, u.id, this.mats, this.pal, u.team != null ? TEAMS[u.team] : null);
+    for (const u of this.world.units) if (!STATS[u.kind]?.engine && u.flyY == null && !isShip(u.kind)) wantFigure(u.kind, u.id, this.mats, this.pal, u.team != null ? TEAMS[u.team] : null);
   }
 
   // The fog of war lifting: the edge of the known land is soft (each tile takes after its neighbours), and newly
@@ -1665,9 +1666,9 @@ export class View {
     v.spins = (v.model.spin || []).map((sp) => {
       const o = this.buildingObject(sp.parts, this.mats);
       o.position.set(...sp.at);
-      o.rotation[sp.axis || 'z'] = Math.random() * 6.28;
+      if (!sp.aim) o.rotation[sp.axis || 'z'] = Math.random() * 6.28;
       v.mesh.add(o);
-      return { o, axis: sp.axis || 'z', speed: sp.speed ?? 0.7, rate: 0.3 };
+      return { o, axis: sp.axis || 'z', speed: sp.speed ?? 0.7, rate: 0.3, aim: sp.aim };
     });
   }
 
@@ -1951,6 +1952,7 @@ export class View {
   pickBuilding(raycaster) {
     const groups = [];
     for (const v of this.bviews.values()) groups.push(v.mesh);
+    for (const q of this.fleet?.piers.values() || []) if (q.group.visible) groups.push(q.group); // (its jetty is a part of a shipyard)
     const hit = raycaster.intersectObjects(groups, true)[0];
     if (!hit) return this.walls.pick(raycaster.ray);
     let o = hit.object;
@@ -2044,12 +2046,12 @@ export class View {
       if (STATS[u.kind].ranged) { v.stone = arm.children.find((o) => o.material === this.mats.rock) || null; v.stone?.geometry.computeBoundingSphere(); }
       this.eviews.set(u.id, v);
     }
-    const y = w.heightAt(u.x, u.z), S = this.unitScale;
+    const y = u.deck ?? w.heightAt(u.x, u.z), S = this.unitScale * (u.size || 1);
     let dd = u.dir - v.dir;
     dd = Math.atan2(Math.sin(dd), Math.cos(dd));
-    v.dir += dd * Math.min(1, dt * 5);
+    v.dir += dd * (u.deck != null ? 1 : Math.min(1, dt * 5));
     // it rides the slope it stands on
-    const e = 0.45, px = (w.heightAt(u.x + Math.sin(v.dir) * e, u.z + Math.cos(v.dir) * e) - w.heightAt(u.x - Math.sin(v.dir) * e, u.z - Math.cos(v.dir) * e)) / (2 * e);
+    const e = 0.45, px = u.deck != null ? 0 : (w.heightAt(u.x + Math.sin(v.dir) * e, u.z + Math.cos(v.dir) * e) - w.heightAt(u.x - Math.sin(v.dir) * e, u.z - Math.cos(v.dir) * e)) / (2 * e);
     let sunk = 0, tilt = 0;
     if (u.dead) { tilt = Math.min(1, u.deadT / 0.5) * 0.42; sunk = u.deadT > FALLEN.lie ? Math.min(1, (u.deadT - FALLEN.lie) / (FALLEN.gone - FALLEN.lie)) : 0; }
     v.group.position.set(u.x, y - sunk * 0.5 * S, u.z);
@@ -2099,18 +2101,26 @@ export class View {
     return s;
   }
 
+  // Somebody is gone from the picture: a figure, or an engine.
+  dismiss(id) {
+    const v = this.uviews.get(id), e = this.eviews?.get(id);
+    if (v) { this.dyn.remove(v.group); disposeVillager(v); this.uviews.delete(id); }
+    if (e) { this.dyn.remove(e.group); this.eviews.delete(id); }
+  }
+
   syncUnits(dt) {
     const w = this.world;
     // a bubble painted before its picture had been made is painted again once it has
     if (this.bubbles && (this.bubbleT = (this.bubbleT || 0) + 1) % 20 === 0) for (const k in this.bubbles) if (!this.bubbles[k].full) this.paintBubble(k);
     if (w.removed?.length) {
-      for (const id of w.removed) { const v = this.uviews.get(id); if (v) { this.dyn.remove(v.group); disposeVillager(v); this.uviews.delete(id); } const e = this.eviews?.get(id); if (e) { this.dyn.remove(e.group); this.eviews.delete(id); } }
+      for (const id of w.removed) this.dismiss(id);
       w.removed.length = 0;
     }
     this.unmade = 0;
     const frameNo = (this.unitFrame = (this.unitFrame || 0) + 1);
-    for (const u of w.units) {
-      if (u.flyY != null) continue;
+    // (those aboard a ship are drawn with the rest: `deck` is how high they stand. See fleet/view.js)
+    for (const list of [w.units, this.fleet?.people || []]) for (const u of list) {
+      if (u.flyY != null || isShip(u.kind)) continue;
       if (STATS[u.kind]?.engine) { this.syncEngine(u, dt); continue; }
       let v = this.uviews.get(u.id);
       if (!v) {
@@ -2133,7 +2143,7 @@ export class View {
       if (u.hidden) continue;
       if ((u.bubble || null) !== (v.bubbleKind || null)) this.setBubble(v, u.bubble);
       if (v.bubble) v.bubble.position.y = 0.72 + Math.sin(w.time * 3 + u.id) * 0.012;
-      const x = u.x + v.ox, z = u.z + v.oz, y = w.heightAt(x, z);
+      const aboard = u.deck != null, x = aboard ? u.x : u.x + v.ox, z = aboard ? u.z : u.z + v.oz, y = aboard ? u.deck : w.heightAt(x, z);
       v.group.position.set(x, y, z);
       // out of the picture, shadow and all, it is not drawn (it goes on with its work all the same: that can be heard)
       const seen = (v.group.visible = this.sight.sees(x, y + 0.35 * this.unitScale, z, this.unitScale, this.unitScale));
@@ -2177,13 +2187,14 @@ export class View {
       }
       let dd = u.dir - v.dir;
       dd = Math.atan2(Math.sin(dd), Math.cos(dd));
-      v.dir += dd * Math.min(1, dt * 12);
+      v.dir += dd * (aboard ? 1 : Math.min(1, dt * 12));
       v.group.rotation.y = v.dir;
-      v.group.scale.setScalar(this.unitScale * (1 - sunk * 0.25));
+      v.group.scale.setScalar(this.unitScale * (u.size || 1) * (1 - sunk * 0.25));
       // drive the legs from how fast the villager is really moving, so feet stay planted
-      const moved = Math.hypot(u.x - (v.lx ?? u.x), u.z - (v.lz ?? u.z));
+      const moved = aboard ? 0 : Math.hypot(u.x - (v.lx ?? u.x), u.z - (v.lz ?? u.z)); // (it is the ship that moves)
       v.lx = u.x; v.lz = u.z;
       if (dt > 0) v.spd = (v.spd ?? 0) + (Math.min(3, moved / dt) - (v.spd ?? 0)) * Math.min(1, dt * 8);
+      v.bare = !!u.bare;
       if (turn) { animateVillager(v, u.anim, u.carry || null, v.owed, Math.max(0.3, v.spd ?? 0), this.mats); v.owed = 0; }
       if (v.struck) { v.struck = 0; this.onStrike(u, x, z); }
       if (v.carryObj && !v.carryObj.userData.tagged) {
@@ -2206,10 +2217,11 @@ export class View {
         pips: mk(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ toneMapped: false, depthTest: false, transparent: true }), 700),
         arrows: mk(new THREE.BoxGeometry(0.012, 0.012, 0.26), new THREE.MeshStandardMaterial({ color: '#b8a67c', roughness: 0.85 }), 400),
         stones: mk(new THREE.IcosahedronGeometry(0.13, 1), new THREE.MeshStandardMaterial({ color: '#a9a498', roughness: 0.95, flatShading: true }), 40), // what the catapults throw
+        balls: mk(new THREE.IcosahedronGeometry(0.075, 2), new THREE.MeshStandardMaterial({ color: '#26272c', roughness: 0.45, metalness: 0.5 }), 40), // and the ships' guns
         flags: new Map(), stuck: [], late: [],
       };
       this.bt.pips.renderOrder = 20;
-      this.bt.arrows.castShadow = true; this.bt.stones.castShadow = true;
+      this.bt.arrows.castShadow = true; this.bt.stones.castShadow = true; this.bt.balls.castShadow = true;
       // the flash of a blade through the air: a crescent, bright in the middle and fading to its tips
       const arc = new THREE.RingGeometry(0.47, 0.56, 14, 1, -0.5, 2.2), ap = arc.attributes.position, ac = new Float32Array(ap.count * 3);
       for (let i = 0; i < ap.count; i++) {
@@ -2242,7 +2254,8 @@ export class View {
       this.bt.tokens = M.fallen.map((map) => { const im = mk(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }), 80); im.renderOrder = 21; im.count = 0; return im; });
       this.bt.fallen = [];
     }
-    const bt = this.bt, sel = this.battleSel || new Set(), mark = this.battleMark || null;
+    const bt = this.bt, sel = this.battleSel || new Set(), mark = this.battleMark || null, fleet = this.fleet;
+    if (fleet) fleet.rings.count = 0; // (a ship has a line on the water round her, where a squad has rings or lit patches)
 
     // --- blades flashing
     {
@@ -2269,6 +2282,7 @@ export class View {
     const ringFor = (s, col) => {
       for (const u of s.units) {
         if (n >= 240) return;
+        if (isShip(u.kind)) { fleet?.ring(u, col); continue; }
         const r = u.flyY != null ? 6.7 : (STATS[u.kind].mounted ? 1.7 : 1) * k;
         _m.compose(_v.set(u.x, u.flyY != null ? u.flyY - 1.52 : w.heightAt(u.x, u.z) + 0.03, u.z), _q0, _v2.set(r, 1, r));
         bt.rings.setMatrixAt(n, _m); bt.rings.setColorAt(n, col); n++;
@@ -2305,12 +2319,13 @@ export class View {
       bt.goal.visible = false;
       for (const s of sel) {
         const size = STATS[s.kind].flying ? 3.04 : (STATS[s.kind].mounted ? 1.55 : 1) * k * 0.7;
-        for (const u of s.units) if (u !== this.follow) lit(u.x, u.z, size, GOLD);
+        for (const u of s.units) if (isShip(u.kind)) fleet?.ring(u, GOLD); else if (u !== this.follow) lit(u.x, u.z, size, GOLD);
       }
       if (H && H.squad && H.squad.units.length) {
-        const s = H.squad, foe = H.type === 'attack', horse = STATS[s.kind].mounted;
-        for (const u of s.units) lit(u.x, u.z, (u.flyY != null ? 4 : horse ? 1.55 : 1) * k * (foe ? 0.78 + beat * 0.1 : 0.72), foe ? HOT : PALE);
-        if (foe) tip = { x: s.cx, z: s.cz, h: STATS[s.kind].flying ? s.units[0].flyY + 2.79 - Math.max(0, w.heightAt(s.cx, s.cz)) : (horse ? 1.05 : 0.7) * this.unitScale, col: HOT };
+        const s = H.squad, foe = H.type === 'attack', horse = STATS[s.kind].mounted, hull = isShip(s.kind);
+        if (hull) fleet?.ring(s.units[0], foe ? HOT : PALE, foe ? 0.06 + beat * 0.1 : 0.05);
+        else for (const u of s.units) lit(u.x, u.z, (u.flyY != null ? 4 : horse ? 1.55 : 1) * k * (foe ? 0.78 + beat * 0.1 : 0.72), foe ? HOT : PALE);
+        if (foe) tip = { x: s.cx, z: s.cz, h: STATS[s.kind].flying ? s.units[0].flyY + 2.79 - Math.max(0, w.heightAt(s.cx, s.cz)) : hull ? (fleet?.mast(s.units[0]) ?? 2) + 0.1 : (horse ? 1.05 : 0.7) * this.unitScale, col: HOT };
       } else if (H && H.type === 'move') {
         const size = k * far * (1.15 + beat * 0.1);
         bt.goal.visible = true;
@@ -2338,7 +2353,7 @@ export class View {
     for (const u of B.live || []) {
       if ((u.hp >= u.maxHp && !sel.has(u.squad)) || (u.team && !w.seenAt(Math.floor(u.x), Math.floor(u.z)))) continue;
       const count = Math.min(u.maxHp, 10);
-      const y = u.flyY != null ? u.flyY + 2.55 : w.heightAt(u.x, u.z) + (STATS[u.kind].mounted ? 1.02 : 0.62) * this.unitScale;
+      const y = u.flyY != null ? u.flyY + 2.55 : isShip(u.kind) ? (fleet?.mast(u) ?? 2) + 0.42 : w.heightAt(u.x, u.z) + (STATS[u.kind].mounted ? 1.02 : 0.62) * this.unitScale;
       for (let i = 0; i < count && n < 700; i++) {
         _m.compose(_v.set(u.x, y, u.z).add(_v2.set((i - (count - 1) / 2) * ps * 1.25, 0, 0).applyQuaternion(cq)), cq, _v2.set(ps, ps, ps));
         bt.pips.setMatrixAt(n, _m); bt.pips.setColorAt(n, i * u.maxHp < u.hp * count ? (u.team === 0 ? PIP_BLUE : PIP_RED) : PIP_OUT); n++;
@@ -2369,7 +2384,7 @@ export class View {
     const seen = new Set();
     for (const s of B.squads) {
       const lead = s.units[0];
-      if (!lead || STATS[s.kind].flying) continue;
+      if (!lead || STATS[s.kind].flying || isShip(s.kind)) continue; // (a ship flies her own)
       seen.add(s.id);
       let f = bt.flags.get(s.id);
       if (!f) { f = this.flagObject(s); bt.flags.set(s.id, f); this.dyn.add(f); }
@@ -2391,9 +2406,13 @@ export class View {
       _m.scale(_v2.set(bolt ? 1.6 : 1, bolt ? 1.6 : 1, (bolt ? 0.7 : 1) * k * 1.6));
       bt.arrows.setMatrixAt(n++, _m);
     };
-    let ns = 0;
+    let ns = 0, nb = 0;
     for (const a of B.shots) {
       const t = a.t / a.dur, x = a.x0 + (a.x1 - a.x0) * t, z = a.z0 + (a.z1 - a.z0) * t;
+      if (a.kind === 'ball') { // (out of the gun's mouth: how high that is over the sea is known)
+        if (nb < 40) bt.balls.setMatrixAt(nb++, _m.makeTranslation(x, a.h0 + (a.h1 + Math.max(0, w.heightAt(a.x1, a.z1)) - a.h0) * t + Math.sin(t * Math.PI) * a.arc, z));
+        continue;
+      }
       const y0 = w.heightAt(a.x0, a.z0) + (a.h0 ?? 0.4 * this.unitScale), y1 = a.flyY ?? w.heightAt(a.x1, a.z1) + 0.15; // (h0: loosed from a tower's top)
       const y = y0 + (y1 - y0) * t + Math.sin(t * Math.PI) * a.arc;
       if (a.kind === 'stone') {
@@ -2419,9 +2438,13 @@ export class View {
     bt.arrows.instanceMatrix.needsUpdate = true;
     bt.stones.count = ns;
     bt.stones.instanceMatrix.needsUpdate = true;
+    bt.balls.count = nb;
+    bt.balls.instanceMatrix.needsUpdate = true;
+    fleet?.ringed();
 
     // --- what just happened
     for (const e of B.fx) {
+      if (fleet?.fx(e)) continue;
       const y = e.flyY ?? w.heightAt(e.x || 0, e.z || 0);
       if (e.type === 'breath') this.sound('breath', e.x, e.z);
       else if (e.type === 'death' && e.flyY != null) {
@@ -3266,6 +3289,8 @@ export class View {
       }
       if (v.spins) for (const sp of v.spins) {
         // sails idle round in the breeze and pick up when the mill is grinding
+        // (the guns of a battery come round to where they are to fire)
+        if (sp.aim) { const to = (b.aim ?? 0) - sp.o.rotation.y, d = Math.atan2(Math.sin(to), Math.cos(to)); sp.o.rotation.y += Math.max(-dt * 1.5, Math.min(dt * 1.5, d)); continue; }
         sp.rate += ((b.active ? 1 : 0.3) - sp.rate) * Math.min(1, dt * 0.8);
         sp.o.rotation[sp.axis] += sp.speed * sp.rate * dt;
       }
@@ -3445,7 +3470,7 @@ export class View {
     const h = this.his[k];
     if (!h) return;
     h.material = mat;
-    h.position.set(x + 0.5, this.world.heightAt(x + 0.5, z + 0.5) + 0.05, z + 0.5);
+    h.position.set(x + 0.5, Math.max(0, this.world.heightAt(x + 0.5, z + 0.5)) + 0.05, z + 0.5);
     h.visible = true;
   }
 
@@ -3521,7 +3546,8 @@ export class View {
     }
 
     for (const e of w.events) {
-      if (e.type === 'sfx') this.sound(e.name, e.x, e.z, e.o);
+      if (e.type === 'sfx' && e.name === 'launch') this.fleet?.slipped(e.x, e.z);
+      else if (e.type === 'sfx') this.sound(e.name, e.x, e.z, e.o);
       else if (e.type === 'built') {
         this.sound('fanfare', e.b.cx, e.b.cz);
         for (let i = 0; i < 3; i++) this.sound('voice', e.b.cx + i - 1, e.b.cz + 1.5, { mood: 'cheer', delay: 0.5 + i * 0.13 });
@@ -3548,6 +3574,8 @@ export class View {
     this.syncBuildings();
     this.walls.update(this.eye);
     this.lodBuildings();
+    if (!this.fleet && (w.buildings.some((b) => b.pier) || w.units.some((u) => isShip(u.kind)))) this.fleet = new FleetView(this);
+    this.fleet?.sync(w, dt);
     this.syncUnits(dt);
     if (!this.dragons && w.battle && (w.buildings.some((b) => b.def.nest) || w.battle.live.some((u) => u.flyY != null))) this.dragons = new DragonView(this);
     this.dragons?.sync(w, dt);

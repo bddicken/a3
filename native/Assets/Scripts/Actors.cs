@@ -208,7 +208,7 @@ namespace Acre
                 float height=(h.model?.height??1.6f)*Mathf.Max(.18f,e.progress);
                 h.volume=new Bounds(h.t.localPosition+Vector3.up*(height*.5f),new Vector3(e.w+.28f,height+.35f,e.h+.28f));
                 h.t.localRotation=Quaternion.Euler(0,e.turned?90:0,0);
-                Progress(h,e);Brood(h,e);
+                Progress(h,e);Brood(h,e);Waterside(h,e);
                 if(!h.station&&e.station!=null&&!string.IsNullOrEmpty(e.station.kind))
                     h.station=kit.Decor("bench_"+e.station.kind,h.t,map.At(e.station.x,e.station.z)-h.t.localPosition,1.8f/3.5f);
             }
@@ -223,11 +223,12 @@ namespace Acre
             gone.Clear();
             foreach(var p in people)if(p.Value.revision!=revision){Object.Destroy(p.Value.t.gameObject);gone.Add(p.Key);}
             foreach(int id in gone)people.Remove(id);
+            Muster(data);
             Queue(data,Mathf.Clamp(data.time-lastFrameTime,0,.413f));
             lastFrameTime=data.time;
             study?.Mark(FrameStudy.Pass.People);
         }
-        public void Dispose(){DisposeFire();impacts.Dispose();Object.Destroy(tracks);}
+        public void Dispose(){DisposeFire();impacts.Dispose();wakes.Dispose();Object.Destroy(tracks);}
         public static void Spin(Transform wheel,Workshop.Wheel spin,float dt,float time){
             var axis=spin.axis=="z"?Vector3.forward:spin.axis=="y"?Vector3.up:Vector3.right;
             if(spin.arc>0)wheel.localRotation=Quaternion.AngleAxis(spin.arc*Mathf.Sin(time*spin.speed+spin.offset),axis);
@@ -242,7 +243,8 @@ namespace Acre
                 if(visible!=h.t.gameObject.activeSelf)h.t.gameObject.SetActive(visible);
             }
             foreach(var h in houses.Values)for(int i=0;i<h.wheels.Count;i++)
-                Spin(h.wheels[i],h.model.spin[i],step,sceneryTime);
+                if(h.model.spin[i].aim)Train(h,h.wheels[i],step);
+                else Spin(h.wheels[i],h.model.spin[i],step,sceneryTime);
             if(sample!=null&&sample.skin)Pose(sample,step,(eye-sample.to).sqrMagnitude);
             foreach(var a in people.Values) {
                 a.t.localPosition=a.to;
@@ -259,7 +261,7 @@ namespace Acre
                     Pose(a,step,distance);
                 }
             }
-            Downwash(eye);Meadow();Debris(step);Clearance(step);Volley(step);
+            Downwash(eye);Meadow();Debris(step);Clearance(step);Sail(eye,step);Volley(step);
             impacts.Draw(eye,camera,step);
         }
     }

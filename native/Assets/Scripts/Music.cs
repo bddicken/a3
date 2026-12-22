@@ -9,10 +9,10 @@ namespace Acre
         // releases line up even when the camera changes scenes mid-phrase.
         readonly string[] arrangements={"green","strait","midnight","battle"};
         readonly AudioSource[] band=new AudioSource[4];
-        AudioSource ending,sea,wind;
+        AudioSource ending,sea,wind,wash;
         Vector4 current;
         bool voyage,engaged;
-        float entrance,violence,standDown,shore,endingTime;
+        float entrance,violence,standDown,shore,wake,endingTime;
         double downbeat,startFight;
         int outcome=-2;
 
@@ -95,6 +95,7 @@ namespace Acre
             if(enabled&&!sea){
                 sea=Source("The strand",true,65);sea.clip=Clip("sea");sea.Play();
                 wind=Source("Tree crowns",true,65);wind.clip=Clip("wind");wind.Play();
+                wash=Source("Bow wave",true,66);wash.clip=Clip("wash");wash.Play();
             }
             if(time>=fieldAt){
                 fieldAt=time+.24f;
@@ -107,6 +108,7 @@ namespace Acre
                 }
                 shore=coast;
                 if(!enabled)return;
+                Aboard(frame.ships,active);
                 foreach(var b in frame.buildings){
                     if(!active||b.progress<1||b.team!=0)continue;
                     float x=b.x-ear.tx,z=b.z-ear.tz;
@@ -151,6 +153,25 @@ namespace Acre
             sea.volume=Approach(sea.volume,shore*(.089f+.13f*close),.918f,dt);
             float breeze=.77f+.23f*Mathf.Sin(.361f*time);
             wind.volume=Approach(wind.volume,breeze*(following?.189f:.073f+close*.04f),1.54f,dt);
+            wash.volume=Approach(wash.volume,wake*(.071f+.193f*close),1.12f,dt);
+            wash.pitch=.88f+.22f*wake;
+        }
+        // The sea running along the nearest hull that is under way, and her
+        // timbers and cordage working as she goes.
+        void Aboard(Hull[] ships,bool active){
+            wake=0;
+            if(ships==null)return;
+            foreach(var s in ships){
+                if(s.slide>=0||s.deadT>0)continue;
+                float dx=s.x-ear.tx,dz=s.z-ear.tz,near=1/(1+(dx*dx+dz*dz)/11.3f);
+                float way=Mathf.Clamp01(Mathf.Abs(s.pace)/1.73f);
+                wake=Mathf.Max(wake,near*Mathf.Sqrt(way));
+                if(!active||near<.13f)continue;
+                if(!buildings.TryGetValue(-s.id,out var next)){buildings[-s.id]=time+RandomBetween(.41f,4.7f);continue;}
+                if(next>time)continue;
+                Place("timbers",s.x,s.z,RandomBetween(.37f,.61f)+.39f*way);
+                buildings[-s.id]=time+RandomBetween(2.37f,5.83f)*(1.61f-.61f*way);
+            }
         }
         public void Mix(float dt,bool active,Map map,Land land,Frame frame,bool menu,bool following,int winner){
             time+=dt;

@@ -1,6 +1,7 @@
 // Shared simulation. A clutch belongs to a farm until the rider takes off.
 // After that a dragon is a one-creature squad with the ordinary army orders.
 import { clamp, smoothstep } from './noise.js';
+import { isShip, offHull } from './hulls.js';
 
 export const CLUTCH = { cost: { coal: 2, pig: 2, leather: 1 }, hatch: 60, grow: 150 };
 export const NEST = { x: 0.72, y: 0.84, z: 0.16 }; // local to the farm, in tiles
@@ -123,7 +124,7 @@ export function roostDragon(B, s) {
 // Aim at the centre of a roof or a soldier's chest. The breath travels to
 // the same point on both clients. It is not a ground explosion in air duels.
 export function fireAim(w, o) {
-  if (o.squad) return { x: o.x, y: o.flyY ?? w.heightAt(o.x, o.z) + 0.52, z: o.z };
+  if (o.squad) return { x: o.x, y: o.flyY ?? (isShip(o.kind) ? 0.8 : w.heightAt(o.x, o.z) + 0.52), z: o.z };
   const h = o.def.shoot?.h ?? (o.def.tower ? 2.3 : o.def.wall ? 1.2 : 1.55);
   return { x: o.cx, y: w.footY(o) + h * (o.state === 'site' ? o.progress : 1), z: o.cz };
 }
@@ -136,9 +137,9 @@ function scorch(B, u, fire) {
   }
   for (const o of B.live) {
     if (o.dead || o.team === u.team || (o.flyY != null) !== (victim.flyY != null)) continue;
-    const d = distance(o, fire);
+    const ship = isShip(o.kind), d = ship ? offHull(o, fire.x, fire.z) : distance(o, fire);
     if (d > R.splash) continue;
-    const damage = o.flyY != null ? R.power : d < 1.03 ? 2 : 1;
+    const damage = ship ? 5 : o.flyY != null ? R.power : d < 1.03 ? 2 : 1; // (pitch, tar and canvas)
     B.wound(o, u, 0, 'fire', damage);
   }
 }

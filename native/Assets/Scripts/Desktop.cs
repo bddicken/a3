@@ -22,7 +22,7 @@ namespace Acre
         [DllImport(InterfaceLibrary)] static extern void AcreSnapshot(string file,int pixels);
 
         [Serializable] sealed class AimPoint {
-            public bool visible,enemy,shift;
+            public bool visible,enemy,shift,wet,own;
             public int id,building;
             public string fort;
             public float x,z,u,v;
@@ -181,7 +181,7 @@ namespace Acre
                 case "army":Army(e.key);break;
                 case "pick":if(frame.squads.Any(s=>s.id==e.id))Pick(e.id,e.shift);break;
                 case "cancel":Cancel();break;
-                case "dragon":case "order":case "trade":case "engine":case "demolish":case "recruit":case "train":case "dismiss":Send(e);break;
+                case "dragon":case "order":case "trade":case "engine":case "ship":case "demolish":case "recruit":case "train":case "dismiss":Send(e);break;
             }
         }
         void ToggleMenu(){
@@ -202,9 +202,9 @@ namespace Acre
         void Zoom(float amount,bool anchor){
             float old=goal.dist;
             goal.dist=Mathf.Clamp(old*Mathf.Exp(-amount),4,90);
-            if(tracking>=0||!anchor||!Physics.Raycast(view.ScreenPointToRay(Input.mousePosition),out var hit,1000))return;
+            if(tracking>=0||!anchor||!Ground(Input.mousePosition,out var place))return;
             // Move the focus toward the ground under the pointer as the lens closes in.
-            var d=(hit.point/Unit-map.At(cam.tx,cam.tz))*((old-goal.dist)/cam.dist);
+            var d=(place-map.At(cam.tx,cam.tz))*((old-goal.dist)/cam.dist);
             goal.tx+=d.x;goal.tz-=d.z;
         }
         void GraphicsOption(string option,int value){

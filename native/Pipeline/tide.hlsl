@@ -113,6 +113,8 @@ void AcreWater(float3 world,float sea,float green,float2 edge,float3 view,float 
         slope+=outward*wave.tilt*influence;
         slope+=float2(air.r-.42,sheet.g-.45)*.124*shoreFoam;
     }
+    float4 wake=AcreWake(p);
+    slope+=wake.ba;
     normal=normalize(float3(slope.x,1,slope.y));
     float3 mirrored=reflect(-view,normal);
     float fresnel=pow(saturate(1-dot(normal,view)),3.5);
@@ -150,6 +152,8 @@ void AcreWater(float3 world,float sea,float green,float2 edge,float3 view,float 
         float trail=(1-smoothstep(.026,.137,abs(r-.499-.239*a.a+.052*push)))*foamMask;
         foam=max(foam,(.666*froth+.456*trail)*(.668+.422*foamMask));
     }
+    color=color*(1-.43*saturate(wake.g))+float3(.008,.061,.063)*saturate(wake.r*1.3);
+    foam=max(foam,AcreFroth(p,wake.r,lace));
     float ridge=1.13*a.b+.94*b.b+.57*c.a;
     float caps=smoothstep(.468,.814,ridge)*smoothstep(.547,.962,foamMask);
     caps*=saturate(.299+d.b*1.36+.483*wind)*sea*sea;

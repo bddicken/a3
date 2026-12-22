@@ -77,7 +77,7 @@ namespace Acre
         }
         void Sea(){
             movedBeach=true;
-            coast.Survey(Elevation);
+            coast.Survey(Elevation);Swell.Chart(coast);
             atlas.SetPixels32(coast.Atlas);
             atlas.Apply(false,false);
             Shader.SetGlobalTexture("_AcreCoast",atlas);

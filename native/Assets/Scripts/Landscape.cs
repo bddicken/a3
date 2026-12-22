@@ -24,6 +24,8 @@ namespace Acre
         readonly List<Vector3> flowers=new List<Vector3>();
         readonly Transform[,] butterflies=new Transform[21,3];
         readonly Transform[,] birds=new Transform[5,3];
+        readonly MeshRenderer[,] plumage=new MeshRenderer[5,3];
+        readonly Vector3[] roosts=new Vector3[5];
         readonly HashSet<int> alive=new HashSet<int>();
         readonly List<int> gone=new List<int>();
 
@@ -60,6 +62,7 @@ namespace Acre
                 var body=birds[n,0]=kit.Decor("gull",root,Vector3.zero,.74f+n*.054f);
                 birds[n,1]=kit.Decor("wing-1",body,Vector3.zero);
                 birds[n,2]=kit.Decor("wing1",body,Vector3.zero);
+                for(int k=0;k<3;k++)plumage[n,k]=birds[n,k].GetComponent<MeshRenderer>();
             }
         }
         MeshRenderer Display(Mesh mesh,params string[] keys) {
@@ -199,6 +202,7 @@ namespace Acre
             var used=new bool[4096];
             foreach(var e in buildings)for(int j=0;j<e.h;j++)for(int i=0;i<e.w;i++)used[((int)(e.z-e.h*.5f)+j)*64+(int)(e.x-e.w*.5f)+i]=true;
             foreach(var f in land.fields)used[(int)f.z*64+(int)f.x]=true;
+            Waterfront(buildings,used);
             var stones=new List<Matrix4x4>();var stakes=new List<Matrix4x4>();
             foreach(var r in land.rubble){
                 int tile=(int)r.x+(int)r.z*64;
@@ -303,17 +307,27 @@ namespace Acre
             for(;n<butterflies.GetLength(0);n++)if(butterflies[n,0].gameObject.activeSelf)butterflies[n,0].gameObject.SetActive(false);
         }
         void Gulls(float time){
+            bool Watched(Vector3 p)=>GeometryUtility.TestPlanesAABB(frustum,new Bounds(root.TransformPoint(p),Vector3.one*5));
             for(int i=0;i<birds.GetLength(0);i++){
                 var t=birds[i,0];
                 if(tidalPools.Count<18){t.gameObject.SetActive(false);continue;}
                 var pool=tidalPools[(i<3?1:2)*tidalPools.Count/3];
                 float wave=time*(.29f+.019f*i)+1.51f*i;
                 float angle=wave+.13f*Mathf.Sin(wave*2);
-                var p=pool+new Vector3((6.2f+i*.64f)*Mathf.Cos(angle),3.14f+.65f*Mathf.Sin(angle*1.8f+i)+.18f*i,4.63f*Mathf.Sin(angle));
+                var p=new Vector3((6.2f+i*.64f)*Mathf.Cos(angle),3.14f+.65f*Mathf.Sin(angle*1.8f+i)+.18f*i,4.63f*Mathf.Sin(angle));
+                // The list grows with every stretch of shore that is found. A gull
+                // goes to another pool only while nobody is looking at either.
+                if(roosts[i]!=pool&&(roosts[i]==Vector3.zero||!Watched(roosts[i]+p)&&!Watched(pool+p)))roosts[i]=pool;
+                p+=roosts[i];
                 int x=(int)p.x,z=-(int)p.z;
                 bool visible=x>=0&&x<64&&z>=0&&z<64&&(known.Length==0||known[z*64+x]!=0);
+                // No motion blur in the frame in which it comes back, or moves
+                // to another pool, or it is smeared all the way between them.
+                bool flies=t.gameObject.activeSelf&&(t.localPosition-p).sqrMagnitude<1;
+                var blur=flies?MotionVectorGenerationMode.Object:MotionVectorGenerationMode.Camera;
                 if(t.gameObject.activeSelf!=visible)t.gameObject.SetActive(visible);
                 if(!visible)continue;
+                for(int k=0;k<3;k++)plumage[i,k].motionVectorGenerationMode=blur;
                 var direction=new Vector3(-Mathf.Sin(angle),.08f*Mathf.Cos(angle*1.8f+i),.76f*Mathf.Cos(angle));
                 t.SetLocalPositionAndRotation(p,Quaternion.LookRotation(direction)*Quaternion.Euler(0,0,16+11*Mathf.Sin(wave)));
                 float stroke=Mathf.Sin(time*10+i*4)*Mathf.SmoothStep(0,1,Mathf.Sin(wave*3.4f)) * 31;

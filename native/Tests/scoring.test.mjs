@@ -30,7 +30,7 @@ function pcm(name,channels){
 test('the four orchestrations share an exact beat grid and provide headroom for the field',()=>{
   assert.equal(length,160);
   for(const name of ['green','strait','battle','midnight'])assert.equal(pcm('theme-'+name,2),length);
-  for(const name of ['wind','sea','triumph','lament'])assert.ok(pcm(name,2)>6);
+  for(const name of ['wind','sea','wash','triumph','lament'])assert.ok(pcm(name,2)>6);
 });
 test('every take in the browser and native sound catalogues has a playable recording',()=>{
   const {clips}=JSON.parse(score('Library.json'));
@@ -47,6 +47,6 @@ test('every take in the browser and native sound catalogues has a playable recor
   }
   for(const [key,entry] of Object.entries(browser.sfx.clips))
     assert.equal(names.get(key).takes.length,entry.takes.length,key);
-  for(const key of ['breath','roar','hatch','wing','parry','buckler','tread','canter','march','cheers','blast','reap','chaff'])
+  for(const key of ['breath','roar','hatch','wing','parry','buckler','tread','canter','march','cheers','blast','reap','chaff','cannon','splinter','plume','launch','founder','timbers','canvas'])
     assert.ok(names.get(key).takes.length,key);
 });

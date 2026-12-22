@@ -4,6 +4,8 @@
 import { mulberry32, makeNoise, fbm, lerp, clamp, smoothstep } from './noise.js';
 import { Battle, ENGINES } from './battle.js';
 import { CLUTCH, tendDragon } from './dragons.js';
+import { BATTERY, SHIPS, porters, tendShipyard } from './ships.js';
+import { pierFor, underPier } from './sea.js';
 import { SCENARIOS, DEMOS } from './levels.js';
 import { fort, curtain, war } from './levels/tools.js';
 
@@ -163,6 +165,12 @@ export const BUILDINGS = {
     worker: 'carpenter', engines: true, accept: ['plank', 'iron'],
     desc: 'Builds catapults and rams from planks and iron.',
   },
+  // (`pier`: it stands by the sea, and runs a jetty out to deep water; `slip`: with a slipway for hulls beside it)
+  shipyard: {
+    name: 'Shipyard', w: 4, h: 3, cost: { plank: 10, stone: 6 }, buildTime: 34, hp: 240,
+    worker: 'carpenter', ships: true, pier: { slip: true }, accept: ['plank', 'iron'],
+    desc: 'Builds and mends ships, and lands what they bring home. Build it by the sea.',
+  },
   // ---- town and defence
   school: {
     name: 'Schoolhouse', short: 'School', w: 3, h: 2, cost: { plank: 5, stone: 4 }, buildTime: 22,
@@ -178,6 +186,10 @@ export const BUILDINGS = {
     name: 'Watchtower', w: 2, h: 2, cost: { plank: 3, stone: 6 }, buildTime: 22, hp: 170, tower: true,
     desc: 'Archers fire on enemies within 9 tiles.',
   },
+  battery: {
+    name: 'Shore Battery', short: 'Battery', w: 2, h: 2, cost: { plank: 4, stone: 8, iron: 2 }, buildTime: 26, hp: 380, tower: true, battery: true, shoot: BATTERY,
+    desc: 'Two cannon that fire on ships within 11 tiles. No use against soldiers.',
+  },
   townhall: {
     name: 'Town Hall', w: 3, h: 3, cost: { plank: 8, stone: 8 }, buildTime: 36, hp: 300,
     desc: 'The seat of the settlement.',
@@ -186,6 +198,11 @@ export const BUILDINGS = {
     name: 'Marketplace', short: 'Market', w: 3, h: 3, cost: { plank: 6, stone: 4 }, buildTime: 24,
     trade: true,
     desc: 'Trade surplus goods: swap ten of one for five of another.',
+  },
+  // (on another island: what is made there is brought down to it, and waits for a ship. Nobody builds one: they are found)
+  quay: {
+    name: 'Quay', w: 2, h: 2, cost: { plank: 4, stone: 6 }, buildTime: 20, hp: 200, quay: true, pier: {}, accept: RES,
+    desc: 'Goods made on this island wait here for a cog.',
   },
   // ---- the castle. `ring`: a piece of the curtain (walls join to these and to the keep, and nobody walks through
   // them); `gate`: its owner's people pass; `shoot`: its archers' reach, pace and strength (see Battle.towers)
@@ -229,8 +246,8 @@ export const BUILD_GROUPS = [
   ['Basics', ['woodcutter', 'sawmill', 'quarry', 'farm']],
   ['Food', ['mill', 'bakery', 'pigfarm', 'butcher', 'vineyard', 'fishery', 'inn']],
   ['Mining', ['coalmine', 'ironmine', 'goldmine', 'smelter', 'mint', 'tannery']],
-  ['Workshops', ['weaponshop', 'armorshop', 'weaponsmith', 'armorsmith', 'stables', 'siegeshop', 'dragonfarm']],
-  ['Town', ['school', 'barracks', 'watchtower', 'townhall', 'market']],
+  ['Workshops', ['weaponshop', 'armorshop', 'weaponsmith', 'armorsmith', 'stables', 'siegeshop', 'dragonfarm', 'shipyard']],
+  ['Town', ['school', 'barracks', 'watchtower', 'battery', 'townhall', 'market']],
   ['Castle', ['palisade', 'wall', 'gate', 'walltower', 'bastion', 'keep', 'palace', 'chapel']],
 ];
 export const CASTLE_GROUP = BUILD_GROUPS[5];
@@ -273,7 +290,7 @@ const CHORES = {
 // worker does there. `off` is how far back from it they stand, in metres.
 export const STATIONS = {
   weaponsmith: { kind: 'anvil', anim: 'forge', off: 0.56 }, armorsmith: { kind: 'anvil', anim: 'forge', off: 0.56 },
-  weaponshop: { kind: 'sawhorse', anim: 'saw', off: 0.5 }, siegeshop: { kind: 'sawhorse', anim: 'saw', off: 0.5 }, sawmill: { kind: 'sawhorse', anim: 'saw', off: 0.5 },
+  weaponshop: { kind: 'sawhorse', anim: 'saw', off: 0.5 }, siegeshop: { kind: 'sawhorse', anim: 'saw', off: 0.5 }, shipyard: { kind: 'sawhorse', anim: 'saw', off: 0.5 }, sawmill: { kind: 'sawhorse', anim: 'saw', off: 0.5 },
   armorshop: { kind: 'frame', anim: 'scrape', off: 0.46 }, tannery: { kind: 'frame', anim: 'scrape', off: 0.46 },
   butcher: { kind: 'block', anim: 'cleave', off: 0.52 }, mill: { kind: 'sacks', anim: 'scoop', off: 0.5 }, bakery: { kind: 'table', anim: 'knead', off: 0.5 },
   smelter: { kind: 'crucible', anim: 'stoke', off: 0.56 }, mint: { kind: 'crucible', anim: 'stoke', off: 0.56 },
@@ -284,7 +301,7 @@ export const STATIONS = {
 // more thought than that, win about three times in four, nine rarely do, and fifteen always.)
 export const RAIDERS = [['militia', 6, 3, -3.4, 2.4], ['axeman', 3, 3, 0, 3.2], ['spearman', 3, 3, 3.4, 2.4], ['bowman', 3, 3, 0, 1.2]];
 // How far each of ours can see into the fog of war, in tiles.
-const SIGHT = { house: 10, site: 6, villager: 6, soldier: 10 };
+const SIGHT = { house: 10, site: 6, villager: 6, soldier: 10, ship: 13 };
 const HUNGER = 900; // seconds from a full belly to an empty one
 const FULL = 6; // goods waiting at a building's door at which its worker stops until some are carried off
 export const MAX_ORDER = 99; // the most of one thing a workshop can be asked for at a time
@@ -354,6 +371,8 @@ export class World {
     this.treeAt = new Int32Array(N * N); // tree id + 1
     this.rockAt = new Int32Array(N * N); // rock id + 1
     this.fieldAt = new Int32Array(N * N); // field id + 1
+    this.pierAt = new Uint8Array(N * N); // 1 where a jetty or a slipway runs over the beach: it can be walked on, and nothing else can stand there
+    this.pierRev = 0; // goes up with every jetty built or lost (ships go round them: see sea.js)
     this.propAt = new Uint8Array(N * N); // 1 where something stands that is not a building: a tent, a fire, a line of stakes
     this.pass = new Uint8Array(N * N); // a gate that stands open to one side: that side's number + 1 (see walkable)
     this.side = 0; // whose steps are being worked out just now: ours (0) unless the battle says the enemy's (1)
@@ -662,7 +681,7 @@ export class World {
   // Everyone and everything of ours looks about: a house sees further than someone on foot, a soldier furthest.
   look() {
     for (const b of this.buildings) if (!b.team) this.reveal(b.x + b.def.w / 2, b.z + b.def.h / 2, b.state === 'done' ? SIGHT.house : SIGHT.site);
-    for (const u of this.units) if (!u.dead && u.team !== 1 && !u.inside) this.reveal(u.x, u.z, u.flyY != null ? 15 : u.squad ? SIGHT.soldier : SIGHT.villager);
+    for (const u of this.units) if (!u.dead && u.team !== 1 && !u.inside) this.reveal(u.x, u.z, u.flyY != null ? 15 : u.load ? SIGHT.ship : u.squad ? SIGHT.soldier : SIGHT.villager);
   }
 
   // What stands on a tile, for somebody stepping diagonally past its corner: 0 nothing, 1 a grown tree, 2 a
@@ -683,7 +702,7 @@ export class World {
     if (!this.inb(x, z)) return false;
     const i = this.idx(x, z);
     return this.ground[i] < GROUND.WATER && !this.bld[i] && !this.rockAt[i] && !this.propAt[i] &&
-      !this.treeAt[i] && !this.road[i] && !this.fieldAt[i];
+      !this.treeAt[i] && !this.road[i] && !this.fieldAt[i] && !this.pierAt[i];
   }
 
   // -------------------------------------------------------- pathfinding ----
@@ -797,6 +816,7 @@ export class World {
     if (!this.walkable(ex, ez) || this.fieldAt[this.idx(ex, ez)]) return false;
     if (type === 'farm' && this.fieldSpots(x, z, def).length < 3) return false; // a farm needs room for its fields in front
     if (def.seam && this.seams && this.onSeam(def, x, z) < 2) return false; // a mine goes where there is something to dig
+    if (def.pier && !pierFor(this, x, z, def.w, def.h, def.pier)) return false; // a shipyard where a jetty and a slip can reach deep water
     return true;
   }
 
@@ -806,7 +826,7 @@ export class World {
     if (!this.inb(x, z) || !this.seenAt(x, z)) return false;
     const i = this.idx(x, z), old = this.buildingAt(x, z);
     if (old) { if ((def.wall && !(old.def.wood && !def.wood)) || !old.def.wall || old.team) return false; } // (stone may also be laid where a palisade of ours runs)
-    else if (this.ground[i] >= GROUND.WATER || this.rockAt[i] || this.propAt[i] || this.fieldAt[i]) return false;
+    else if (this.ground[i] >= GROUND.WATER || this.rockAt[i] || this.propAt[i] || this.fieldAt[i] || this.pierAt[i]) return false;
     else if (this.treeAt[i] && this.trees.get(this.treeAt[i] - 1).reserved) return false; // (a tree in the way is cleared, unless the woodcutter is at it this minute)
     else if (this.road[i] && (!def.gate || !this.canRemoveRoad(x, z))) return false;
     // A wall or a tower goes wherever a man can walk, however steep the bank or close the water: a wall that had to
@@ -1006,6 +1026,7 @@ export class World {
     for (const r of def.in || def.accept || []) { b.incoming[r] = 0; b.inp[r] = 0; }
     for (const r of [def.out, def.also, ...(def.outs || [])]) if (r) { b.out[r] = 0; b.outRes[r] = 0; }
     if (team) b.team = team;
+    if (def.pier && (b.pier = pierFor(this, x, z, def.w, def.h, def.pier))) this.layPier(b, 1);
 
     // level the ground under the footprint (a wall follows the lie of the land instead)
     if (!small) {
@@ -1038,6 +1059,12 @@ export class World {
     return b;
   }
 
+  // The beach a jetty and a slipway run over is kept clear for as long as they stand.
+  layPier(b, on) {
+    for (const [x, z] of underPier(b.pier)) if (this.ground[this.idx(x, z)] !== GROUND.WATER) this.pierAt[this.idx(x, z)] = on;
+    this.pierRev++;
+  }
+
   // Something worth hearing happened at (x, z); the view passes it to the audio.
   sfx(name, x, z, o) {
     if (this.events.length < 200) this.events.push({ type: 'sfx', name, x, z, o });
@@ -1064,7 +1091,7 @@ export class World {
   canDismiss(kind) {
     if (kind !== 'carrier' && kind !== 'builder') return false;
     let n = 0;
-    for (const u of this.units) if (u.kind === kind && u.team !== 1 && !u.dead) n++;
+    for (const u of this.units) if (u.kind === kind && u.team !== 1 && !u.dead && !u.isle) n++;
     return n > 1;
   }
   // (whoever has least in hand goes: an idle one before one at work, one walking empty before one with a load)
@@ -1072,7 +1099,7 @@ export class World {
     if (!this.canDismiss(kind)) return false;
     let who = null, least = Infinity;
     for (const u of this.units) {
-      if (u.kind !== kind || u.team === 1 || u.dead) continue;
+      if (u.kind !== kind || u.team === 1 || u.dead || u.isle) continue;
       const busy = (u.carry ? 4 : 0) + (u.task || u.job ? 2 : 0) + (u.meal ? 1 : 0);
       if (busy < least) { least = busy; who = u; }
     }
@@ -1161,10 +1188,19 @@ export class World {
     this.sfx('click', b.cx, b.cz);
     return true;
   }
-  // What an engine in hand still lacks of each thing it is made of.
+  // Shipyard: a ship, in just the same way.
+  buildShip(b, kind) {
+    if (b.state !== 'done' || !b.def.ships || b.team || !this.battle) return false;
+    if (!kind) { if (!b.making || b.work > 0) return false; b.making = null; return true; }
+    if (b.making || !SHIPS[kind] || !b.pier) return false;
+    b.making = kind; b.work = 0;
+    this.sfx('click', b.cx, b.cz);
+    return true;
+  }
+  // What an engine or a ship in hand still lacks of each thing it is made of.
   engineLacks(b) {
     const out = {};
-    for (const [r, n] of Object.entries(ENGINES[b.making]?.cost || {})) if ((b.inp[r] || 0) < n) out[r] = n - (b.inp[r] || 0);
+    for (const [r, n] of Object.entries((ENGINES[b.making] || SHIPS[b.making])?.cost || {})) if ((b.inp[r] || 0) < n) out[r] = n - (b.inp[r] || 0);
     return out;
   }
 
@@ -1255,12 +1291,13 @@ export class World {
   }
 
   // Pull a building (or a building site) down. Half of the timber and stone that went into it comes back to the
-  // storehouse, along with any goods lying inside; whoever worked there is let go. The storehouse itself stays.
+  // storehouse, along with any goods lying inside; whoever worked there is let go. The storehouse itself stays, and
+  // what stands on another island is not ours to pull down.
   // (`sacked`: burnt by the enemy, when nothing comes back)
-  canDemolish(b) { return !!b && b !== this.store && this.buildings.includes(b); }
+  canDemolish(b, sacked = false) { return !!b && b !== this.store && (sacked || !b.isle) && this.buildings.includes(b); }
   // (`swap`: something else is going up in its place at once, so there is nothing to see fall)
   demolish(b, sacked = false, swap = false) {
-    if (!this.canDemolish(b)) return false;
+    if (!this.canDemolish(b, sacked)) return false;
     for (const u of this.units) {
       const t = u.task;
       if (t && (t.src === b || t.dst.b === b)) {
@@ -1294,6 +1331,7 @@ export class World {
     this.buildings.splice(this.buildings.indexOf(b), 1);
     this._byId?.delete(b.id);
     b.state = 'gone'; b.active = false; b.staffed = false;
+    if (b.pier) this.layPier(b, 0);
     this.groundDirty = true;
     if (b.def.ring || b.def.keep) this.fortRev++;
     // (a broken wall leaves a heap of its stones, which can be walked over; anything else that burns leaves its mark on the ground)
@@ -1615,7 +1653,7 @@ export class World {
   findSource(res, x, z, exclude) {
     let best = null, bd = Infinity;
     for (const b of this.buildings) {
-      if (b === exclude || b.state !== 'done' || b.cutOff > this.time || !(b.out[res] - b.outRes[res] > 0)) continue;
+      if (b === exclude || b.state !== 'done' || b.isle || b.cutOff > this.time || !(b.out[res] - b.outRes[res] > 0)) continue;
       const d = Math.abs(b.ex - x) + Math.abs(b.ez - z) - (this.outTotal(b) >= FULL ? 1000 : 0);
       if (d < bd) { bd = d; best = b; }
     }
@@ -1657,7 +1695,8 @@ export class World {
   // works with goes to it first, and the other workshops for arms that work with the same thing wait until
   // its bins are full.
   dispatch() {
-    const idle = this.units.filter((u) => u.kind === 'carrier' && !u.task && !u.meal); // (not one who is off to the inn)
+    porters(this);
+    const idle = this.units.filter((u) => u.kind === 'carrier' && !u.task && !u.meal && !u.isle); // (not one who is off to the inn, or who lives on another island)
     const nearest = (x, z) => {
       let bi = 0, bd = Infinity;
       for (let i = 0; i < idle.length; i++) {
@@ -1683,7 +1722,7 @@ export class World {
       // (when each wait began is kept on the building, so that whoever has waited longest is seen to first)
       const was = b.stalled || {}, now = (b.stalled = {});
       const since = (key) => (now[key] = was[key] ?? this.time);
-      if (b.team || (b.def.ring && b.state === 'done')) continue; // (the enemy's; and a wall wants nothing once it stands)
+      if (b.team || b.isle || (b.def.ring && b.state === 'done')) continue; // (the enemy's; another island's; and a wall wants nothing once it stands)
       if (b.def.ring && (b.cutOff > this.time || !this.walkable(b.ex, b.ez))) {
         // (nobody can get to the side of it the stone was to be set down on: another side, each in its turn, and
         // when every side has been tried, the first again)
@@ -1707,8 +1746,8 @@ export class World {
           if (need > 0 && starved && had(res)) { urgent.push({ b, res, since: since('site') }); starved = false; need--; }
           while (need-- > 0) needs.push({ b, res, tier: 1 });
         }
-      } else if (b.def.engines || b.def.nest) {
-        const cost = b.brood && !b.work ? CLUTCH.cost : ENGINES[b.making]?.cost;
+      } else if (b.def.engines || b.def.nest || b.def.ships) {
+        const cost = b.brood && !b.work ? CLUTCH.cost : (ENGINES[b.making] || SHIPS[b.making])?.cost;
         for (const [res, n] of Object.entries(cost || {})) {
           let need = n - b.inp[res] - b.incoming[res];
           if (need > 0 && !b.incoming[res] && had(res)) { urgent.push({ b, res, since: since('in ' + res) }); need--; } // (one load at a time is asked for at once: it is not left waiting behind the workshops' own wants)
@@ -1781,7 +1820,7 @@ export class World {
       this.assign(nearest(src.ex, src.ez), src, at(d), d.res);
     }
     // anything left over in a workshop goes back to the storehouse, the fullest door first
-    const doors = this.buildings.filter((b) => b.state === 'done' && !b.team && !b.def.ring && !(b.cutOff > this.time)).sort((a, b) => this.outTotal(b) - this.outTotal(a));
+    const doors = this.buildings.filter((b) => b.state === 'done' && !b.team && !b.isle && !b.def.ring && !(b.cutOff > this.time)).sort((a, b) => this.outTotal(b) - this.outTotal(a));
     for (const b of doors)
       for (const res in b.out) {
         if (res === 'horse') continue; // horses stay in their stable
@@ -1824,7 +1863,7 @@ export class World {
     u.idleT -= dt;
     if (u.idleT > 0) return;
     u.idleT = 5 + this.rng() * 6;
-    const s = this.store;
+    const s = (u.isle && this.buildings.find((b) => b.id === u.isle)) || this.store; // (or their own quay, on another island)
     if (Math.hypot(u.x - (s.ex + 0.5), u.z - (s.ez + 1.5)) > 3.4) {
       const p = this.randomWalkableNear(s.ex, s.ez + 1, 2);
       if (p) this.go(u, p.x, p.z);
@@ -2398,6 +2437,8 @@ export class World {
         if (!b.team) tendDragon(this, b, dt);
         continue;
       }
+      if (d.ships) { if (this.battle) tendShipyard(this, b, dt); continue; }
+      if (d.quay) continue;
       if (d.engines) {
         // the siege workshop: the engine in hand is finished and rolled out
         b.active = !!b.making && b.staffed && !Object.keys(this.engineLacks(b)).length;
@@ -2454,7 +2495,7 @@ export class World {
 
     for (const u of this.units) {
       if (u.squad) continue; // soldiers under command are the battle's to move
-      if (u.kind !== 'innkeeper') u.food = Math.max(0, u.food - dt / HUNGER); // (the innkeeper eats on the job)
+      if (u.kind !== 'innkeeper' && !u.isle && !u.home?.isle) u.food = Math.max(0, u.food - dt / HUNGER); // (the innkeeper eats on the job; islanders feed themselves)
       if (u.nav === 'moving') {
         this.moveAlong(u, dt);
         if (u.nav === 'moving') continue;

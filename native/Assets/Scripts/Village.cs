@@ -40,6 +40,7 @@ namespace Acre
         bool Road=>tool?.key=="road"||tool?.key=="unroad";
         bool Wall=>tool?.key=="wall"||tool?.key=="palisade";
         bool aiming,valid,onSign;
+        Pier plan;
         Entity airborne;
         int px,pz;
         string capture,meadow;
@@ -81,7 +82,10 @@ namespace Acre
                 var rider=Array.Find(frame.people,e=>e.kind=="knight"&&e.team==1);
                 cam.tx=rider.x;cam.tz=rider.z+.27f;cam.pitch=.29f;cam.dist=6.2f;cam.yaw=.48f;
             }
-            else if(capture!=null)Load("town");
+            else if(capture!=null){
+                Load("town");
+                if(int.TryParse(Option("-acreCheck"),out int from)){captureTick=736;check=from;}
+            }
             else if(mapName!=null&&ValidName(mapName))Load(mapName);
             else {
                 title=true;
@@ -128,7 +132,7 @@ namespace Acre
         }
         void Load(string name){
             signs?.Dispose();signs=null;
-            if(scenario!=null){Save();title=false;actors.Dispose();world.Dispose();Destroy(valley.gameObject);}
+            if(scenario!=null){Save();title=false;actors.Dispose();world.Dispose();chalk.Dispose();Destroy(valley.gameObject);}
             if(scenicView!=null){hide=false;scenicView=null;}
             Release();flightZoom=0;ghost=null;previewKind=null;noticeUntil=0;
             scenario=name;next=null;
@@ -145,7 +149,7 @@ namespace Acre
             }
             desk.version++;desk.scenario=name;desk.resumed=save!=null;desk.saves=null;paintAt=0;
             valley=Workshop.Node(name,transform,Vector3.zero);valley.localScale=Vector3.one*Unit;
-            sky.Climate(map,day);world=new Landscape(kit,valley,map);actors=new Actors(kit,valley,map){Size=desk.size,Sound=audioBus.Local};
+            sky.Climate(map,day);world=new Landscape(kit,valley,map);actors=new Actors(kit,valley,map){Size=desk.size,Sound=audioBus.Local};chalk=new Chalk(valley,map);
             cam=map.cam;goal=JsonUtility.FromJson<CameraStart>(JsonUtility.ToJson(cam));
             audioBus.Enter(cam,scenario);
             focusLift=0;frame=null;group=0;speed=1;elapsed=0;menu=stash=reset=continued=false;Cancel();
@@ -207,20 +211,25 @@ namespace Acre
             if(cmd.op=="move")ConfirmOrder(cmd);
             else audioBus.Play(cmd.op switch{
                 "build"=>"place","storm"=>"voice.charge.deep",
-                "halt" or "link" or "roost" or "wide" or "narrow"=>"voice.yes.deep",
+                "halt" or "link" or "roost" or "wide" or "narrow" or "refit" or "ashore"=>"voice.yes.deep",
                 _=>"click"
             });
             return ok;
         }
+        // Are they all ships? Two of the keys mean something else to those.
+        bool Afloat=>squads.Count>0&&frame.squads.All(s=>!squads.Contains(s.id)||Actors.IsShip(s.kind));
+        // Whether a click there is an order for those chosen: soldiers to go
+        // aboard one of our ships, or ships to call at a building of ours.
+        bool Suits(int ship,int building)=>squads.Count>0&&rules.Send(new Order{op="suits",ids=squads.ToArray(),target=ship,id=building});
         void Army(string op){
             if(op=="follow"){
-                if(squads.Count==1&&frame.squads.Any(s=>s.id==squads[0]&&s.kind=="dragon"))
+                if(squads.Count==1&&frame.squads.Any(s=>s.id==squads[0]&&Loner(s.kind)))
                     Track(squads[0]);
                 return;
             }
             if(op=="link"){
                 if(linking){linking=false;return;}
-                var chosen=frame.squads.Where(s=>s.kind!="dragon"&&squads.Contains(s.id)).Select(s=>s.kind).ToList();
+                var chosen=frame.squads.Where(s=>!Loner(s.kind)&&squads.Contains(s.id)).Select(s=>s.kind).ToList();
                 if(chosen.Distinct().Count()==chosen.Count){
                     linking=frame.squads.Any(s=>!squads.Contains(s.id)&&chosen.Contains(s.kind));
                     Tell(linking?"Choose a squad of the same kind.":"No matching squads to join.");return;
@@ -234,7 +243,7 @@ namespace Acre
             if(linking){
                 linking=false;
                 var partner=frame.squads.First(s=>s.id==squad);
-                if(partner.kind=="dragon"||squads.Contains(squad)||!frame.squads.Any(s=>squads.Contains(s.id)&&s.kind==partner.kind))return;
+                if(Loner(partner.kind)||squads.Contains(squad)||!frame.squads.Any(s=>squads.Contains(s.id)&&s.kind==partner.kind))return;
                 squads.Insert(0,squad);
                 Send(new Order{op="link",ids=squads.ToArray()});
                 return;
@@ -258,7 +267,8 @@ namespace Acre
                 if(e.squad<0||e.anim=="die"||(e.team==0&&!Shift&&squads.Contains(e.squad)))continue;
                 if(e.kind=="dragon")continue;
                 Vector3 foot=view.WorldToScreenPoint(map.At(e.x,e.z,.108f)*Unit);
-                if(foot.z<=0)continue;
+                // Level with the camera he is drawn out over the whole picture.
+                if(foot.z<=0||Mathf.Abs(foot.x/view.pixelWidth-.5f)>.8f||Mathf.Abs(foot.y/view.pixelHeight-.5f)>.8f)continue;
                 float height=e.kind=="scout"||e.kind=="knight"?.86f:e.kind=="ram"||e.kind=="catapult"?.7f:.52f;
                 Vector2 axis=view.WorldToScreenPoint(map.At(e.x,e.z,desk.size*height)*Unit)-foot;
                 Vector2 offset=mouse-foot;
@@ -267,25 +277,59 @@ namespace Acre
                 float d=(offset-axis*along).magnitude/reach;
                 if(d<best){unit=e;best=d;}
             }
+            foreach(var s in frame.ships){
+                if(s.squad<0||s.deadT>0||s.slide>=0||(s.team==0&&!Shift&&squads.Contains(s.squad)))continue;
+                float d=actors.HitShip(s,view,mouse);
+                if(d<best){unit=Mark(s);best=d;}
+            }
             return unit;
         }
+        static Entity Mark(Hull s)=>s==null?null:new Entity{kind=s.kind,id=s.id,team=s.team,squad=s.squad,x=s.x,z=s.z,dir=s.dir,health=s.health,flyY=.7f};
         Entity UnderPointer(){
             if(Physics.Raycast(view.ScreenPointToRay(PointerPixel),out var hit,1000,1<<2)){
                 int id=hit.collider.GetComponent<Actors.Site>().id;
                 return Array.Find(frame.buildings,e=>e.id==id);
             }
-            return Array.Find(frame.buildings,e=>e.progress<1&&Mathf.Abs(e.x-cursor.x)<e.w*.5f&&Mathf.Abs(e.z+cursor.z)<e.h*.5f);
+            return Array.Find(frame.buildings,e=>Moorings(e)||e.progress<1&&Mathf.Abs(e.x-cursor.x)<e.w*.5f&&Mathf.Abs(e.z+cursor.z)<e.h*.5f);
+        }
+        // A jetty and a slipway count as the building they belong to.
+        bool Moorings(Entity e){
+            var p=e.pier;
+            if(p==null||p.x0==0&&p.x1==0)return false;
+            float sn=Mathf.Sin(p.dir),cs=Mathf.Cos(p.dir);
+            bool On(float x,float z,float len,float half){
+                float dx=cursor.x-x,dz=-cursor.z-z,along=dx*sn+dz*cs;
+                return along>-.3f&&along<len&&Mathf.Abs(dx*cs-dz*sn)<half;
+            }
+            return On(p.x0,p.z0,new Vector2(p.x1-p.x0,p.z1-p.z0).magnitude+.2f,.6f)||p.slip&&On(p.sx,p.sz,5.4f,1);
+        }
+        // Where the pointer is on the map. The sea is a pane over its own
+        // floor, and what is meant is the place on the water.
+        bool Ground(Vector3 mouse,out Vector3 point){
+            var ray=view.ScreenPointToRay(mouse);
+            bool ok=Physics.Raycast(ray,out var hit,1000);
+            point=hit.point/Unit;
+            if((!ok||point.y<0)&&new Plane(Vector3.up,0).Raycast(ray,out float d)){
+                var p=ray.GetPoint(d)/Unit;
+                if(p.x>=0&&p.x<64&&p.z<=0&&p.z>-64){point=p;ok=true;}
+            }
+            return ok;
+        }
+        bool Wet(Vector3 p){
+            int x=Mathf.FloorToInt(p.x),z=Mathf.FloorToInt(-p.z);
+            return x<0||z<0||x>=64||z>=64||map.ground[z*64+x]==2;
         }
         void Click(bool right) {
             if(!aiming&&airborne==null)return;
             var unit=PickSoldier();
             var b=aiming?UnderPointer():null;
-            if(unit!=null&&unit.team==0&&!right&&!frame.auto){
+            bool aboard=unit!=null&&unit.team==0&&!right&&!linking&&!Shift&&Suits(unit.squad,-1);
+            if(unit!=null&&unit.team==0&&!right&&!aboard&&!frame.auto){
                 Pick(unit.squad,Shift);return;
             }
             if(linking){linking=false;return;}
-            if(!aiming&&unit?.team!=1)return;
-            if(!right&&unit==null&&b!=null&&b.team==0)squads.Clear();
+            if(!aiming&&!aboard&&unit?.team!=1)return;
+            if(!right&&unit==null&&b!=null&&b.team==0&&!Suits(-1,b.id))squads.Clear();
             if(squads.Count!=0){
                 Send(new Order{op="move",x=cursor.x,z=-cursor.z,id=unit==null?b?.id??-1:-1,target=unit?.squad??-1,ids=squads.ToArray(),shift=Shift});
             }else if(!right) {
@@ -324,7 +368,8 @@ namespace Acre
         }
         void Preview(){
             if(!aiming||tool==null||Road||Wall||menu||Ended){
-                if(ghost)ghost.gameObject.SetActive(false);return;
+                if(ghost)ghost.gameObject.SetActive(false);
+                plan=null;return;
             }
             if(previewKind!=tool.key){
                 if(ghost)Destroy(ghost.gameObject);
@@ -334,6 +379,7 @@ namespace Acre
                 mr.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             ghost.gameObject.SetActive(valid);
+            plan=valid&&tool.key=="shipyard"?rules.Berth(tool.key,px,pz):null;
             ghost.localPosition=map.At(px+tool.w*.5f,pz+tool.h*.5f,.044f);
         }
         void Mouse(){
@@ -352,8 +398,8 @@ namespace Acre
                 }
                 if(airborne!=null)cursor=new Vector3(airborne.x,airborne.flyY,-airborne.z);
             }
-            if(!blocked&&Physics.Raycast(view.ScreenPointToRay(m),out var hit,1000)){
-                cursor=hit.point/Unit;aiming=true;
+            if(!blocked&&Ground(m,out var place)){
+                cursor=place;aiming=true;
                 px=Mathf.FloorToInt(cursor.x)-(tool?.w??1)/2;
                 pz=Mathf.FloorToInt(-cursor.z)-(tool?.h??1)/2;
                 if(tool!=null) {
@@ -380,7 +426,8 @@ namespace Acre
             }else if(drag==1&&moved) {
                 Orbit(-delta.x*.006f);Tilt(delta.y*.005f);
             }else if(drag==0&&moved&&tool==null) {
-                var plane=new Plane(Vector3.up,map.At(cam.tx,cam.tz)*Unit);
+                var grip=map.At(cam.tx,cam.tz);grip.y=Mathf.Max(grip.y,0);
+                var plane=new Plane(Vector3.up,grip*Unit);
                 var a=view.ScreenPointToRay(m);var b=view.ScreenPointToRay(m-delta);
                 if(plane.Raycast(a,out float da)&&plane.Raycast(b,out float db)){
                     Release();
@@ -433,14 +480,21 @@ namespace Acre
             if(Down(KeyCode.Space))speed=speed==0?1:0;
             if(Down(KeyCode.R))Choose("road");if(Down(KeyCode.V))Choose("wall");
             if(frame.squads.Length>0&&!frame.auto){
-                if(Down(KeyCode.F)){Cancel();foreach(var unit in frame.squads)squads.Add(unit.id);}
+                if(Down(KeyCode.F)){
+                    // The army; then the fleet, once the army is chosen or if there is none.
+                    var army=frame.squads.Where(s=>!Actors.IsShip(s.kind)).Select(s=>s.id).ToList();
+                    var navy=frame.squads.Where(s=>Actors.IsShip(s.kind)).Select(s=>s.id).ToList();
+                    bool had=squads.Count==army.Count&&army.All(squads.Contains);
+                    Cancel();squads.AddRange(navy.Count>0&&had?navy:army);
+                }
                 if(Down(KeyCode.Tab))Pick(frame.squads[(Array.FindIndex(frame.squads,s=>squads.Contains(s.id))+1)%frame.squads.Length].id,false);
                 for(int i=0;i<Mathf.Min(frame.squads.Length,9);i++)if(Down(KeyCode.Alpha1+i))Pick(frame.squads[i].id,Shift);
             }
             if(squads.Count>0){
-                if(Down(KeyCode.G))Army("roost");if(Down(KeyCode.Y))Army("follow");
+                bool sea=Afloat;
+                if(Down(KeyCode.G))Army(sea?"refit":"roost");if(Down(KeyCode.Y))Army("follow");
                 if(Down(KeyCode.H))Army("halt");if(Down(KeyCode.C))Army("storm");
-                if(Down(KeyCode.X))Army("split");if(Down(KeyCode.L))Army("link");
+                if(Down(KeyCode.X))Army("split");if(Down(KeyCode.L))Army(sea?"ashore":"link");
                 if(Down(KeyCode.LeftBracket))Army("narrow");if(Down(KeyCode.RightBracket))Army("wide");
             }
             float dx=(Held(KeyCode.D)||Held(KeyCode.RightArrow)?1:0)-(Held(KeyCode.A)||Held(KeyCode.LeftArrow)?1:0);
@@ -490,6 +544,7 @@ namespace Acre
             BattleOverlay();
             study?.Mark(FrameStudy.Pass.Actors);
             world.Draw(eye,frame.time,view,rich,desk.terrain,cam.dist);
+            Seamarks();
             study?.Mark(FrameStudy.Pass.Scenery);
             if(Campaign&&!Ended&&Time.unscaledTime>saveAt)Save();
             if(meadow!=null){
@@ -508,7 +563,7 @@ namespace Acre
             if(captureTick==1&&attached&&!painted)return;
             if(captureTick>=2&&!attached){Debug.LogError("Acre verification lost the control layer");Application.Quit(1);return;}
             if(Time.realtimeSinceStartup<waitForUI)return;
-            if(captureTick>735){CheckControls();return;}
+            if(captureTick>735){if(painted||Time.realtimeSinceStartup>16)CheckControls();return;}
             if(++captureTick==14)Shot("overview.png");
             if(captureTick==2||captureTick==116||captureTick==176||captureTick==182||captureTick==258||
                captureTick==275||captureTick==307)waitForUI=Time.realtimeSinceStartup+.36f;
@@ -597,6 +652,6 @@ namespace Acre
         }
         void OnApplicationFocus(bool focused){if(!focused&&frame!=null){drag=-1;wall.Clear();Save();StoreOptions();}}
         void OnApplicationQuit(){if(frame!=null){Save();StoreOptions();}}
-        void OnDestroy(){soundTake?.Dispose();if(attached)AcreClose();ReleaseBackdrops();signs?.Dispose();actors?.Dispose();world?.Dispose();kit?.Dispose();rules?.Dispose();}
+        void OnDestroy(){soundTake?.Dispose();if(attached)AcreClose();ReleaseBackdrops();signs?.Dispose();actors?.Dispose();world?.Dispose();chalk?.Dispose();kit?.Dispose();rules?.Dispose();}
     }
 }

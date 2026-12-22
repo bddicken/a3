@@ -17,7 +17,8 @@ namespace Acre
     {
 #pragma warning disable CS0649
         [Serializable] public class Section { public string label,key; public int count,indices; public bool skin; }
-        [Serializable] public class Wheel { public string axis; public float[] at; public float speed,arc,offset; }
+        [Serializable] public class Wheel { public string axis; public float[] at; public float speed,arc,offset; public bool aim; }
+        [Serializable] public class Spar { public string cut; public float[] at; public float turn,tilt,free; }
         [Serializable] public class Clip { public string name; public int frames; public int[] marks; public bool once; public float length; [NonSerialized] public float[] poses; }
         [Serializable] public class Anchor { public Vector3 p; public int j,link; public float width; }
         [Serializable] public class Model {
@@ -27,7 +28,9 @@ namespace Acre
             public int bones,head,grip,forearm,chest;
             public float height;
             public float[] smoke,plants;
-            public Wheel[] spin;
+            public Wheel[] spin,flags;
+            public Spar[] rig;
+            public float[] seats,stalls,bays,hands,hold,stacks;
             public Clip[] clips;
             [NonSerialized] public Dictionary<string,Part> parts=new Dictionary<string,Part>();
         }

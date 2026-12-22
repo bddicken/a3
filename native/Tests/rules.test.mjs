@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {World} from '../../src/world.js';
 import {LEVELS,goalState} from '../../src/level-list.js';
+import {isShip} from '../../src/ships.js';
 const missions=Object.values(LEVELS).map(l=>l.scenario);
 const host={};
 vm.runInNewContext(fs.readFileSync(new URL('../Assets/Resources/Baked/Rules.txt',import.meta.url),'utf8'),host);
@@ -17,8 +18,11 @@ for(const scenario of ['town','siege','battle',...missions]) {
     assert.deepEqual(Array.from(setup.indoors,u=>[u.id,u.kind]),waiting.map(u=>[u.id,u.kind]));
     let frame;
     for(let n=0;n<20;n++) {frame=game.tick(.05);reference.update(.05);}
-    const visible=reference.units.filter(u=>!u.hidden && reference.seenAt(Math.floor(u.x),Math.floor(u.z)));
+    const inSight=reference.units.filter(u=>!u.hidden && reference.seenAt(Math.floor(u.x),Math.floor(u.z)));
+    const visible=inSight.filter(u=>!isShip(u.kind)),ships=inSight.filter(u=>isShip(u.kind));
     assert.equal(frame.people.length,visible.length);
+    assert.deepEqual(Array.from(frame.ships,s=>s.name),ships.map(u=>u.name));
+    frame.ships.forEach((s,i)=>assert.ok(Math.abs(s.x-ships[i].x)<.0001&&Math.abs(s.z-ships[i].z)<.0001&&Math.abs(s.dir-ships[i].dir)<.0001));
     frame.people.forEach((u,i)=>assert.ok(Math.abs(u.x-visible[i].x)<.0001&&Math.abs(u.z-visible[i].z)<.0001));
     const save=game.save();
     game.start(scenario,save);
@@ -26,6 +30,7 @@ for(const scenario of ['town','siege','battle',...missions]) {
     assert.equal(loaded.stock,frame.stock);
     assert.equal(loaded.clock,frame.clock);
     assert.deepEqual(loaded.buildings,frame.buildings);
+    assert.deepEqual(loaded.ships,frame.ships);
   });
 }
 test('First Hearth construction, road and save',()=>{

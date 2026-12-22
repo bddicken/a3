@@ -10,13 +10,24 @@ namespace Acre
     sealed partial class Actors
     {
         Person exhibit,companion;
+        Vessel replica;
         Transform bench;
         float viewing;
         int stage;
         public string Performance=>exhibit?.clip?.name;
         public string Carrying=>exhibit?.cargo;
         public bool HasCompanion=>companion!=null;
-        public void ClearDisplay(){exhibit=companion=null;bench=null;viewing=0;}
+        public void ClearDisplay(){exhibit=companion=null;replica=null;bench=null;viewing=0;}
+        // A ship on the stand sails on the spot, with a breeze on her quarter.
+        public void Exhibit(string kind,Transform parent,int variant){
+            var e=new Hull{id=4,kind=kind,team=variant%2,dir=.74f,pace=Hulls[kind].speed,health=1,slide=-1,order="move"};
+            replica=Launch(e);
+            replica.t.SetParent(parent,false);
+            replica.t.localPosition=Vector3.zero;replica.t.localRotation=Quaternion.identity;
+            // (on the map she is shown by Sail, once the sea has placed her)
+            replica.t.gameObject.SetActive(true);
+            Turntable(1.4f,null);
+        }
         public Transform ReferenceBuilder(Transform parent,Bounds bounds){
             var e=new Entity{kind="builder",anim="idle",id=2,x=32,z=32};
             var a=companion=Create(e);
@@ -57,6 +68,13 @@ namespace Acre
         }
         public void Turntable(float dt,Simulation rules){
             if(companion!=null)Pose(companion,dt,0);
+            if(replica!=null&&replica.t){
+                Trim(replica,replica.state,dt);
+                // Her own heading is the turntable's, so her colours turn with her.
+                foreach(var f in replica.flags)f.localRotation=Quaternion.Euler(0,replica.state.dir*Mathf.Rad2Deg,0)*f.rotation;
+                foreach(var a in replica.hands)Stand(replica,a,dt,0);
+                return;
+            }
             if(exhibit==null||!exhibit.t||!exhibit.t.gameObject.activeInHierarchy)return;
             viewing+=dt;
             if(exhibit.drake!=null){
@@ -100,7 +118,7 @@ namespace Acre
             var pair=key.Split(':');if(pair.Length!=2)return;
             string kind=pair[1];
             bool person=pair[0]=="person";
-            bool winged=kind=="dragon"||kind=="hatchling";
+            bool winged=kind=="dragon"||kind=="hatchling",ship=Actors.IsShip(kind);
             bool changing=displayed!=key;
             if(!gallery){
                 gallery=Workshop.Node("Map room",transform,Vector3.zero);
@@ -119,7 +137,8 @@ namespace Acre
             // motion. Wings have to be posed before the bounds are measured.
             carousel.localPosition=Vector3.zero;
             carousel.localRotation=Quaternion.identity;
-            if(person||kind=="catapult"||kind=="ram"||winged||kind=="egg")
+            if(ship)actors.Exhibit(kind,mount,variant);
+            else if(person||kind=="catapult"||kind=="ram"||winged||kind=="egg")
                 actors.Display(kind,mount,variant,rules);
             else if(pair[0]=="plot")FieldStudy(mount,kind);
             else{
@@ -136,6 +155,7 @@ namespace Acre
                         var pos=gears[i].at;
                         var wheel=gearsAt[i]=Workshop.Node("Wheel",mount,new Vector3(pos[0],pos[1],-pos[2]));
                         Workshop.Show(wheel,model.parts["wheel"+i]);
+                        if(gears[i].aim)wheel.localRotation=Quaternion.Euler(0,152,0);
                     }
                 }
             }
@@ -146,8 +166,8 @@ namespace Acre
             if(desk.figure&&(pair[0]=="building"||tree))b.Encapsulate(DisplayBounds(actors.ReferenceBuilder(mount,b)));
             // Keep room for an animated feather, a raised weapon, and the
             // controls below. A rider's wings pass through a wider arc.
-            float width=winged?6.08f:person?4.96f:5.414f;
-            float height=person?4.053f:winged?4.12f:4.52f;
+            float width=winged?6.08f:person?4.96f:ship?6.37f:5.414f;
+            float height=person?4.053f:winged?4.12f:ship?4.83f:4.52f;
             float scale=Mathf.Min(height/Mathf.Max(.01f,b.size.y),width/Mathf.Max(.01f,b.size.x,b.size.z));
             if(walkLibrary)measuredSize=b.size*scale;
             mount.localScale=Vector3.one*scale;
@@ -184,13 +204,13 @@ namespace Acre
         Transform modelMount;
         void Browse(int step){desk.browse+=step;paintAt=0;}
         void CenterModel(){
-            bool winged=displayed=="other:dragon"||displayed=="other:hatchling";
+            bool winged=displayed=="other:dragon"||displayed=="other:hatchling",ship=Actors.IsShip(displayed.Substring(displayed.IndexOf(':')+1));
             bool sample=displayed.StartsWith("piece:ground_",StringComparison.Ordinal)||
                 displayed.StartsWith("plot:",StringComparison.Ordinal);
             orbitDistance=1;pan=Vector2.zero;
-            azimuth=winged?.737f:displayed=="person:horse"?.937f:.458f;
+            azimuth=winged?.737f:ship||displayed=="person:horse"?.937f:.458f;
             elevation=displayed.StartsWith("person:",StringComparison.Ordinal)?.142f:
-                winged?.298f:sample?.737f:.372f;
+                winged?.298f:ship?.267f:sample?.737f:.372f;
         }
         void PanModel(Vector2 delta){
             float height=2*12.37f*orbitDistance*Mathf.Tan(.5f*view.fieldOfView*Mathf.Deg2Rad);
@@ -222,7 +242,7 @@ namespace Acre
             if(!pausedDisplay){
                 displayTime+=dt;
                 actors.Turntable(dt,rules);
-                if(gears!=null)for(int i=0;i<gears.Length;i++)Actors.Spin(gearsAt[i],gears[i],dt,displayTime);
+                if(gears!=null)for(int i=0;i<gears.Length;i++)if(!gears[i].aim)Actors.Spin(gearsAt[i],gears[i],dt,displayTime);
             }
             if(desk.spin&&!pausedDisplay&&!orbit&&!panning)azimuth+=dt*.152f;
             if(desk.backdrop==1)DrawBorder();

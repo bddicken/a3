@@ -147,5 +147,13 @@ body.army #bt-orders.none { display: none; }
 #bt-orders:not(.flying) [data-group='Flight'],
 #bt-orders.flying :is([data-group='Ranks'], [data-group='Squads']) { display: none; }
 #bt-orders.flying .btns { justify-content: space-between; }
+/* ships: no ranks to keep and nobody to join, but a shore to land on and a yard to go home to */
+#bt-orders:not(.afloat) [data-group='Sea'],
+#bt-orders.afloat :is([data-group='Ranks'], [data-group='Squads']) { display: none; }
+#bt-orders.afloat [data-group='Flight'] { display: block; }
+#bt-orders.afloat [data-order='roost'] { display: none; }
+#bt-orders.afloat .btns { justify-content: space-between; }
+#bt-orders.afloat .bt-btn { width: 62px; }
+#bt-orders.afloat .who { min-width: 196px; }
 #bt-orders.flying .bt-btn { width: 62px; }
 #bt-orders.flying .who { min-width: 132px; }

@@ -3,6 +3,7 @@
 import { BUILDINGS, RES_NAMES } from './world.js';
 import { bIcon, rIcon, uIcon } from './ui.js';
 import { STYLE } from './styles.js';
+import { HULLS } from './hulls.js';
 import { dressSign, ROPE_SCALE } from './ui-relief.js';
 import { loadingNow } from './loading.js';
 import { LEVELS, goalState } from './level-list.js';
@@ -25,6 +26,7 @@ const SKULL = '<svg class="laurel" viewBox="0 0 64 46" aria-hidden="true"><g fil
 const LOST = { store: 'The storehouse has burnt to the ground', army: 'Your last soldier has fallen', time: 'Time has run out', keep: 'The keep has fallen' };
 
 const $ = (id) => document.getElementById(id);
+const medal = (L) => `<small class="n${L.n.length}"><i>${L.n}</i></small>`; // the level's numeral
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 // `resumed`: the world was picked up from a save, and `saved` is what this kept with it (see `save` below).
@@ -39,7 +41,7 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
   let any = false; // is there anything to reset? (a game in progress, or a win)
   const stones = Object.values(LEVELS).map((L) => {
     // every level is open from the start; at the end of its stone is whether it has been beaten: a green seal with a tick, or an empty socket
-    const st = status(L), inner = `<small>${L.n}</small><span>${L.name}</span>`;
+    const st = status(L), inner = `${medal(L)}<span>${L.name}</span>`;
     const mark = st.won ? `<i class="mark won" title="Beaten">${TICK}</i>` : '<i class="mark" title="Not beaten yet"></i>';
     any ||= st.saved || st.won;
     // the level standing behind the menu begins where it is; another one loads its own valley
@@ -132,15 +134,15 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
   // --------------------------------------------------------------- goals ----
   const B = world.battle;
   const state = (g) => goalState(world, g);
-  const label = (g) => g.dragons ? 'Raise a dragon' : g.walled ? `${BUILDINGS[g.walled].short || BUILDINGS[g.walled].name} walled in` : g.fall ? g.name || `Their ${BUILDINGS[g.fall].name.toLowerCase()}` : g.engines ? 'Siege engines' :
+  const label = (g) => g.dragons ? 'Raise a dragon' : g.ships ? (g.of ? `${HULLS[g.of].name}${g.n > 1 ? 's' : ''} launched` : 'Ships launched') : g.landed ? `${RES_NAMES[g.landed]} by sea` : g.walled ? `${BUILDINGS[g.walled].short || BUILDINGS[g.walled].name} walled in` : g.fall ? g.name || `Their ${BUILDINGS[g.fall].name.toLowerCase()}` : g.engines ? 'Siege engines' :
     g.build ? BUILDINGS[g.build].short || BUILDINGS[g.build].name : g.road ? 'Roads' : g.muster ? g.name || 'Soldiers' : g.rout ? 'Raiders beaten' :
     g.camp != null ? B.camps[g.camp].name : g.waves ? 'Raids beaten off' : RES_NAMES[g.due != null ? world.rules.dues[g.due].res : g.make || g.stock];
-  const icon = (g) => g.dragons ? uIcon('dragon', P, 0) : g.walled ? bIcon('wall', P) : g.fall ? bIcon(g.fall, P) : g.engines ? bIcon('catapult', P) :
+  const icon = (g) => g.dragons ? uIcon('dragon', P, 0) : g.ships ? uIcon(g.of || 'cog', P, 0) : g.landed ? rIcon(g.landed, P) : g.walled ? bIcon('wall', P) : g.fall ? bIcon(g.fall, P) : g.engines ? bIcon('catapult', P) :
     g.build ? bIcon(g.build, P) : g.road ? bIcon('road', P) : g.muster ? uIcon(g.of ? g.of[0] : 'axeman', P, 0) : g.rout ? uIcon('militia', P, 1) :
     g.camp != null ? uIcon(B.camps[g.camp].kind || 'axeman', P, 1) : g.waves ? uIcon('axeman', P, 1) : rIcon(g.due != null ? world.rules.dues[g.due].res : g.make || g.stock, P);
 
   goalsEl.innerHTML = `<div class="wood">
-    <button class="head" title="${level.brief}">${level.n ? `<small>${level.n}</small>` : ''}<b>${level.name}</b><span class="tally"></span></button>
+    <button class="head" title="${level.brief}">${level.n ? medal(level) : ''}<b>${level.name}</b><span class="tally"></span></button>
     <ol>${level.goals.map((g, i) => `<li data-i="${i}"><span class="pic">${icon(g)}</span><span class="nm">${label(g)}</span><span class="st"></span></li>`).join('')}</ol>
     <p class="clock" hidden></p></div>`;
   $('hud').append(goalsEl); // with the rest of the HUD, so it hides and shows with it
@@ -169,7 +171,7 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
         <h1>Victory</h1>
         <p><b>${level.name}</b><span>${clock(world.time - t0)}</span></p>
         ${reckoning()}
-        ${nextLevel ? `<a class="begin btn-stone" href="${link(nextLevel)}" title="${nextLevel.brief}"><small>${nextLevel.n}</small><span>${nextLevel.name}</span><em>Next</em></a>` : `<p class="end">${level.end || 'The last of them is beaten, and the land is yours to keep.'}</p>`}
+        ${nextLevel ? `<a class="begin btn-stone" href="${link(nextLevel)}" title="${nextLevel.brief}">${medal(nextLevel)}<span>${nextLevel.name}</span><em>Next</em></a>` : `<p class="end">${level.end || 'The last of them is beaten, and the land is yours to keep.'}</p>`}
         <nav><button class="btn-stone" id="keep">Keep playing</button><a class="btn-stone" href="./">Menu</a></nav>
       </div></div>`;
     winEl.hidden = false;

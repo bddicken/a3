@@ -2293,7 +2293,7 @@ export function animateVillager(v, anim, carry, dt, speed, mats) {
   }
   // the tool keeps its own pitch in the world whatever the arm is doing
   t.toolX = (t.aim ?? 0.55) - t.shRx - t.elR - t.spineX;
-  v.j.tool.visible = !ARMS[carry] && !NO_TOOL[anim];
+  v.j.tool.visible = !v.bare && !ARMS[carry] && !NO_TOOL[anim];
   let showTool = v.j.tool.visible;
   if (v.toolAlt) { const alt = anim === 'dig'; v.toolAlt.visible = alt; if (alt) showTool = false; }
   if (v.toolMain && v.toolShown !== showTool) { v.toolShown = showTool; v.toolMain.scale.setScalar(showTool ? 1 : 0); v.toolMain.updateMatrix(); } // (its holder is a joint of the skinned body)

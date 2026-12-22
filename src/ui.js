@@ -4,6 +4,7 @@ import { BUILDINGS, BUILD_GROUPS, RES, RES_NAMES, RES_GROUPS, SOLDIERS, SOLDIER_
 import { STYLES, STYLE } from './styles.js';
 import { bIconHtml, rIconHtml, uIconHtml, eIconHtml } from './icons.js';
 import { STATS, ENGINES } from './battle.js';
+import { SHIPS, HULLS, isShip } from './hulls.js';
 import { CLUTCH, nestStage } from './dragons.js';
 import { SLIDERS } from './quality.js';
 
@@ -20,6 +21,12 @@ const SOLDIER_NOTES = {
   crossbowman: 'Slow, heavy shots that pierce armour',
   scout: 'Fast light rider: runs down archers',
   knight: 'Heavy rider: hits hardest on the charge',
+};
+// What each kind of ship is for, on its button in the shipyard.
+const SHIP_NOTES = {
+  cog: `Carries <b>${HULLS.cog.room} soldiers</b> or <b>${HULLS.cog.hold} goods</b>. No guns`,
+  cutter: `<b>Fast</b>: ${HULLS.cutter.guns.n} light guns a side`,
+  galleon: `<b>Slow, strong</b>: ${HULLS.galleon.guns.n} heavy guns a side`,
 };
 const glyph = (d, line) => `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${d}" ${line ? 'fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"' : 'fill="currentColor"'}/></svg>`;
 const STAT_GLYPHS = {
@@ -130,6 +137,8 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
   drawer($('helpbtn'), $('help'));
   // (where there are walls to lay, the card of controls says how)
   if (GROUPS.some(([, list]) => list.includes('wall'))) [...$('help').children].find((d) => /road/.test(d.textContent))?.insertAdjacentHTML('afterend', '<div><kbd>V</kbd> wall <small>(drag a run)</small></div>');
+  if (GROUPS.some(([, list]) => list.includes('shipyard'))) $('help').insertAdjacentHTML('beforeend',
+    '<div><kbd>L</kbd> put soldiers ashore</div><div><kbd>G</kbd> sail home for repairs</div>');
   if (GROUPS.some(([, list]) => list.includes('dragonfarm'))) $('help').insertAdjacentHTML('beforeend',
     '<div><kbd>Y</kbd> follow rider</div><div><kbd>G</kbd> fly home to heal</div>');
 
@@ -213,6 +222,7 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
       : tool === 'unroad' ? '<b>Remove road</b><span>Click a road, or drag along it, to take it up</span><span><kbd>Esc</kbd> done</span>'
       : BUILDINGS[tool].wall ? (planN ? `<b>${planErase ? 'Pull down' : BUILDINGS[tool].name}</b><span>${planN} ${planN === 1 ? 'tile' : 'tiles'}${planErase ? '' : ` · ${Object.entries(BUILDINGS[tool].cost).map(([r, n]) => `${planN * n} ${rName(r).toLowerCase()}`).join(', ')}`}</span><span>Let go to ${planErase ? 'pull it down' : 'lay it'}</span>`
         : `<b>${BUILDINGS[tool].name}</b><span>Drag from one end of the run to the other: straight, or slantwise</span><span><kbd>Shift</kbd> drag to pull wall down · <kbd>Esc</kbd> done</span>`)
+      : BUILDINGS[tool].pier ? `<b>${BUILDINGS[tool].name}</b><span>Close by the sea, with deep water for its jetty and its slipway</span><span><kbd>Esc</kbd> cancel</span>`
       : BUILDINGS[tool].ring ? `<b>${BUILDINGS[tool].name}</b><span>On open ground, or set into a wall of yours that is already there</span><span><kbd>Shift</kbd> place more · <kbd>Esc</kbd> cancel</span>`
       : `<b>${BUILDINGS[tool].name}</b>${BUILDINGS[tool].seam && world.seams ? `<span>It must stand on a seam of ${BUILDINGS[tool].seam}: the ${SEAM_LOOK[BUILDINGS[tool].seam]} ground in the hills, shown in gold</span>` : ''}<span><kbd>Shift</kbd> place more · <kbd>Esc</kbd> cancel</span>`);
   }
@@ -335,7 +345,8 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
     if (b.hp !== undefined && b.hp < world.maxHp(b) - 1) html += `<p class="warn">${WARN}<span>${world.time - (b.hitT || 0) < 12 ? 'Under attack' : 'Being mended'}: ${Math.max(0, Math.round((b.hp / world.maxHp(b)) * 100))}% of it stands.${b === world.store ? ' If the storehouse burns, the village is lost.' : ''}</span></p>`;
     if (b.team) {
       html += `<div class="state wait">The enemy's</div>`;
-      if (d.tower) html += kv('Its archers reach', `${Math.floor((d.shoot || { range: 9 }).range)} tiles`);
+      if (d.battery) html += kv('Its guns reach', `${Math.floor(d.shoot.range)} tiles`) + '<p class="note">They bear on ships alone. Soldiers who land beside it can take it from the shore.</p>';
+      else if (d.tower) html += kv('Its archers reach', `${Math.floor((d.shoot || { range: 9 }).range)} tiles`);
     } else if (b.state === 'site') {
       frac = b.progress;
       html += `<h3>Under construction</h3><div class="bar"><i></i></div>` + goods(Object.keys(d.cost), (r) => b.delivered[r], (r) => d.cost[r]);
@@ -346,8 +357,8 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
       }
     } else {
       const ins = d.in || [], outs = Object.keys(b.out);
-      if (d.accept && !d.engines && !d.nest) html += `<h3>${b.type === 'inn' ? 'Larder' : 'In stock'}</h3>` + goods(d.accept, (r) => b.inp[r]);
-      if (ins.length || outs.length) {
+      if (d.accept && !d.engines && !d.nest && !d.ships && !d.quay) html += `<h3>${b.type === 'inn' ? 'Larder' : 'In stock'}</h3>` + goods(d.accept, (r) => b.inp[r]);
+      if ((ins.length || outs.length) && !d.ships) {
         html += '<div class="flow">' +
           (ins.length ? `<div class="slot"><h3>Needs</h3>${goods(ins, (r) => b.inp[r])}</div>${ARROW}` : '') +
           (outs.length ? `<div class="slot"><h3>${ins.length ? 'Makes' : 'Ready'}</h3>${goods(outs, (r) => b.out[r])}</div>` : '') + '</div>';
@@ -379,7 +390,7 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
             step(r, 1, '+', 'Ask for one more (Shift: five)', n >= MAX_ORDER) + '</div>';
         }).join('') + '</div><p class="note">Whatever is asked for is made and supplied first.</p>';
       }
-      if (d.tower && d.shoot) html += kv('Its archers reach', `${Math.floor(d.shoot.range)} tiles`);
+      if (d.tower && d.shoot) html += kv(d.battery ? 'Its guns reach' : 'Its archers reach', `${Math.floor(d.shoot.range)} tiles`);
       if (d.ring || d.keep) html += kv('Strength', `${Math.round(b.hp ?? world.maxHp(b))} / ${world.maxHp(b)}`);
       if (d.tax) {
         frac = b.work / d.tax;
@@ -443,6 +454,28 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
           }).join('') + '</div>' + (b.making && !b.work ? '<button class="send" data-act="engine" data-arg="">Call it off</button>' : '');
         }
       }
+      if (d.ships) {
+        // the shipyard: one hull on the slip at a time, brought her planks and iron as an engine is
+        const job = SHIPS[b.making], short = job && Object.keys(world.engineLacks(b)).length > 0;
+        if (job) {
+          const need = Object.values(job.cost).reduce((a, n) => a + n, 0), got = Object.entries(job.cost).reduce((a, [r, n]) => a + Math.min(b.inp[r] || 0, n), 0);
+          frac = 0.4 * (got / need) + 0.6 * (b.work / job.time);
+          html += `<h3>Building a ${job.name.toLowerCase()}</h3>` + goods(Object.keys(job.cost), (r) => Math.min(b.inp[r], job.cost[r]), (r) => job.cost[r]) +
+            `<div class="bar"><i></i></div><div class="state${short ? ' wait' : ' ok'}">${short ? `Waiting for ${Object.keys(world.engineLacks(b)).map((r) => icon(r)).join('')}` : b.staffed ? 'She is on the slip' : 'Waiting for the shipwright'}</div>`;
+        }
+        html += '<h3>Ships</h3><div class="acts">' + Object.entries(SHIPS).map(([k, e]) => {
+          const kit = Object.entries(e.cost).map(([r, n]) => `<span class="ico${!job && free(r) + (b.inp[r] || 0) < n ? ' lack' : ''}" title="${n} ${rName(r).toLowerCase()}"><b>${n}</b>${rIcon(r, P)}</span>`).join('');
+          return `<button class="act soldier engine ship" data-act="ship" data-arg="${k}" title="Lay down a ${e.name.toLowerCase()}: ${e.time} seconds' work once the timber is here" ${job ? 'disabled' : ''}>${uIcon(k, P, 0)}<span class="nm"><span>${e.name}</span><span class="use">${SHIP_NOTES[k]}</span></span><span class="kit">${kit}</span></button>`;
+        }).join('') + '</div>' + (job && !b.work ? '<button class="send" data-act="ship" data-arg="">Call it off</button>' : '');
+        const landed = Object.keys(b.out).filter((r) => b.out[r] > 0);
+        if (landed.length) html += '<h3>Landed on the jetty</h3>' + goods(landed, (r) => b.out[r]);
+        html += '<p class="note">Ships that lie by it are repaired.</p>';
+      }
+      if (d.quay) {
+        const here = Object.keys(b.inp).filter((r) => b.inp[r] > 0);
+        html += here.length ? '<h3>Waiting for a ship</h3><div class="grid">' + here.map((r) => good(r, b.inp[r])).join('') + '</div>' : '<div class="state wait">Nothing is waiting here yet</div>';
+        html += '<p class="note">Choose a cog, then click here: she carries the goods home, and comes back for more.</p>';
+      }
       if (d.trade) {
         const opts = (sel) => RES.filter((r) => r !== 'horse').map((r) => `<option value="${r}"${r === sel ? ' selected' : ''}>${rName(r)}</option>`).join('');
         const ok = free(trade.give) >= 10 && trade.give !== trade.get;
@@ -492,6 +525,7 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
     else if (act === 'recruit') world.recruit(selected, arg);
     else if (act === 'trade') world.trade(selected, trade.give, trade.get);
     else if (act === 'engine') world.buildEngine(selected, arg);
+    else if (act === 'ship') world.buildShip(selected, arg);
     else if (act === 'dragon') world.raiseDragon(selected, arg === 'raise');
     renderInfo();
   });
@@ -531,7 +565,8 @@ export function initUI({ world, onTool, onTime, onUnitScale, onSpeed, onGraphics
     update() {
       paintStock();
       paintCosts();
-      const own = world.units.filter((u) => !u.dead && u.team !== 1); // the enemy's men are not ours to count
+      const own = world.units.filter((u) => !u.dead && u.team !== 1 && !isShip(u.kind)); // the enemy's men are not ours to count
+      for (const u of world.units) if (!u.team && u.aboard) for (const g of u.aboard) own.push(...g.units.map(() => ({ kind: g.kind }))); // (and those at sea are)
       const count = (f) => own.filter(f).length;
       const carriers = count((u) => u.kind === 'carrier'), builders = count((u) => u.kind === 'builder'), soldiers = count((u) => SOLDIER_KINDS.includes(u.kind) || !!ENGINES[u.kind] || STATS[u.kind]?.flying);
       const chip = (k, name, n) => `<span class="chip" title="${name}">${uIcon(k, P)}<b>${n}</b></span>`;

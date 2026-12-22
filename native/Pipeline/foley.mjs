@@ -7,14 +7,14 @@ const tau=2*Math.PI;
 const alpha=hz=>1-Math.exp(-tau*hz/Hz);
 const fade=(t,n)=>ease(t/n);
 const samples=t=>Math.round(Hz*t);
-function layer(y,x,at,volume,pitch=1){
+export function layer(y,x,at,volume,pitch=1){
   const off=samples(at);
   for(let i=Math.max(0,-off),u=i*pitch;i+off<y.length&&u<x.length-1;i++,u+=pitch){
     const j=Math.floor(u);
     y[i+off]+=volume*(x[j]+(x[j+1]-x[j])*(u-j));
   }
 }
-function finish(y,peak=.85){
+export function finish(y,peak=.85){
   let high=0;
   for(let i=0;i<y.length;i++){
     y[i]=Math.tanh(y[i])*fade(y.length-i,.041*Hz)*fade(i,.001*Hz);
@@ -23,7 +23,7 @@ function finish(y,peak=.85){
   for(let i=0;i<y.length;i++)y[i]*=peak/high;
   return y;
 }
-function lowNoise(rng){
+export function lowNoise(rng){
   let a=0,b=0;
   return (freq,rumble)=>{
     a+=((2*rng()-1)-a)*alpha(freq);
@@ -31,7 +31,7 @@ function lowNoise(rng){
     return a-b;
   };
 }
-function swish(rng,large){
+export function swish(rng,large){
   const dur=large?.797:.35,air=lowNoise(rng),edge=lowNoise(rng),low=lowNoise(rng);
   const y=new Float32Array(samples(dur));
   let angle=0;
@@ -46,7 +46,7 @@ function swish(rng,large){
   }
   return y;
 }
-function impact(rng,size,brittle=false){
+export function impact(rng,size,brittle=false){
   const dur=size>1?1.37:.77;
   const y=new Float32Array(samples(dur));
   const air=lowNoise(rng);

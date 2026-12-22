@@ -44,8 +44,25 @@ namespace Acre
         public bool active,turned,afloat,timed,quiet;
         public float x,y,z,ox,oz,elapsed,deadT,atk,hurt,block,release,rot,scale,growth,dir,hp,progress,health;
         public Place station;
+        public Pier pier;
+        public string[] goods;
+        public string making;
+        public float work,aim;
     }
     [Serializable] public class Place { public string kind; public float x,z; }
+    // A jetty from the shore (0) to its head (1), and the head of a slipway.
+    [Serializable] public class Pier { public float x0,z0,x1,z1,dir,sx,sz;public bool slip; }
+    // `slide` is how far down the slip she has come, and less than nothing once
+    // she is afloat. `plank` is the side that lies to the shore.
+    [Serializable] public class Hull {
+        public string kind,name,order;
+        public int id,team,squad,plank;
+        public float x,z,dir,pace,helm,health,deadT,slide,reach,arc;
+        public float[] course;
+        public bool moored;
+        public Entity[] crew;
+        public string[] goods;
+    }
     [Serializable] public class Land {
         public Entity[] trees,rocks,fields,rubble,scorch;
         public int[] road,seen;
@@ -53,8 +70,8 @@ namespace Acre
         public bool Known(int i)=>seen.Length==0||seen[i]>0;
     }
     [Serializable] public class Detail { public bool trade; public string name,desc,status,contents; public Entry[] actions; }
-    [Serializable] public class Squad { public string kind,name;public int id,count,cols,target;public float x,z;public bool canHitAir; }
-    [Serializable] public class Shot { public float x0,z0,x1,z1,t,dur,arc,h0,flyY;public int team,from,target;public string kind; }
+    [Serializable] public class Squad { public string kind,name;public int id,count,cols,target;public float x,z;public bool canHitAir,canHitShips,canHitLand; }
+    [Serializable] public class Shot { public float x0,z0,x1,z1,t,dur,arc,h0,h1,flyY;public int team,from,target;public string kind; }
     [Serializable] public class Cue {
         public string name;
         public float x,z,gain,delay;
@@ -72,6 +89,7 @@ namespace Acre
         public int population,kills,losses;
         public Land land;
         public Entity[] buildings,people,impacts,timber;
+        public Hull[] ships;
         public Detail info;
         public Entry[] goals,stores;
         public string timer;
@@ -130,6 +148,8 @@ namespace Acre
         public Entity Portrait(float t,int stage=0)=>JsonUtility.FromJson<Entity>(
             Eval("JSON.stringify(acre.portrait("+t.ToString("0.######",CultureInfo.InvariantCulture)+","+stage+"))"));
         public string InterfaceState(int selected)=>Eval("JSON.stringify(acre.interfaceState("+selected+"))");
+        public Pier Berth(string key,int x,int z)=>JsonUtility.FromJson<Pier>(
+            Eval($"JSON.stringify(acre.berth(({Quote(key)}).text,{x},{z}))"));
         public Vector3 Destination(float x,float z,bool flight)=>JsonUtility.FromJson<Vector3>(
             Eval(FormattableString.Invariant($"JSON.stringify(acre.destination({x:R},{z:R},{(flight?1:0)}))")));
         public bool Send(Order order)=>Eval("acre.command("+JsonUtility.ToJson(order)+")")=="true";

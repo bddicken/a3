@@ -12,9 +12,11 @@
 //   { waves: n }             so many raids beaten off
 //   { due: i }               the i-th of the goods the level's rules call for, handed over (world.rules.dues)
 //   { walled: type }         a finished building of that kind standing inside a closed ring of walls
-//   { fall: type, name }     every building of that kind the enemy has, broken down (called `name` among the goals)
+//   { fall: type, name, n }  every building of that kind the enemy has, broken down (called `name` among the goals; `n` of them, if more than one)
 //   { dragons: n }           riders raised from eggs at a Dragon Farm
 //   { engines: n }           siege engines built at the siege workshop
+//   { ships: n, of }         ships launched from a shipyard (`of`: only this kind)
+//   { landed: good, n }      so many of a good brought home by sea and put ashore at a shipyard
 // A level may also have a `deadline` (seconds of play, and `late`, what to say when it has passed), and `march: true`
 // where there is no village to build, only soldiers to command. `cam` is where the camera starts, `menuCam` the
 // view behind the title menu.
@@ -133,6 +135,22 @@ export const LEVELS = {
     menuCam: { tx: 18.6, tz: 42.2, yaw: 0.43, pitch: 0.548, dist: 34 },
     goals: [{ dragons: 1 }, { fall: 'dragonfarm', name: 'Burn the red nest' }, { camp: 0 }, { fall: 'keep', name: 'Ember Keep' }],
   },
+  // ---- the sea
+  15: {
+    id: 15, n: 'XV', name: 'The Iron Isle', scenario: 'level15',
+    brief: "There is no iron here at home:\nit lies on an isle across the foam.\nBuild a shipyard, launch a cog,\nand fetch twelve iron by chart and log.\nTwo corsair cutters hunt the sound:\narm your own and run them aground.\nThen land your soldiers at Corsair Cove\nand turn them out of their treasure trove.",
+    cam: { tx: 25, tz: 44, yaw: 0.36, pitch: 0.6, dist: 40 },
+    menuCam: { tx: 28, tz: 41, yaw: 0.8, pitch: 0.46, dist: 46 },
+    goals: [{ build: 'shipyard' }, { ships: 1, of: 'cog' }, { landed: 'iron', n: 12 }, { camp: 0 }, { camp: 1 }],
+  },
+  16: {
+    id: 16, n: 'XVI', name: 'The Red Admiral', scenario: 'level16',
+    end: "The Admiral's flag is down, and the whole sound is yours.",
+    brief: "Red sails come over from the eastern shore,\nwhere the Admiral fits out more and more.\nLaunch a galleon, five guns a side,\nand break his fleet upon the tide.\nHis batteries out-range all ships at sea:\nland soldiers behind them, and silence all three.\nBurn his shipyard, breach the wall,\nand see that the Admiral's keep shall fall.",
+    cam: { tx: 17, tz: 42, yaw: 0.4, pitch: 0.58, dist: 42 },
+    menuCam: { tx: 19, tz: 40, yaw: 0.8, pitch: 0.44, dist: 46 },
+    goals: [{ ships: 1, of: 'galleon' }, { camp: 0 }, { fall: 'battery', n: 3, name: 'Shore batteries' }, { fall: 'shipyard', name: 'The red shipyard' }, { fall: 'keep', name: "The Admiral's keep" }],
+  },
 };
 
 // How a goal stands in a world: { done, busy (begun but not finished), count (what to show beside it) }.
@@ -149,6 +167,7 @@ export function goalState(world, g) {
   }
   if (g.fall) {
     const left = world.buildings.filter((b) => b.type === g.fall && b.team === 1), b = left[0];
+    if (g.n) return count(g.n - left.length, g.n);
     return { done: !left.length, busy: !!b && (b.hp ?? world.maxHp(b)) < world.maxHp(b), count: b && b.hp != null && b.hp < world.maxHp(b) ? `${Math.round((1 - b.hp / world.maxHp(b)) * 100)}%` : '' };
   }
   if (g.dragons) {
@@ -160,6 +179,11 @@ export function goalState(world, g) {
     const n = world.engines || 0;
     return { done: n >= g.engines, busy: n > 0 || world.buildings.some((b) => b.making), count: `${Math.min(n, g.engines)}/${g.engines}` };
   }
+  if (g.ships) {
+    const n = g.of ? world.launched?.[g.of] || 0 : world.ships || 0;
+    return { done: n >= g.ships, busy: n > 0 || world.buildings.some((b) => !b.team && b.def.ships && b.making && (!g.of || b.making === g.of)), count: g.ships > 1 ? `${Math.min(n, g.ships)}/${g.ships}` : '' };
+  }
+  if (g.landed) return count(world.landed?.[g.landed] || 0, g.n);
   if (g.rout) {
     const all = B?.foes0 || 0, left = B ? B.alive(1) : 0;
     return { done: all > 0 && !left, busy: left < all, count: `${all - left}/${all}` };

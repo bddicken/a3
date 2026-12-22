@@ -5,15 +5,17 @@ namespace Acre
 {
     public sealed partial class Village
     {
-        // Preserve the map bearing and lens while orbiting a rider. The
-        // unbounded camera belongs to the shot, not to the saved mission.
+        // Preserve the map bearing and lens while orbiting a rider or a ship.
+        // The unbounded camera belongs to the shot, not to the saved mission.
         int tracking=-1;
         CameraStart beforeFlight;
         float offset,bearing,lead,flightZoom;
         static float Wrap(float a)=>Mathf.Atan2(Mathf.Sin(a),Mathf.Cos(a));
+        Entity Quarry(int squad)=>Array.Find(frame.people,e=>e.squad==squad&&e.kind=="dragon"&&e.anim!="die")
+            ??Mark(Array.Find(frame.ships,s=>s.squad==squad&&s.deadT<=0));
         void Track(int squad){
             if(tracking==squad){Release();return;}
-            var rider=Array.Find(frame.people,e=>e.squad==squad&&e.kind=="dragon"&&e.anim!="die");
+            var rider=Quarry(squad);
             if(rider==null)return;
             tracking=squad;
             beforeFlight??=new CameraStart{yaw=goal.yaw,pitch=goal.pitch,dist=goal.dist};
@@ -39,8 +41,7 @@ namespace Acre
         void Follow(float dt){
             float h=0;
             if(tracking>=0){
-                var rider=squads.Count==1&&squads[0]==tracking?
-                    Array.Find(frame.people,e=>e.squad==tracking&&e.kind=="dragon"&&e.anim!="die"):null;
+                var rider=squads.Count==1&&squads[0]==tracking?Quarry(tracking):null;
                 if(rider==null)Release();
                 else{
                     // A broadside view keeps both ends of a breath in frame.

@@ -12,12 +12,14 @@ import { mulberry32 } from './noise.js';
 import { stationModel } from './stations.js';
 import { dragonMesh } from './dragon/mesh.js';
 import { campModel } from './camp.js';
+import { shipOnShow } from './fleet/show.js';
+import { HULLS } from './hulls.js';
 
 // The bench that goes with each workshop pose, and how far back from it the worker stands (metres).
 const BENCH = { forge: ['anvil', 0.56], saw: ['sawhorse', 0.5], cleave: ['block', 0.52], knead: ['table', 0.5], scrape: ['frame', 0.46], stoke: ['crucible', 0.56], scoop: ['sacks', 0.5] };
 
 export const GROUPS = [
-  ['B', 'Buildings'], ['V', 'Villagers'], ['D', 'Dragons'], ['T', 'Trees'], ['R', 'Rocks'], ['G', 'Ground cover & crops'],
+  ['B', 'Buildings'], ['V', 'Villagers'], ['D', 'Dragons'], ['S', 'Ships'], ['T', 'Trees'], ['R', 'Rocks'], ['G', 'Ground cover & crops'],
   ['P', 'Props'], ['C', 'Carried goods'], ['E', 'Terrain & roads'], ['M', 'Surface materials'],
 ];
 
@@ -56,6 +58,23 @@ function villager(kind, name, note) {
           animateVillager(v, st.anim, st.anim === 'pickup' && v.actT < 0.5 && v.lastAnim === 'pickup' ? null : st.carry, dt, st.anim === 'run' ? 0.65 : 0.36, c.mats);
         },
       };
+    },
+  };
+}
+
+// A ship out of the water, standing on her keel, with a breeze in her sails.
+function ship(kind, note) {
+  return {
+    name: HULLS[kind].name, note,
+    build(c) {
+      const { object, sails, colours } = shipOnShow(kind, 0, c.mats);
+      object.position.y = -new THREE.Box3().setFromObject(object).min.y;
+      let t = 0;
+      return { object, animate(dt) {
+        t += dt;
+        for (const s of sails) s.scale.z = 0.95 + 0.07 * Math.sin(t * 1.7) + 0.04 * Math.sin(t * 4.3);
+        for (const f of colours) f.rotation.y = 1.9 + 0.12 * Math.sin(t * 1.3);
+      } };
     },
   };
 }
@@ -176,11 +195,18 @@ const LIST = [
   ['B-38', { name: 'Catapult', note: 'A siege engine: throws stones at walls and towers from beyond the reach of their archers', build: (c) => obj(engineModel('catapult'), c) }],
   ['B-39', { name: 'Battering Ram', note: 'A siege engine: a roofed ram on wheels, for gates', build: (c) => obj(engineModel('ram'), c) }],
   ['B-41', { name: 'Dragon Farm', note: 'A fire-warmed hatching basket, a tack room and a lookout for the groom', build: (c) => obj(buildingModel('dragonfarm'), c) }],
+  ['B-42', { name: 'Shipyard', note: 'Boarded hall on a stone footing with a saw floor beside it; the jetty and the slipway are laid out to suit the shore', build: (c) => obj(buildingModel('shipyard'), c) }],
+  ['B-43', { name: 'Shore Battery', note: 'Round stone redoubt with a breastwork, and two guns on a bed that turns to follow a ship', build: (c) => obj(buildingModel('battery'), c) }],
+  ['B-44', { name: 'Quay', note: 'A stone landing with a crane over the water, and a roof to keep the goods of an island dry', build: (c) => obj(buildingModel('quay'), c) }],
   // ---- dragons
   ['D-01', { name: 'Dragon Rider', note: 'Ocean scales and copper wings under a blue pennon', build: () => dragonMesh() }],
   ['D-02', { name: 'The Red Rider', note: 'The scarred, broken-horned guardian of Ember Keep', build: () => dragonMesh(1) }],
   ['D-03', { name: 'Hatchling', note: 'A young dragon exercising its wings', build: () => dragonMesh(0, 'hatchling') }],
   ['D-04', { name: 'Dragon Egg', note: 'Heat seeps through the crack in a gilded eggshell', build: () => dragonMesh(0, 'egg') }],
+  // ---- ships
+  ['S-01', ship('cog', 'A round-bellied carrier: sixteen soldiers on her deck, or twelve loads of goods on her hatch')],
+  ['S-02', ship('cutter', 'Small, narrow and quick, with two light guns a side')],
+  ['S-03', ship('galleon', 'The largest thing afloat: two decks, three masts and five heavy guns a side')],
   // ---- villagers
   ['V-01', villager('carrier', 'Carrier', 'Hooded serf who hauls goods between buildings')],
   ['V-02', villager('builder', 'Builder', 'Straw hat and mallet; lays roads and raises buildings')],

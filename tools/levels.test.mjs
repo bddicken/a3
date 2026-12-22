@@ -1,4 +1,4 @@
-// Levels III to X: that each one can be made and played, and that what they add to the game (seams of ore, raids,
+// Levels III to XVI: that each one can be made and played, and that what they add to the game (seams of ore, raids,
 // watchtowers, defeat) does what it says. Run with: node --test tools/
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,12 +6,22 @@ import { World, BUILDINGS, SEAMS, N } from '../src/world.js';
 import { SCENARIOS } from '../src/levels.js';
 import { saveText, loadText } from '../src/save.js';
 import { LEVELS as LEVEL_LIST } from '../src/level-list.js';
+import { HULLS } from '../src/hulls.js';
+import { strand, voyage } from '../src/sea.js';
 
 const make = (level, opts = {}) => new World(11, { scenario: `level${level}`, fog: false, ...opts });
 const run = (w, seconds, until = () => false) => { for (let t = 0; t < seconds && !until(); t += 0.05) { w.update(0.05); w.events.length = 0; } };
 const LEVELS = Object.keys(SCENARIOS).map((k) => +k.slice(5));
+// Where a ship of ours lies at a level's shipyard (at the first place that will take one, if it has still to be built),
+// and where ships of either side would put people ashore who are bound for a place.
+const berth = (w) => {
+  let yard = w.buildings.find((b) => b.def.ships && !b.team);
+  for (let i = 0; i < N * N && !yard; i++) if (w.canPlace('shipyard', i % N, (i / N) | 0)) yard = w.found('shipyard', i % N, (i / N) | 0);
+  return yard?.pier?.berth;
+};
+const landing = (w, from, x, z, side = 0) => from && strand(w, from, x, z, HULLS.cog.clear, { side, bounds: w.battle.bounds });
 
-test('there are twelve of them, III to XIV', () => assert.deepEqual(LEVELS, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]));
+test('there are fourteen of them, III to XVI', () => assert.deepEqual(LEVELS, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]));
 
 // (level XIII once asked for a siege workshop that its building menu did not offer)
 test('whatever a level asks to have built is on its building menu', () => {
@@ -37,10 +47,14 @@ for (const L of LEVELS) {
     const w = make(L), B = w.battle;
     for (const b of w.buildings) assert.ok(!b.def.wall || w.wallLinks(b.x, b.z, b.team || 0), `a piece of wall by itself at ${b.x},${b.z}`);
     for (const b of w.buildings) for (let dz = 0; dz < b.h; dz++) for (let dx = 0; dx < b.w; dx++) assert.ok(w.ground[w.idx(b.x + dx, b.z + dz)] < 2, `${b.type} at ${b.x},${b.z}`);
-    for (const u of w.units) assert.ok(w.ground[w.idx(Math.floor(u.x), Math.floor(u.z))] < 2, `${u.kind} at ${u.x.toFixed(1)},${u.z.toFixed(1)}`);
+    for (const u of w.units) assert.ok(HULLS[u.kind] ? w.ground[w.idx(Math.floor(u.x), Math.floor(u.z))] === 2 : w.ground[w.idx(Math.floor(u.x), Math.floor(u.z))] < 2, `${u.kind} at ${u.x.toFixed(1)},${u.z.toFixed(1)}`);
     if (!B) return;
     const home = w.store ? [w.store.ex, w.store.ez] : [Math.floor(w.centre.x), Math.floor(w.centre.z)];
-    const from = [...B.camps.map((c) => [c.x, c.z, c.name]), ...(w._raidPlan || []).flatMap((r) => [r, ...(r.also || [])]).map((r) => [...r.from, 'a raid'])];
+    const plan = (w._raidPlan || []).flatMap((r) => [r, ...(r.also || [])]), lie = w.battle.camps.some((c) => c.afloat) && berth(w);
+    // (over the water: what ships of theirs set out for they can land at, and what we have to go for can be landed at too)
+    for (const r of plan) if (r.ships) assert.ok(landing(w, { x: r.from[0], z: r.from[1] }, home[0], home[1], 1), `no way over the water for a raid from ${r.from}`);
+    if (lie) for (const c of B.camps) assert.ok(c.afloat ? voyage(w, lie.x, lie.z, c.x, c.z, HULLS.galleon.clear) : landing(w, lie, c.x, c.z, 1), `no way over the water to ${c.name}`); // (up from the beach by his own gates: they have to be broken in for anybody else)
+    const from = [...B.camps.filter(() => !lie).map((c) => [c.x, c.z, c.name]), ...plan.filter((r) => !r.ships).map((r) => [...r.from, 'a raid'])];
     w.side = 1; // (the enemy's own steps: his gates stand open to him)
     for (const [x, z, name] of from) {
       const p = B.openNear(x, z);
@@ -139,7 +153,8 @@ test('what lies out in the country is found by the first soldiers to reach it, a
   for (const L of LEVELS) {
     const w = make(L, { raids: [] }), B = w.battle, finds = w.script?.finds || [];
     const home = w.store ? [w.store.ex, w.store.ez] : [Math.floor(w.centre.x), Math.floor(w.centre.z)];
-    for (const f of finds) assert.ok(w.findPath(home[0], home[1], Math.floor(f.x), Math.floor(f.z), true, B.margin), `level ${L}: no way to the find at ${f.x},${f.z}`);
+    const lie = B?.camps.some((c) => c.afloat) && berth(w);
+    for (const f of finds) assert.ok(lie ? voyage(w, lie.x, lie.z, f.x, f.z, HULLS.cog.clear) || landing(w, lie, f.x, f.z) : w.findPath(home[0], home[1], Math.floor(f.x), Math.floor(f.z), true, B.margin), `level ${L}: no way to the find at ${f.x},${f.z}`);
     for (const p of w.props) if (!p.afloat) assert.ok(w.ground[w.idx(p.x, p.z)] < 2, `level ${L}: ${p.kind} at ${p.x},${p.z}`);
   }
   const w = make(3, { raids: [] }), f = w.script.finds[0], iron = w.stock.iron, s = w.battle.squads.find((q) => q.team === 0);

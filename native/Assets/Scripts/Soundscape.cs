@@ -66,7 +66,7 @@ namespace Acre
         float RandomBetween(float a,float b)=>Mathf.Lerp(a,b,(float)rng.NextDouble());
         void Silence(){
             foreach(var v in pool)if(v!=null){v.audio.Stop();v.until=0;}
-            if(wind){wind.volume=0;sea.volume=0;}
+            if(wind){wind.volume=0;sea.volume=0;wash.volume=0;}
             foreach(var e in sounds.Values)e.last=-100;
             lastSpeech=-100;duck=0;
         }
@@ -75,7 +75,7 @@ namespace Acre
             ear=camera;
             buildings.Clear();fieldAt=time;birdAt=time+.84f;talkAt=time+1.377f;
             violence=0;standDown=0;outcome=-2;engaged=false;
-            voyage=scenario=="level14";
+            voyage=scenario is "level14" or "level15" or "level16";
             if(ending)ending.Stop();
         }
         public void Listen(CameraStart camera){ear=camera;}
@@ -85,8 +85,9 @@ namespace Acre
             foreach(var hit in f.impacts){
                 switch(hit.kind){
                     case "smash":case "yell":case "breath":case "death":case "batter":case "block":case "hit":
+                    case "cannon":case "crash":case "sink":
                         standDown=time+6.4f;
-                        violence=Mathf.Min(1,violence+(hit.kind=="hit"||hit.kind=="block"?.12f:.56f));
+                        violence=Mathf.Min(1,violence+(hit.kind=="hit"||hit.kind=="block"?.12f:hit.kind=="cannon"?.23f:.56f));
                         break;
                 }
             }
@@ -95,7 +96,7 @@ namespace Acre
         void Place(string key,float x,float z,float amount,float delay=0){
             if(muted||ear==null||amount<=0)return;
             float dx=x-ear.tx,dz=z-ear.tz,d2=dx*dx+dz*dz;
-            bool far=key=="roar"||key=="blast"||key=="ram"||key=="collapse"||key=="breath"||key=="hatch";
+            bool far=key is "roar" or "blast" or "ram" or "collapse" or "breath" or "hatch" or "cannon" or "founder" or "launch";
             float range=(7.15f+ear.dist*.363f)*(far?1.79f:1);
             float near=1/(1+3.55f*d2/(range*range));
             // At parade distance individual footsteps merge into the background.
@@ -119,6 +120,7 @@ namespace Acre
             "knock"=>.136f, "thunk"=>.141f, "clash"=>.158f, "axe"=>.191f,
             "bow"=>.138f, "bolt"=>.143f, "fire"=>.137f, "stone"=>.146f, "fracture"=>.123f,
             "collapse"=>.353f, "blast"=>.372f, "boulder"=>.349f, "ram"=>.334f,
+            "cannon"=>.327f, "splinter"=>.283f, "plume"=>.194f, "launch"=>.318f, "founder"=>.346f, "timbers"=>.117f, "canvas"=>.156f,
             "skirmish"=>.181f, "cheers"=>.231f, "roar"=>.368f, "hatch"=>.358f, "breath"=>.427f,
             "voice.yes"=>.208f, "fanfare"=>.198f, "bell"=>.178f, "click"=>.119f,
             "crickets"=>.063f, "chirp"=>.133f, "gull"=>.121f, "owl"=>.139f,
@@ -129,6 +131,7 @@ namespace Acre
             "haggling"=>3.31f,"toast"=>3.658f,"fire"=>.74f,"chatter"=>1.831f,"collapse"=>.307f,"anvil"=>.287f,
             "voice.oof.deep" or "voice.oof"=>1.147f,"canter"=>.082f,"tread"=>.112f,"march"=>.112f,
             "parry"=>.186f,"buckler"=>.176f,"mail"=>.146f,"strike"=>.126f,"smith"=>.291f,"drop"=>.373f,"door"=>.381f,"oink"=>.789f,
+            "cannon"=>.043f,"splinter"=>.081f,"plume"=>.094f,"launch"=>1.4f,"founder"=>.9f,"timbers"=>.83f,"canvas"=>.41f,
             "swing"=>.235f,"clash"=>.143f,"thunk"=>.167f,"bow"=>.18f,"cheers"=>2,_=>.117f
         };
         void Trigger(string key,float gain,float pan,float near,float delay,bool direct){

@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import {spectrum} from './spectrum.mjs';
 import {spume} from './spume.mjs';
+import {breakerScript} from './breaker.mjs';
 import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../Assets/Resources/Baked/',import.meta.url));
 const input=process.argv[2]+'/Resources/PackageManager/BuiltInPackages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/';
@@ -24,6 +25,7 @@ fs.writeFileSync(root+'Enamel.shader',shader);
 fs.writeFileSync(root+'Billows.bytes',spectrum());
 fs.writeFileSync(root+'Spume.bytes',spume());
 fs.copyFileSync(new URL('./breaker.hlsl',import.meta.url),root+'Breaker.hlsl');
+fs.writeFileSync(new URL('../Assets/Scripts/Breaker.cs',import.meta.url),breakerScript());
 const src=fileURLToPath(new URL('../../public/textures/',import.meta.url));
 for(const file of fs.readdirSync(src)) if(file.endsWith('.jpg')&&!file.includes('_arm_')) fs.copyFileSync(src+file,root+file);
 // Alpha is a material tag in these opaque meshes. Grey-green foliage and
@@ -274,6 +276,7 @@ data=`
 float4 _AcreSky;  // daylight, honey light, lantern strength, scene luminance
 float4 _AcreSun;  // direction to key light, climate
 float4 _AcreKey;
+${fs.readFileSync(new URL('./wake.hlsl',import.meta.url),'utf8')}
 ${fs.readFileSync(new URL('./breaker.hlsl',import.meta.url),'utf8')}
 ${fs.readFileSync(new URL('./tide.hlsl',import.meta.url),'utf8')}
 ${fs.readFileSync(new URL('./country.hlsl',import.meta.url),'utf8')}

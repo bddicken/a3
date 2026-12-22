@@ -67,6 +67,11 @@ Shader "Acre/Flourish" {
                     float ripple=cloudNoise(p*7.31);
                     float shore=abs(length(p)-.806+.12*(ripple-.5));
                     a*=(1-smoothstep(.013,.075,shore))*(.297+.662*ripple);
+                } else if(s>7.5) {
+                    // The light of a gun, thinning out towards whatever it
+                    // falls on. The sea would cut it off in a straight line.
+                    float room=LinearEyeDepth(LoadCameraDepth(i.p.xy),_ZBufferParams)-i.p.w;
+                    a*=disk*disk*disk*smoothstep(0,2.4,room);
                 } else {
                     float h=p.y*.5+.5;
                     float2 q=p*float2(2.8,2.14)+float2(phase,-_Time.y*4.2);

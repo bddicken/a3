@@ -254,7 +254,8 @@ namespace Acre
                         Shot("challenge.png");Click(false);aiming=false;break;
                     case 78:
                         Require(attacked.Count==1&&frame.squads.Any(s=>squads.Contains(s.id)&&attacked.Contains(s.target)),"mark the attack target");
-                        Debug.Log("Acre controls passed");Application.Quit();break;
+                        check=100;break;
+                    default:CheckFleet(check-1,Require,selector=>Press(selector));break;
                 }
             }catch(Exception error){Debug.LogException(error);Application.Quit(1);}
         }

@@ -13,6 +13,9 @@
 // be tuned by playing it thousands of times.
 
 import { DRAGON, flightHeight, flyDragon, raidDragon, roostDragon } from './dragons.js';
+import { HULLS, WRECK, offHull } from './hulls.js';
+import { ballFalls, battery, captain, climb, crew, fendOff, fitOut, founder, guardShip, mend, refit, sailShip, struck } from './ships.js';
+import { offshore } from './sea.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -38,8 +41,14 @@ export const STATS = {
     ranged: { range: 19, min: 4.5, period: 7.5, at: 0.55, power: 1150, speed: 8.5, kind: 'stone', siege: true } },
   ram: { name: 'Battering Ram', hp: 12, att: 0, def: 3, engine: 1, proof: 0.25, speed: 0.72, period: 2.4, at: 0.62, reach: 1.0, batter: 560 },
   dragon: DRAGON,
+  ...HULLS,
 };
-export const canAttack = (kind, foe) => !STATS[foe].flying || (!!STATS[kind].ranged && !STATS[kind].engine);
+// (a ship's guns cannot be pointed at the sky, and there is no getting at a ship with a sword)
+export const canAttack = (kind, foe) => {
+  const st = STATS[kind], fs = STATS[foe];
+  if (st.naval) return !!st.guns && !fs.flying;
+  return (!fs.flying && !fs.naval) || (!!st.ranged && !st.engine);
+};
 export const ENGINES = { catapult: { name: 'Catapult', cost: { plank: 12, iron: 2 }, time: 75 }, ram: { name: 'Battering Ram', cost: { plank: 10, iron: 2 }, time: 60 } };
 export const TEAMS = [
   { name: 'Blue', color: '#2c5fd0', dark: '#1d3f8c', trim: '#f2d24a' },
@@ -146,6 +155,7 @@ export class Battle {
       dead: false, deadT: 0, think: this.rng() * 0.3, attackers: 0, charge: false, pace: 0, food: 1,
     });
     if (st.flying) Object.assign(u, { flyY: flightHeight(this.w, u), bank: 0, cool: 0 });
+    if (st.naval) Object.assign(u, fitOut(this.w, u));
     s.units.push(u);
     return u;
   }
@@ -217,7 +227,7 @@ export class Battle {
     this.live = this.w.units.filter((u) => u.squad && !u.dead);
     return wave;
   }
-  waveLeft(id) { let n = 0; for (const s of this.squads) if (s.wave === id) n += s.units.length; return n; }
+  waveLeft(id) { let n = 0; for (const s of this.squads) if (s.wave === id) n += s.units.length + crew(s.units[0]); return n; }
   wavesBeaten() { let n = 0; for (const w of this.waves) if (!this.waveLeft(w.id)) n++; return n; }
 
   // The nearest ground to a point that can be stood on.
@@ -312,7 +322,8 @@ export class Battle {
   }
 
   move(s, x, z, dir) {
-    const p = this.destFor(x, z, STATS[s.kind].flying);
+    const st = STATS[s.kind], p = st.naval ? offshore(this.w, x, z, st.clear, s.units[0], Infinity, this.bounds) : this.destFor(x, z, st.flying);
+    if (!p || s.order === 'launch') return;
     const d = Math.hypot(p.x - s.cx, p.z - s.cz);
     s.dest = { x: p.x, z: p.z, dir: dir ?? (d > 0.5 ? Math.atan2(p.x - s.cx, p.z - s.cz) : s.dir) };
     s.order = 'move'; s.target = null; s.melee = false; s.prey = null;
@@ -321,14 +332,14 @@ export class Battle {
   }
 
   attack(s, target, storm = false) {
-    if (!target || target.team === s.team || !target.units.length || !canAttack(s.kind, target.kind)) return;
+    if (!target || target.team === s.team || !target.units.length || !canAttack(s.kind, target.kind) || s.order === 'launch') return;
     s.order = storm ? 'charge' : 'attack'; s.target = target; s.dest = null; s.prey = null; s.resume = null;
     s.x = s.cx; s.z = s.cz;
   }
 
   // Go at a building of the other side's (or a piece of their wall) until it is down.
   raze(s, b) {
-    if (!b || b.state === 'gone' || (b.team || 0) === s.team) return;
+    if (!b || b.state === 'gone' || (b.team || 0) === s.team || (STATS[s.kind].naval && !STATS[s.kind].guns) || s.order === 'launch') return;
     s.order = 'raze'; s.prey = b; s.target = null; s.dest = null; s.melee = false; s.resume = null; s.byT = 0;
     s.x = s.cx; s.z = s.cz;
   }
@@ -420,11 +431,12 @@ export class Battle {
   }
 
   halt(s) {
+    if (s.order === 'launch') return; // (nobody can stop a ship half way down the slip)
     s.order = 'hold'; s.target = null; s.dest = null; s.melee = false; s.prey = null;
     s.x = s.cx; s.z = s.cz;
   }
 
-  roost(s) { return !!STATS[s.kind].flying && roostDragon(this, s); }
+  roost(s) { return STATS[s.kind].naval ? refit(this, s) : !!STATS[s.kind].flying && roostDragon(this, s); }
 
   // Wider and shallower, or narrower and deeper.
   setCols(s, cols) { s.cols = clamp(cols | 0, 1, Math.max(1, s.units.length)); }
@@ -443,7 +455,7 @@ export class Battle {
 
   // One of the squad is stood down: the last man of the rear rank hands in his arms and goes home. Not while
   // they are fighting. A squad that loses its last man leaves the field with him.
-  canDismiss(s) { return !STATS[s.kind].flying && s.units.length > 0 && !s.melee && !s.units.some((u) => u.foe && !u.foe.dead); }
+  canDismiss(s) { return !STATS[s.kind].flying && !STATS[s.kind].naval && s.units.length > 0 && !s.melee && !s.units.some((u) => u.foe && !u.foe.dead); }
   dismiss(s) {
     if (!this.canDismiss(s)) return false;
     const u = s.units.pop(), i = this.w.units.indexOf(u);
@@ -457,7 +469,7 @@ export class Battle {
   // Two squads of the same kind fall in together: the men of `b` go over to `a`, which keeps its ground and its
   // orders, and widens its front so that the squad they make is still no more than three ranks deep.
   link(a, b) {
-    if (a === b || a.team !== b.team || a.kind !== b.kind || STATS[a.kind].flying || !a.units.length || !b.units.length) return false;
+    if (a === b || a.team !== b.team || a.kind !== b.kind || STATS[a.kind].flying || STATS[a.kind].naval || !a.units.length || !b.units.length) return false;
     for (const u of b.units) { u.squad = a; a.units.push(u); }
     a.cols = clamp(Math.max(a.cols, b.cols, Math.ceil(a.units.length / 3)), 1, a.units.length);
     a.size = Math.max(a.size || 0, a.units.length);
@@ -466,7 +478,7 @@ export class Battle {
   }
 
   squadOf(u) { return u && !u.dead ? u.squad : null; }
-  alive(team) { let n = 0; for (const s of this.squads) if (s.team === team) n += s.units.length; return n; }
+  alive(team) { let n = 0; for (const s of this.squads) if (s.team === team) n += s.units.length + crew(s.units[0]); return n; }
 
   // ------------------------------------------------------------- update ----
 
@@ -499,7 +511,7 @@ export class Battle {
     // the fallen are cleared away almost at once
     for (let i = this.w.units.length - 1; i >= 0; i--) {
       const u = this.w.units[i];
-      if (u.dead && u.deadT > FALLEN.gone) { this.w.units.splice(i, 1); (this.w.removed ||= []).push(u.id); }
+      if (u.dead && u.deadT > (STATS[u.kind]?.naval ? WRECK : FALLEN.gone)) { this.w.units.splice(i, 1); (this.w.removed ||= []).push(u.id); }
     }
     if (this.skirmish) {
       if (this.cheer > 0) this.cheer -= dt;
@@ -508,7 +520,7 @@ export class Battle {
       else if (this.foes0 && !this.quiet) {
         // the last of the enemy (for now, at least) is down: a cheer goes up, and the soldiers stand easy
         this.quiet = true; this.cleared = this.time; this.cheer = 6;
-        for (const s of this.squads) { if (s.order === 'raze' && s.prey && s.prey.state !== 'gone') continue; const back = s.stand; this.halt(s); s.stand = back; } // (but whoever is breaking a wall down goes on with it)
+        for (const s of this.squads) { if (STATS[s.kind].naval || s.order === 'board' || (s.order === 'raze' && s.prey && s.prey.state !== 'gone')) continue; const back = s.stand; this.halt(s); s.stand = back; } // (but whoever is breaking a wall down goes on with it)
         this.fx.push({ type: 'won' });
       }
       // a level may be lost with the last soldier (see the level's rules)
@@ -536,7 +548,8 @@ export class Battle {
       else if (this.skirmish) { s.think = 0.5 + this.rng() * 0.3; this.thinkGuard(s); }
     }
 
-    if (st.flying) return; // both steering and the rider's attack are handled in flyDragon
+    if (st.flying || st.naval) return; // both steering and the rider's attack are handled in flyDragon (a ship's in sailShip)
+    if (s.order === 'board') { s.x = s.cx; s.z = s.cz; s.melee = false; return; } // (each makes his own way down to the beach: see climb)
     let tx = s.x, tz = s.z, faceTo = null, storm = false;
     if ((s.order === 'attack' || s.order === 'charge') && this.breakIn(s, dt)) return;
     if (s.order === 'attack' || s.order === 'charge') {
@@ -553,6 +566,7 @@ export class Battle {
           const want = st.ranged.range * 0.8;
           s.melee = false;
           if (d > want) { tx = t.cx; tz = t.cz; } else { tx = s.x; tz = s.z; }
+          if (d > want && STATS[t.kind].naval) { const p = this.openNear(tx, tz, 12); tx = p.x; tz = p.z; if (!this.canReach(s, tx, tz)) { tx = s.x; tz = s.z; } } // (at a ship: from the nearest of the shore to her)
           faceTo = Math.atan2(t.cx - s.cx, t.cz - s.cz);
         } else {
           const was = s.melee;
@@ -620,6 +634,7 @@ export class Battle {
       if (s.home && !this.inside(s, o)) continue; // (nor out at their own gate: they hold their walls until somebody is through them)
       const d = Math.hypot(o.cx - s.cx, o.cz - s.cz);
       if (d > within) continue;
+      if (STATS[o.kind].naval && !STATS[s.kind].naval && !STATS[s.kind].flying && d > STATS[s.kind].ranged.range) continue; // (nobody on foot goes after a ship: they shoot if she comes near)
       const v = d + (score ? score(o, d) : 0);
       if (v < bd) { bd = v; best = o; }
     }
@@ -628,7 +643,7 @@ export class Battle {
 
   // Can one of a camp's own squads get at an enemy without going out through a gate of its own side's?
   inside(s, o) {
-    if (STATS[s.kind].flying || STATS[o.kind].flying || !this.walled()) return true;
+    if (STATS[s.kind].flying || STATS[o.kind].flying || STATS[s.kind].naval || STATS[o.kind].naval || !this.walled()) return true;
     const c = s.in;
     if (c && c.o === o && c.t > this.time) return c.ok;
     const ok = this.canReach(s, o.cx, o.cz, 9); // (reckoned with every gate shut, their own and the other side's: side 9 is nobody's)
@@ -648,6 +663,7 @@ export class Battle {
   // The enemy commander: hold until provoked or the wait is up, then pick sensible fights.
   thinkAI(s) {
     const st = STATS[s.kind];
+    if (st.naval) return captain(this, s);
     if (st.engine) return this.thinkEngine(s);
     if (s.raid) return this.thinkRaid(s);
     // (laying a siege: nobody under the towers is gone for, and nobody goes under them, while the engines are at work)
@@ -809,6 +825,7 @@ export class Battle {
   // takes up again the ground it was told to hold. (Archers shoot from where they stand as it is.)
   thinkGuard(s) {
     const st = STATS[s.kind];
+    if (st.naval) return guardShip(this, s);
     if (s.order !== 'hold') return;
     const near = st.ranged || st.engine ? null : this.nearestSquad(s, 5.5);
     // (and not one who is on the far side of a wall: nobody opens the gate of their own accord)
@@ -861,13 +878,15 @@ export class Battle {
   towers(dt) {
     for (const b of this.w.buildings) {
       if (!b.def.tower || b.state !== 'done') continue;
+      if (b.def.battery) { battery(this, b, dt); continue; }
       if ((b.shotT = (b.shotT ?? 1) - dt) > 0) continue;
       const T = b.def.shoot || TOWER, mine = b.team || 0;
       let foe = null, fd = T.range;
       for (const o of this.live) {
         if (o.team === mine || o.dead) continue;
         const d = Math.hypot(o.x - b.cx, o.z - b.cz);
-        if (d < fd) { fd = d; foe = o; }
+        if (STATS[o.kind].naval && foe) continue; // (a ship only when there is nobody else to shoot at)
+        if (d < fd || (foe && STATS[foe.kind].naval && d < T.range)) { fd = d; foe = o; }
       }
       if (!foe) { b.shotT = 0.35; continue; }
       b.shotT = T.period * (0.85 + this.rng() * 0.3);
@@ -888,6 +907,7 @@ export class Battle {
     if ((this.restT = (this.restT || 0) + dt) < 1) return;
     this.restT -= 1;
     for (const s of this.squads) {
+      if (STATS[s.kind].naval) { if (s.units.length) mend(this, s); continue; }
       const easy = s.order === 'hold' && !s.melee && !this.nearestSquad(s, STATS[s.kind].flying ? DRAGON.ranged.airRange : 9);
       const nest = STATS[s.kind].flying && this.w.buildings.some((b) => b.def.nest && b.state === 'done' && (b.team || 0) === s.team && Math.hypot(s.cx - b.cx, s.cz - b.cz) < 7);
       // (by the fire of a camp they have taken, ours mend three times as fast: somewhere to fall back to between fights)
@@ -944,6 +964,7 @@ export class Battle {
     const s = u.squad, st = STATS[u.kind];
     u.hurt = Math.max(0, u.hurt - dt); u.block = Math.max(0, u.block - dt);
     if (st.flying) return flyDragon(this, u, dt);
+    if (st.naval) return sailShip(this, u, dt);
     if (this.over) {
       u.foe = null; u.pace = 0;
       u.anim = this.over.winner === u.team ? 'cheer' : 'idle';
@@ -983,6 +1004,7 @@ export class Battle {
       return;
     }
     if (s.order === 'raze' && s.prey && s.prey.state !== 'gone' && this.batter(u, s.prey, dt)) return;
+    if (s.order === 'board') return climb(this, u, dt);
     u.atk = 0; u.charge = false;
     // back to the ranks
     const i = s.units.indexOf(u), p = this.slot(s, i);
@@ -1028,7 +1050,7 @@ export class Battle {
     if (this.paths && !this.w.walkable(Math.floor(p.x), Math.floor(p.z))) return false;
     const ru = bodyOf(STATS[u.kind]);
     for (const o of this.live) {
-      if (o === u || o.dead || STATS[o.kind].flying) continue;
+      if (o === u || o.dead || STATS[o.kind].flying || STATS[o.kind].naval) continue;
       const dx = o.x - p.x, dz = o.z - p.z, r = ru + bodyOf(STATS[o.kind]) - 0.04;
       if (dx * dx + dz * dz < r * r) return false;
     }
@@ -1071,6 +1093,7 @@ export class Battle {
       const a = live[i], ra = bodyOf(STATS[a.kind]);
       for (let j = i + 1; j < live.length; j++) {
         const b = live[j];
+        if (STATS[a.kind].naval || STATS[b.kind].naval) continue; // (see fendOff)
         if (a.flyY != null || b.flyY != null) {
           if (a.flyY == null || b.flyY == null) continue;
           // Give other fliers wing room. Their shadows never push a soldier.
@@ -1112,8 +1135,9 @@ export class Battle {
       }
     }
     // nobody is jostled into the river or through a wall
-    if (this.paths) for (const u of live) { if (u.flyY != null) continue; w.side = u.team; if ((!w.walkable(Math.floor(u.x), Math.floor(u.z)) && w.walkable(Math.floor(u.px), Math.floor(u.pz))) || this.squeezes(u.px, u.pz, u.x, u.z)) { u.x = u.px; u.z = u.pz; } }
+    if (this.paths) for (const u of live) { if (u.flyY != null || STATS[u.kind].naval) continue; w.side = u.team; if ((!w.walkable(Math.floor(u.x), Math.floor(u.z)) && w.walkable(Math.floor(u.px), Math.floor(u.pz))) || this.squeezes(u.px, u.pz, u.x, u.z)) { u.x = u.px; u.z = u.pz; } }
     w.side = 0;
+    fendOff(this, dt);
   }
 
   // How exposed the defender is to a blow from where the attacker stands: front, flank or rear.
@@ -1124,7 +1148,7 @@ export class Battle {
 
   // A blow lands if a throw beats the odds: attack against armour, swung by where it comes from.
   strike(u, foe) {
-    if (foe.dead || STATS[foe.kind].flying) return;
+    if (foe.dead || STATS[foe.kind].flying || STATS[foe.kind].naval) return;
     const st = STATS[u.kind], fs = STATS[foe.kind];
     const d = Math.hypot(foe.x - u.x, foe.z - u.z);
     if (d > this.reach(u, foe) + 0.3) return; // they stepped away
@@ -1149,7 +1173,8 @@ export class Battle {
 
   wound(foe, by, knock, how, damage = 1) {
     foe.hp = Math.max(0, foe.hp - damage);
-    if (foe.flyY != null) knock = 0;
+    if (STATS[foe.kind].naval) struck(this, foe);
+    if (foe.flyY != null || STATS[foe.kind].naval) knock = 0;
     foe.hurt = 0.5;
     const dx = foe.x - by.x, dz = foe.z - by.z, d = Math.hypot(dx, dz) || 1;
     if (knock && (!this.paths || (this.w.walkable(Math.floor(foe.x + (dx / d) * knock), Math.floor(foe.z + (dz / d) * knock)) && !this.squeezes(foe.x, foe.z, foe.x + (dx / d) * knock, foe.z + (dz / d) * knock)))) { foe.x += (dx / d) * knock; foe.z += (dz / d) * knock; }
@@ -1163,6 +1188,7 @@ export class Battle {
       if (i >= 0) s.units.splice(i, 1);
       s.cols = Math.max(1, Math.min(s.cols, s.units.length));
       this.losses[foe.team]++;
+      if (STATS[foe.kind].naval) { founder(this, foe); return; }
       this.fx.push({ type: 'death', x: foe.x, z: foe.z, flyY: foe.flyY, kind: foe.kind, team: foe.team, how });
     } else this.fx.push({ type: 'hit', x: foe.x, z: foe.z, flyY: foe.flyY, kind: foe.kind, how });
   }
@@ -1184,18 +1210,19 @@ export class Battle {
       a.t += dt;
       if (a.t < a.dur) continue;
       this.shots.splice(i, 1);
+      if (a.kind === 'ball') { ballFalls(this, a); continue; }
       if (a.kind === 'stone') {
         // a catapult's stone comes down: on the wall it was thrown at (if that still stands), and on anybody standing where it lands
         if (a.prey && a.prey.state !== 'gone') this.w.hit(a.prey, a.dmg);
         this.fx.push({ type: 'smash', x: a.x1, z: a.z1, hit: !!a.prey, b: a.prey || null, dir: Math.atan2(a.x1 - a.x0, a.z1 - a.z0) });
-        for (const o of this.live) if (!o.dead && o.flyY == null && o.team !== a.team && Math.hypot(o.x - a.x1, o.z - a.z1) < 0.7 && this.rng() < 0.6) this.wound(o, a.by, 0.2, 'stone');
+        for (const o of this.live) if (!o.dead && o.flyY == null && !STATS[o.kind].naval && o.team !== a.team && Math.hypot(o.x - a.x1, o.z - a.z1) < 0.7 && this.rng() < 0.6) this.wound(o, a.by, 0.2, 'stone');
         continue;
       }
       if (a.dud) { this.fx.push({ type: 'stuck', x: a.x1, z: a.z1, kind: a.kind, dir: Math.atan2(a.x1 - a.x0, a.z1 - a.z0), quiet: true }); continue; }
       let hit = null, hd = a.flyY == null ? 0.4 : 1.18;
       for (const o of this.live) {
         if (o.dead || o.team === a.team || (o.flyY == null) !== (a.flyY == null)) continue;
-        const d = Math.hypot(o.x - a.x1, o.z - a.z1, o.flyY == null ? 0 : o.flyY - a.flyY) - (STATS[o.kind].mounted ? 0.15 : 0);
+        const d = STATS[o.kind].naval ? offHull(o, a.x1, a.z1) : Math.hypot(o.x - a.x1, o.z - a.z1, o.flyY == null ? 0 : o.flyY - a.flyY) - (STATS[o.kind].mounted ? 0.15 : 0);
         if (d < hd) { hd = d; hit = o; }
       }
       if (!hit) { if (a.flyY == null) this.fx.push({ type: 'stuck', x: a.x1, z: a.z1, kind: a.kind, dir: Math.atan2(a.x1 - a.x0, a.z1 - a.z0) }); continue; }

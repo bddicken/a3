@@ -12,15 +12,16 @@ if [[ "${ACRE_VERIFY_LIBRARY:-0}" == 1 ]]; then set -- "$@" -acreLibrary; fi
 if [[ "${ACRE_TIMINGS:-0}" == 1 ]]; then set -- "$@" -acreTimings; fi
 "$app" -screen-fullscreen 0 -screen-width "${WIDTH:-1440}" -screen-height "${HEIGHT:-900}" -logFile "$out/player.log" "$@"
 if grep -E 'Exception:|Shader error|Failed to load|^Error:|Acre interface error|Acre verification' "$out/player.log"; then exit 1; fi
-for name in town battle siege level{1..14}; do grep -q "Acre ready • $name •" "$out/player.log" || exit 1; done
+for name in town battle siege level{1..16}; do grep -q "Acre ready • $name •" "$out/player.log" || exit 1; done
 for image in overview market figure keep lake night army knight ship campaign hearth plan blackkeep siege gate menu recruit clash; do test -s "$out/$image.png"; done
-grep -E 'Acre (overview|performance|battle)' "$out/player.log"
+grep -E 'Acre (overview|performance|battle|sea)' "$out/player.log"
 if [[ "${ACRE_VERIFY_SOUND:-0}" == 1 ]]; then grep -q 'Acre mixed sound verified' "$out/player.log"; fi
 if [[ "${ACRE_VERIFY_LIBRARY:-0}" == 1 ]]; then grep -q 'Acre library passed' "$out/player.log"; fi
 grep -q 'Acre pointers ready' "$out/player.log"
 grep -q 'Acre gesture routing passed' "$out/player.log"
 grep -q 'Acre controls passed' "$out/player.log"
-for image in orders progress settings gallery oak courser logging basket castle green vesper moon studio rival smith shell chick wyrm ruby stores market-orders campaign army overview hearth recruit nest brood flight dive march challenge; do test -s "$out/$image.png.ui.png"; done
+grep -q 'Acre fleet passed' "$out/player.log"
+for image in orders progress settings gallery oak courser logging basket castle green vesper moon studio rival smith shell chick wyrm ruby stores market-orders campaign army overview hearth recruit nest brood flight dive march challenge yard-plan shipyard helm flagship aboard laden cog galleon; do test -s "$out/$image.png.ui.png"; done
 clang -framework Cocoa -fobjc-arc native/Mac/Compose.m -o native/Logs/Compose
 native/Logs/Compose "$out"/*.png.ui.png
 if [[ "${ACRE_VERIFY_WIND:-0}" == 1 ]]; then

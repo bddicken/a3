@@ -17,7 +17,10 @@ namespace Acre
             public int frames,team,variant;
             public float x,z,dist,pitch,yaw,lift,day,advance,rate;
             public float dx,dz,turn,zoom,tilt,rise,riseStart,riseEnd;
-            public bool automatic,front;
+            // `on`: carry on in the world the take before this one left.
+            public bool automatic,front,on;
+            // Ships shown as chosen, with their marks on the water.
+            public int[] chosen;
             public float phase,turnModel;
         }
         [Serializable] sealed class Film {
@@ -27,7 +30,7 @@ namespace Acre
         }
 #pragma warning restore CS0649
         Film film;
-        int takeIndex,filmTick,followId,workId;
+        int takeIndex,filmTick,followId,sailId,workId;
         bool FilmStart(){
             var path=Option("-acreFilm");
             if(capture==null||path==null)return false;
@@ -46,7 +49,7 @@ namespace Acre
             var t=film.takes[takeIndex];
             if(!ValidName(t.map)||string.IsNullOrEmpty(t.name)||Path.GetFileName(t.name)!=t.name)
                 throw new InvalidDataException("Invalid camera take");
-            if(scenario!=t.map||t.automatic||t.advance>0||!string.IsNullOrEmpty(t.build)||t.demolish!=0||t.orders?.Length>0)Load(t.map);
+            if(scenario!=t.map||!t.on&&(t.automatic||t.advance>0||!string.IsNullOrEmpty(t.build)||t.demolish!=0||t.orders?.Length>0))Load(t.map);
             filmTick=-Math.Max(film.warmup,5);
             if(t.automatic)Army("auto");
             actors.SkipEffects=true;
@@ -63,12 +66,17 @@ namespace Acre
             }
             for(float left=t.advance;left>.00001f;left-=.1f)Step(Mathf.Min(.1f,left));
             actors.SkipEffects=false;
+            squads.Clear();if(t.chosen!=null)squads.AddRange(t.chosen);
             focusLift=t.lift;day=t.day;sky.SetTime(day);speed=t.rate;
-            followId=string.IsNullOrEmpty(t.follow)?-1:frame.people.First(e=>e.kind==t.follow&&e.team==t.team).id;
+            // Ships are followed by `variant`, the first of the kind being 0.
+            bool sails=Actors.IsShip(t.follow);
+            sailId=sails?frame.ships.Where(e=>e.kind==t.follow&&e.team==t.team).ElementAt(t.variant).id:-1;
+            followId=sails||string.IsNullOrEmpty(t.follow)?-1:frame.people.First(e=>e.kind==t.follow&&e.team==t.team).id;
             actors.PreviewTake(t.model,t.action,t.team,t.variant,t.x,t.z,t.turnModel,t.phase,t.item);
             soundTake?.Begin(Path.Combine(capture,t.name+".wav"));
             Debug.Log($"Acre take {t.name} at {frame.time:F3}");
         }
+        Vector3 lastHull;
         void PositionFilm(){
             var t=film.takes[takeIndex];
             if(filmTick>=Math.Max(1,t.frames)){
@@ -86,11 +94,15 @@ namespace Acre
             float u=Mathf.Clamp01((float)filmTick/Math.Max(1,t.frames-1));
             var actor=followId<0?null:Array.Find(frame.people,p=>p.id==followId);
             var anchor=actor!=null?actors.Position(actor,0):Vector3.zero;
+            var hull=sailId<0?null:Array.Find(frame.ships,s=>s.id==sailId);
+            if(hull!=null)anchor=new Vector3(hull.x,0,-hull.z);
+            else if(sailId>=0)anchor=lastHull;
+            lastHull=anchor;
             if(t.rise!=0)focusLift=t.lift+t.rise*Mathf.SmoothStep(0,1,Mathf.InverseLerp(t.riseStart,t.riseEnd>0?t.riseEnd:1,u));
             if(actor?.kind=="dragon")focusLift=t.lift+actor.flyY-Mathf.Max(0,map.Height(actor.x+t.x,actor.z+t.z));
             cam.tx=anchor.x+t.x+u*t.dx;
             cam.tz=-anchor.z+t.z+u*t.dz;
-            cam.yaw=t.yaw+u*t.turn+(actor!=null&&t.front?actor.dir:0);cam.pitch=t.pitch+u*t.tilt;cam.dist=t.dist+t.zoom*u;
+            cam.yaw=t.yaw+u*t.turn+(!t.front?0:actor!=null?actor.dir:hull!=null?hull.dir:0);cam.pitch=t.pitch+u*t.tilt;cam.dist=t.dist+t.zoom*u;
         }
         void RecordFilm(){
             var t=film.takes[takeIndex];

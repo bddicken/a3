@@ -9,6 +9,7 @@ import {decode,wav,Hz} from './wave.mjs';
 import {contacts} from './contacts.mjs';
 import {score} from './score.mjs';
 import {effects,weather} from './foley.mjs';
+import {bowWave,seafaring} from './seafaring.mjs';
 
 const work=mkdtempSync(join(tmpdir(),'acre-'));
 const folder=fileURLToPath(new URL('../Assets/Resources/Baked/Score/',import.meta.url));
@@ -41,6 +42,7 @@ function recordings(){
   }
   effects(library,add);
   contacts(work,library,add);
+  seafaring(library,add);
   for(const {takes} of Object.values(clips)){
     const average=takes.reduce((sum,t)=>sum+t.gain,0)/takes.length;
     for(const take of takes)take.gain=+Math.sqrt(take.gain/average).toFixed(4);
@@ -48,6 +50,7 @@ function recordings(){
   writeFileSync(folder+'Library.json',JSON.stringify({clips:Object.values(clips)}));
   wav(folder+'sea.wav',weather(true),2);
   wav(folder+'wind.wav',weather(false),2);
+  wav(folder+'wash.wav',bowWave(),2);
   console.log(Object.keys(clips).length,'effects,',Object.values(clips).reduce((n,a)=>n+a.takes.length,0),'takes');
 }
 try{

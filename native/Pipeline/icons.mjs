@@ -4,8 +4,9 @@ import {fileURLToPath} from 'node:url';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {crc32,deflateSync} from 'node:zlib';
 import {execFileSync} from 'node:child_process';
-import {Quaternion,Vector3} from 'three';
+import {Euler,Quaternion,Vector3} from 'three';
 import {BUILDINGS,RES,SOLDIERS} from '../../src/world.js';
+import {HULLS} from '../../src/hulls.js';
 import {catalogue} from './register.mjs';
 const dir=fileURLToPath(new URL('../Assets/Resources/Baked/',import.meta.url));
 mkdirSync(dir+'Icons',{recursive:true});
@@ -35,6 +36,17 @@ function paint(name,file=name){
     const a=Array.from({length:10},(_,j)=>buf.readFloatLE(poses+(10*i+j)*4));
     return {p:new Vector3(...a),q:new Quaternion(...a.slice(3)),scale:new Vector3(...a.slice(7))};
   });
+  // A ship is turned to show her side, under full sail with her colours
+  // streaming aft. Her yards, sails and flags each hang from a point of theirs.
+  const ship=model.rig&&new Quaternion().setFromEuler(new Euler(0,-.72,0));
+  const hung=(what,i)=>{
+    if(what==='wheel')return {at:model.spin[i].at};
+    if(what==='cloth')return {at:model.flags[i].at,turn:new Quaternion().setFromEuler(new Euler(0,1.9,0))};
+    if(what!=='yard'&&what!=='sail')return {at:[0,0,0]};
+    const {at,cut,turn,tilt,free}=model.rig[i],square=cut==='square';
+    return {at,belly:what==='sail'?.95:1,
+      turn:new Quaternion().setFromEuler(new Euler(0,turn+free*(square?.95:-.45),0)).multiply(new Quaternion().setFromEuler(new Euler(0,0,tilt)))};
+  };
   const tris=[];
   let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
   for(const part of model.entries){
@@ -42,12 +54,18 @@ function paint(name,file=name){
     const start=cursor;
     const stride=part.skin?44:32;
     cursor+=(stride+4)*count+4*indices;
-    if(label!=='main'&&!label.startsWith('wheel'))continue;
-    const [dx,dy,dz]=label==='main'?[0,0,0]:model.spin[+label.slice(5)].at;
+    const [,what,nth]=label.match(/^(main|wheel|yard|sail|cloth)(\d*)$/)||[];
+    if(!what)continue;
+    const {at:[dx,dy,dz],turn,belly=1}=hung(what,nth);
     const points=[];
     for(let i=0;i<count;i++){
       const p=start+i*stride,c=start+count*stride+i*4;
-      let x=buf.readFloatLE(p)+dx,y=buf.readFloatLE(p+4)+dy,z=-buf.readFloatLE(p+8)+dz;
+      const normal=new Vector3(buf.readFloatLE(p+12),buf.readFloatLE(p+16),-buf.readFloatLE(p+20));
+      const spot=new Vector3(buf.readFloatLE(p),buf.readFloatLE(p+4),-buf.readFloatLE(p+8)*belly);
+      if(turn){spot.applyQuaternion(turn);normal.applyQuaternion(turn);}
+      spot.add(new Vector3(dx,dy,dz));
+      if(ship){spot.applyQuaternion(ship);normal.applyQuaternion(ship);}
+      let {x,y,z}=spot;
       if(part.skin&&joints.length){
         const xyz=new Vector3();
         for(let k=0;k<4;k++){
@@ -59,7 +77,7 @@ function paint(name,file=name){
         x=xyz.x;y=xyz.y;z=-xyz.z;
       }
       const sx=part.skin?.948*x-.318*z:.887*x-.462*z,sy=part.skin?-y:-.901*y+.434*(.887*z+.462*x),depth=part.skin?.948*z+.318*x:.434*y+.901*(.887*z+.462*x);
-      const light=.73+.57*Math.max(-.38,-.46*buf.readFloatLE(p+12)+.79*buf.readFloatLE(p+16)-.4*buf.readFloatLE(p+20));
+      const light=.73+.57*Math.max(-.38,-.46*normal.x+.79*normal.y+.4*normal.z);
       const tint=palette[key]||[1,1,1];
       points.push([sx,sy,depth,...tint.map((m,j)=>Math.min(255,m*buf[c+j]*light*1.18))]);
       x0=Math.min(x0,sx);x1=Math.max(x1,sx);y0=Math.min(y0,sy);y1=Math.max(y1,sy);
@@ -105,6 +123,7 @@ function paint(name,file=name){
   png(file,size,result);
 }
 for(const team of [0,1])paint('dragon'+team,'folk_dragon'+team);
+for(const team of [0,1])for(const kind of Object.keys(HULLS))paint((team?'foe_':'')+kind,'folk_'+kind+team);
 for(const key of [...Object.keys(BUILDINGS),'catapult','ram','road',...RES.map(k=>'load_'+k)]){
   if(key==='load_horse')paint('folk_horse0',key);
   else paint(key);

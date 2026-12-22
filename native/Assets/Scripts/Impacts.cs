@@ -10,7 +10,7 @@ namespace Acre
     // follows the play clock including pause, fast forward and slow motion.
     sealed class Impacts
     {
-        enum Shape { Dust,Ember,Flash,Flake,Edge,Halo,Ring,Flame }
+        enum Shape { Dust,Ember,Flash,Flake,Edge,Halo,Ring,Flame,Glare }
         struct Fleck {
             public Shape shape;
             public Vector3 p,v,edge0,edge1;
@@ -52,7 +52,7 @@ namespace Acre
         void Emit(Shape shape,Vector3 p,Vector3 v,Color c,float size,float life,float drop=0,float drag=0,float aspect=1){
             int i=live<Capacity?live++:next++%Capacity;
             flecks[i]=new Fleck{shape=shape,p=p,v=v,color=c,life=life,size=size,drop=drop,drag=drag,aspect=aspect,
-                spin=Range(-14,14),start=Rand()*6.28f,limit=drop>0?map.Height(p.x,-p.z):0};
+                spin=Range(-14,14),start=Rand()*6.28f,limit=drop>0?Mathf.Max(0,map.Height(p.x,-p.z)):0};
         }
         public void Edge(Vector3 a,Vector3 b,Vector3 c,Vector3 d,bool red,float light=1){
             if((d-b).sqrMagnitude<.00002f||(d-b).sqrMagnitude>1.41f)return;
@@ -186,6 +186,50 @@ namespace Acre
                 Emit(Shape.Ember,p,Scatter()*.62f+Vector3.up*Range(.56f,1.28f),new Color(.256f,.721f,1,.618f),
                     .022f,Range(.214f,.478f),4.361f,1.117f,1.84f);
         }
+        // Powder smoke is thrown out of the gun, slows, swells and hangs there.
+        public void Muzzle(Vector3 p,Vector3 dir,float size){
+            Emit(Shape.Flash,p+dir*(.16f*size),dir*1.6f,new Color(2.1f,1.35f,.57f,1),.72f*size,.13f);
+            Emit(Shape.Glare,p+dir*(.24f*size),dir,new Color(2.9f,1.13f,.27f,.76f),1.05f*size,.17f);
+            for(int i=0;i<7;i++)Emit(Shape.Ember,p,dir*Range(4.2f,9.3f)+Scatter()*.94f+Vector3.up*Range(-.2f,.8f),
+                gold,Range(.012f,.026f),Range(.13f,.32f),2.1f,2.4f,4.4f);
+            for(int i=0;i<13;i++){
+                float f=i/12f;
+                var c=Color.Lerp(new Color(1.12f,1.09f,1.04f,.86f),new Color(.79f,.78f,.8f,.74f),Rand());
+                var v=(dir*(Range(5.2f,7.1f)*f+.42f)+Scatter()*(.24f+.42f*f)+Vector3.up*Range(.03f,.36f))*size;
+                Emit(Shape.Dust,p+dir*((.1f+.32f*f)*size),v,c,(.22f+.3f*f)*size,Range(1.6f,3.3f),0,2.9f);
+            }
+        }
+        // A column of water where a ball goes in, and the drops of it falling back.
+        public void Fount(Vector3 p,float r){
+            Emit(Shape.Ring,p,Vector3.zero,new Color(.74f,.96f,1.13f,.71f),r*1.36f,.94f);
+            for(int i=0;i<11;i++){
+                float f=i/10f;
+                Emit(Shape.Dust,p+Scatter()*(.07f*r),Vector3.up*(Range(3.1f,4.7f)*r*(1-.78f*f))+Scatter()*(.13f+.5f*f)*r,
+                    new Color(1.02f,1.13f,1.21f,.82f),(.1f+.17f*f)*r,Range(.58f,1.04f),6.1f,.5f,1.5f);
+            }
+            for(int i=0;i<18;i++)Emit(Shape.Ember,p,(Scatter()*Range(.24f,1.23f)+Vector3.up*Range(1.7f,4.9f))*r,
+                new Color(.76f,.98f,1.12f,.79f),Range(.013f,.031f)*r,Range(.46f,.97f),7.4f,.31f,2.3f);
+        }
+        public void Spray(Vector3 p,Vector3 along,float r){
+            for(int i=0;i<3;i++)Emit(Shape.Dust,p+Scatter()*(.08f*r),(along*Range(.5f,1.2f)+Vector3.up*Range(.9f,1.7f))*r,
+                new Color(1,1.12f,1.2f,.43f),Range(.09f,.17f)*r,Range(.31f,.56f),4.2f,1.3f);
+            for(int i=0;i<7;i++)Emit(Shape.Ember,p+Scatter()*(.07f*r),(along*Range(.4f,1.6f)+Vector3.up*Range(.9f,2.3f)+Scatter()*.34f)*r,
+                new Color(.79f,.99f,1.12f,.74f),Range(.01f,.022f),Range(.28f,.55f),5.8f,.6f,2.1f);
+        }
+        // A ball through her planking: splinters, and the dust out of the hole.
+        public void Breach(Vector3 p,Vector3 dir){
+            Emit(Shape.Flash,p,Vector3.zero,new Color(1.41f,.94f,.42f,.9f),.42f,.13f);
+            for(int i=0;i<20;i++){
+                var v=(Scatter()*Range(.5f,2.2f)-dir*Range(-.4f,1.7f)+Vector3.up*Range(.6f,3.1f));
+                Emit(Shape.Flake,p,v,Color.Lerp(wood,dust,Rand()*.8f),Range(.014f,.043f),Range(.61f,1.42f),6.4f,.47f,3.4f);
+            }
+            for(int i=0;i<6;i++)Emit(Shape.Dust,p,Scatter()*.5f-dir*Range(0,.7f)+Vector3.up*Range(.2f,.9f),
+                new Color(.63f,.53f,.43f,.6f),Range(.2f,.42f),Range(.6f,1.3f),0,1.4f);
+        }
+        public void Reek(Vector3 p,float strength){
+            var c=Color.Lerp(new Color(.17f,.15f,.15f,.53f),new Color(.36f,.32f,.3f,.38f),Rand());
+            Emit(Shape.Dust,p,new Vector3(.52f,Range(.62f,1.13f),.18f)+Scatter()*.16f,c,Range(.3f,.55f)*strength,Range(1.7f,2.8f),0,.21f);
+        }
         public void Show(Entity e,float strike=.15f,Vector3? contact=null){
             var p=map.At(e.x,e.z);
             var high=contact??(p+Vector3.up*(e.anim=="knight"||e.anim=="scout"?.916f:.674f));
@@ -284,7 +328,7 @@ namespace Acre
                             angle=m.start+m.spin*m.age*.057f;
                             radius*=.632f+.412f*Mathf.Sin(t*Mathf.PI);
                             c.a*=1-t*t;
-                        }else if(m.shape==Shape.Halo){
+                        }else if(m.shape is Shape.Halo or Shape.Glare){
                             radius*=1+t*.456f;c.a*=(1-t)*(1-t);
                         }else{
                             radius*=.329f+1.089f*Mathf.Sqrt(t);

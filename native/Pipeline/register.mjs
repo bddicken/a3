@@ -5,19 +5,22 @@ import {fileURLToPath} from 'node:url';
 import {VILLAGER_KINDS} from '../../src/people.js';
 import {STATION_KINDS} from '../../src/stations.js';
 import {RES} from '../../src/world.js';
+import {SHIPS} from '../../src/hulls.js';
 import {propKeys,finishes} from './specimens.mjs';
 
 const buildings=[
   'storehouse','woodcutter','sawmill','quarry','farm','scaffold','mill','bakery','pigfarm','butcher',
   'vineyard','fishery','inn','coalmine','ironmine','goldmine','smelter','mint','tannery','weaponshop',
   'armorshop','weaponsmith','armorsmith','stables','siegeshop','school','barracks','watchtower','townhall',
-  'market','wall','gate','walltower','bastion','keep','palace','chapel','catapult','ram','palisade','dragonfarm'
+  'market','wall','gate','walltower','bastion','keep','palace','chapel','catapult','ram','palisade','dragonfarm',
+  'shipyard','battery','quay'
 ];
 const pieces=list=>list.map(k=>'piece:'+k);
 const keys={
   B:buildings.map(k=>(k==='scaffold'?'piece:':k==='catapult'||k==='ram'?'other:':'building:')+k),
   V:VILLAGER_KINDS.map(k=>'person:'+k),
   D:['other:dragon','other:dragon','other:hatchling','other:egg'],
+  S:Object.keys(SHIPS).map(k=>'other:'+k),
   T:pieces(['oakA0','oakA1','oakB0','oakB1','pine0','pine1','oakA2','oakA3','oakB2','oakB3',
     'birch0','birch1','birch2','poplar0','poplar1','pine2','pine3','shrub0','shrub1','shrub2']),
   R:pieces(['rock0','rock1','rock2','fieldstone','rock3','rock4','rock5','rock6','rock7']),
@@ -32,6 +35,7 @@ const keys={
 function icon(key,look){
   const [group,k]=key.split(':');
   if(group==='person'||k==='dragon')return 'folk_'+k+look;
+  if(SHIPS[k])return k;
   if(group==='goods')return 'load_'+k;
   if(group==='plot')return {meadow:'pasture',flowers:'poppies',young:'sprout',ripe:'wheat'}[k];
   if(k==='egg'||k==='hatchling')return k+look;

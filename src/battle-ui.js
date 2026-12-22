@@ -6,7 +6,11 @@
 //   with squads chosen, any click is an order:
 //     click the ground       march there and face that way
 //     click an enemy         attack that squad (shift: storm it at the run)
+//     click a ship of ours   (soldiers chosen) go aboard her, if she has room
 //   H halt · C storm · [ ] narrower / wider · X split · L link · F all · 1-9 squads · Esc stands them down
+//
+// Ships are squads of one and take the same clicks (ships.js says what each click is to them: `purpose`). A cog with
+// soldiers aboard lands them where the shore is clicked; one of our quays sends her to and fro for the goods on it.
 //
 // Linking: squads of one kind that are chosen together join at once; with nothing chosen to join, Link waits for
 // a click on another squad of the kind (`linking`), on the field or in the roster, and that one is joined.
@@ -16,6 +20,8 @@
 // spells the order out.
 import './battle.css';
 import { STATS, TEAMS, canAttack } from './battle.js';
+import { GROUND } from './world.js';
+import { HULLS, isShip, boards, cargo, cargoWords, crew, embark, landAt, placesLeft, purpose, refit, signal } from './ships.js';
 import { uIcon } from './ui.js';
 
 const svg = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`;
@@ -26,6 +32,9 @@ const line = (w = 2.6) => `fill="none" stroke="currentColor" stroke-width="${w}"
 const CUT = {
   roost: `<path d="M1 12 12 2l11 10h-4v9h-5v-7h-4v7H5v-9Z"/>`,
   follow: `<path d="M1 12Q12-4 23 12 12 28 1 12Z" ${line(2.4)}/><circle cx="12" cy="12" r="4.6"/>`,
+  // a flag planted above the tide, and a shipwright's hammer
+  ashore: `<rect x="6" y="1.500" width="2.600" height="16.500" rx="1.200"/><path d="M8.600 2.500h11l-3.200 4 3.200 4h-11z"/><path d="M1.500 21.500c2.300-2.400 4.700-2.400 7 0s4.700 2.400 7 0 4.700-2.400 7 0" ${line(2.6)}/>`,
+  refit: `<path d="M3.500 20.500 12.500 11.500" ${line(3.6)}/><path d="M8.200 7.200 12 3.400l5.400 1.200 5 5-3.400 3.400-2.400-2.400-2.600 2.600z"/>`,
   // a hand held up
   halt: `<rect x="6.400" y="4.400" width="3" height="9.600" rx="1.500"/><rect x="9.800" y="2.600" width="3" height="11" rx="1.500"/><rect x="13.200" y="3.600" width="3" height="10" rx="1.500"/><rect x="16.600" y="6" width="2.900" height="8" rx="1.450"/><path d="M6.400 11.500h13.100v3.700c0 3.800-2.700 6.300-6.500 6.300-3.900 0-6.600-2.500-6.600-6.300z"/><path d="M3.300 11.400 7.800 16.600" ${line(3)}/>`,
   // a sword thrust forward, at the run
@@ -39,7 +48,14 @@ const CUT = {
   // two links of a chain
   link: `<g transform="rotate(-45 12 12)" ${line()}><rect x="1.800" y="8.400" width="11.200" height="7.200" rx="3.600"/><rect x="11" y="8.400" width="11.200" height="7.200" rx="3.600"/></g>`,
 };
+const CRATE = '<rect x="4" y="7" width="16" height="12" rx="1"/><path d="M4 11.500h16M9.500 7v12M14.500 7v12"/>';
 const ICON = {
+  sail: '<path d="M3.500 16h17l-2.500 4.500H6z" fill="currentColor"/><path d="M12 16V3"/><path d="M12 4l6.500 8.500H12zM9.500 7 5 12.500h4.500z"/>',
+  board: '<path d="M3 17h18l-2.500 4h-13z" fill="currentColor"/><path d="M12 13.500V3M8 9.500l4 4 4-4"/>',
+  land: '<path d="M2.500 20c2-1.500 4-1.500 6 0s4 1.500 6 0 4-1.500 6 0"/><path d="M4 15.500 12 6l3.500 4M15.500 5v5h-5"/>',
+  haul: CRATE,
+  unload: CRATE,
+  refit: '<path d="M4.500 19.500 13 11"/><path d="M10.500 5.500l8 8 2.500-2.500-5-5.500-3-1z" fill="currentColor"/>',
   link: '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
   nolink: '<circle cx="12" cy="12" r="8"/><path d="M6.500 6.500l11 11"/>',
   attack: '<path d="M20 4 8.500 15.500"/><path d="M20 4h-5M20 4v5"/><path d="M6 12l6 6"/><path d="M8 16l-4 4"/>',
@@ -49,6 +65,7 @@ const ICON = {
 const plural = (n) => (n === 'Militia' ? n : /man$/.test(n) ? n.replace(/man$/, 'men') : n + 's');
 const named = (kind, n = 2) => (n === 1 ? STATS[kind].name : plural(STATS[kind].name)); // "Bowman", "Bowmen"
 const listed = (a, and = 'and') => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} ${and} ${a[a.length - 1]}`);
+const loner = (kind) => STATS[kind].flying || isShip(kind); // (one by itself: it cannot be joined to another)
 // "bowmen or crossbowmen", for a line of the board or the pointer's tag (past three kinds there is no room: `many` instead)
 const kindWords = (kinds, and, many) => (kinds.length > 3 ? many : listed(kinds.map((k) => named(k).toLowerCase()), and));
 const shield = (c) => `<svg class="shield" viewBox="0 0 20 23"><path d="M1 1h18v10c0 6-4 9-9 11C5 20 1 17 1 11z" fill="${c}" stroke="#2c1a0c" stroke-width="1.5"/><path d="M10 3v17M3 9h14" stroke="rgba(255,255,255,.55)" stroke-width="2"/></svg>`;
@@ -74,7 +91,7 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
   hud.appendChild(roster);
   const cards = new Map();
   function card(s, i) {
-    const b = el('button', { className: 'bt-squad', title: STATS[s.kind].name }, `<span class="key">${i < 9 ? i + 1 : ''}</span>${uIcon(s.kind, null, me)}<span class="join">${svg(ICON.link)}</span><span class="n"></span>`);
+    const b = el('button', { className: 'bt-squad', title: isShip(s.kind) ? `${STATS[s.kind].name}: the ${s.units[0].name}` : STATS[s.kind].name }, `<span class="key">${i < 9 ? i + 1 : ''}</span>${uIcon(s.kind, null, me)}<span class="join">${svg(ICON.link)}</span><span class="n"></span>`);
     b.addEventListener('click', (ev) => { if (linking && canJoin(s)) joinWith(s); else choose(s, ev.shiftKey); });
     roster.appendChild(b);
     cards.set(s.id, { b, n: b.querySelector('.n'), s });
@@ -98,8 +115,19 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
   const mine = () => B.squads.filter((s) => s.team === me && s.units.length);
   const kindsOf = (list) => [...new Set(list.map((s) => s.kind))];
   const airborne = () => sel.size > 0 && [...sel].every((s) => STATS[s.kind].flying);
-  const groups = () => kindsOf([...sel]).filter((k) => !STATS[k].flying).map((k) => [...sel].filter((s) => s.kind === k)).filter((g) => g.length > 1);
-  const canJoin = (s) => !STATS[s.kind].flying && s.team === me && s.units.length > 0 && !sel.has(s) && [...sel].some((o) => o.kind === s.kind);
+  const ships = () => [...sel].filter((s) => isShip(s.kind));
+  const afloat = () => sel.size > 0 && ships().length === sel.size;
+  const laden = () => ships().filter((s) => crew(s.units[0]));
+  const men = (list) => list.reduce((n, s) => n + crew(s.units[0]), 0);
+  // What it is to the ships among the chosen to be sent to a spot on the map, or at a building (see ships.js): some may
+  // have nothing to do with it, so the first of these that any of them would do. `wet`: the spot is water.
+  const wet = (p) => p.wet ?? (!world.inb(Math.floor(p.x), Math.floor(p.z)) || world.ground[world.idx(Math.floor(p.x), Math.floor(p.z))] === GROUND.WATER);
+  function errand(p, b = null) {
+    const asks = ships().map((s) => purpose(s, { b, wet: !p || wet(p) }));
+    return ['raze', 'haul', 'unload', 'land', 'refit', 'sail'].find((a) => asks.includes(a)) || null;
+  }
+  const groups = () => kindsOf([...sel]).filter((k) => !loner(k)).map((k) => [...sel].filter((s) => s.kind === k)).filter((g) => g.length > 1);
+  const canJoin = (s) => !loner(s.kind) && s.team === me && s.units.length > 0 && !sel.has(s) && [...sel].some((o) => o.kind === s.kind);
   const partners = () => mine().filter(canJoin);
   // The squads of `list` become one: the largest of them takes the others in, so the fewest men have to walk.
   function join(list) {
@@ -128,6 +156,7 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
   const ORDERS = [
     { id: 'halt', group: 'Orders', name: 'Halt', key: 'h', say: 'Stop immediately', run: () => each((s) => B.halt(s)) },
     { id: 'storm', group: 'Orders', name: 'Storm', key: 'c', say: 'Charge the nearest enemy',
+      off: (list) => afloat() && !list.some((s) => HULLS[s.kind].guns) && 'A cog has no guns',
       run: () => each((s) => { const t = s.target && s.target.units.length ? s.target : B.nearestSquad(s); if (t && known(t)) B.attack(s, t, true); }, 'charge') },
     { id: 'narrower', group: 'Ranks', name: 'Narrower', key: '[', say: 'Fewer men per rank', off: (list) => list.every((s) => s.cols <= 1) && 'Already in single file',
       run: () => each((s) => B.setCols(s, s.cols - 1)) },
@@ -145,11 +174,16 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
     ...(level ? [{ id: 'dismiss', group: 'Squads', name: 'Dismiss', say: 'Send one soldier home: the arms go back to the store',
       off: (list) => !list.some((s) => B.canDismiss(s)) && 'Not while they are fighting',
       run: () => { for (const s of [...sel]) B.dismiss(s); } }] : []),
+    { id: 'ashore', group: 'Sea', name: 'Land', key: 'l', say: 'Put everybody ashore at the nearest beach', off: () => !laden().length && 'There is nobody aboard',
+      run: () => { for (const s of laden()) landAt(B, s, s.cx, s.cz); } },
+    { id: 'refit', group: 'Sea', name: 'Repair', key: 'g', say: 'Sail home to the shipyard and be put right',
+      off: () => !(world.hasYard ?? world.buildings.some((b) => b.def.ships && !b.team && b.state === 'done')) && 'There is no shipyard to make for',
+      run: () => { for (const s of ships()) refit(B, s); } },
     { id: 'roost', group: 'Flight', name: 'Roost', key: 'g', say: 'Return to a farm to heal',
       off: () => !airborne() || !(world.hasNest ?? world.buildings.some((b) => b.def.nest && !b.team && b.state === 'done')) && 'Build a Dragon Farm first',
       run: () => each((s) => B.roost(s)) },
-    { id: 'follow', group: 'Flight', name: 'Follow', key: 'y', say: 'Follow this rider · Pan to stop',
-      off: () => !airborne() || sel.size !== 1 && 'Choose one rider',
+    { id: 'follow', group: 'Flight', name: 'Follow', key: 'y', say: 'Keep the camera on this one · Pan to stop',
+      off: () => !(airborne() || afloat()) || sel.size !== 1 && (afloat() ? 'Choose one ship' : 'Choose one rider'),
       run: () => { view.follow = view.follow ? null : [...sel][0].units[0]; } },
   ];
   const buttons = {};
@@ -243,7 +277,7 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
   // make room for one another as they arrive.
   function plan(p) {
     let cx = 0, cz = 0, n = 0;
-    for (const s of sel) if (!STATS[s.kind].flying) { cx += s.cx; cz += s.cz; n++; }
+    for (const s of sel) if (!loner(s.kind)) { cx += s.cx; cz += s.cz; n++; }
     if (!n) return {};
     cx /= n; cz /= n;
     return { cx, cz, dir: Math.hypot(p.x - cx, p.z - cz) > 1 ? Math.atan2(p.x - cx, p.z - cz) : undefined };
@@ -258,29 +292,57 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
   //   { type: 'link', squad }     one of ours of the right kind: the chosen would join it
   //   { type: 'nolink', squad }   anything else (`squad`: one of ours that cannot be joined): linking is called off
   //   { type: 'raze', b }         a wall or a building of the enemy's (`bld`), with squads chosen: they would go at it
-  function intent(p, hit, right = false, bld = null) {
+  // and with ships among the chosen, or a ship of ours under the pointer:
+  //   { type: 'board', squad }    soldiers are chosen and she has room for them: they would go aboard (Shift: choose her instead)
+  //   { type: 'sail', x, z }      open water
+  //   { type: 'land', x, z }      land, or something of the enemy's on it: those aboard would be put ashore for it
+  //   { type: 'haul' | 'unload' | 'refit', b }   a quay or a shipyard of ours
+  function intent(p, hit, right = false, bld = null, shift = false) {
     if (B.over) return null;
     let u = hit !== undefined ? hit : p ? unitNear(p) : null;
     if (u && u.team !== me && !known(u.squad)) u = null; // an enemy still in the fog of war cannot be picked out
     if (linking) return u && !right && canJoin(u.squad) ? { type: 'link', squad: u.squad } : { type: 'nolink', squad: u && u.team === me && !sel.has(u.squad) ? u.squad : null };
+    if (u && u.team === me && isShip(u.kind) && !shift && !B.ai[me] && [...sel].some((s) => boards(s, u.squad))) return { type: 'board', squad: u.squad };
     if (u && u.team === me && !right) return { type: 'select', squad: u.squad };
     if (!sel.size || B.ai[me]) return null;
     if (u && u.team !== me) {
       const ok = [...sel].some((s) => canAttack(s.kind, u.kind));
       return { type: ok ? 'attack' : 'unreachable', squad: u.squad };
     }
-    if (bld && bld.state !== 'gone' && (bld.team || 0) !== me) return { type: 'raze', b: bld };
-    return p ? { type: 'move', x: p.x, z: p.z } : null;
+    if (bld && bld.state !== 'gone') {
+      const foe = (bld.team || 0) !== me, a = foe && !afloat() ? 'raze' : errand(p, bld);
+      if (a) return { type: a, b: bld, x: bld.cx, z: bld.cz };
+      return foe ? { type: 'unreachable', b: bld } : null;
+    }
+    return p ? { type: afloat() ? errand(p) : 'move', x: p.x, z: p.z } : null;
   }
+  // Is a click on this building of ours an order for the ships that are chosen, and not a click on the building?
+  const suits = (b) => !!b && !linking && !B.ai[me] && ships().length > 0 && !!errand(null, b);
 
   // With squads chosen any click is an order (shift: at the run); a click on one of ours chooses it instead.
   // True if the click meant something here.
   function click(p, right, ev, hit, bld = null) {
-    const it = intent(p, hit, right, bld);
+    const it = intent(p, hit, right, bld, ev.shiftKey);
     if (!it) return false;
     if (it.type === 'unreachable') { audio.play('error'); return true; }
+    if (it.type === 'board') {
+      const u = it.squad.units[0], list = [...sel].filter((s) => boards(s, it.squad));
+      for (const s of list) s.stand = null;
+      if (!embark(B, list, u)) { audio.play('error'); return true; }
+      audio.say('yes', list[0].cx, list[0].cz, { deep: true });
+      view.battleMark = null;
+      refresh();
+      return true;
+    }
+    if (it.b && it.type !== 'raze') { // (a quay, a shipyard, or the enemy's ground by one of his buildings)
+      const list = ships();
+      if (signal(B, list, { b: it.b, x: it.x, z: it.z })) { audio.say('yes', list[0].cx, list[0].cz, { deep: true }); view.battleMark = null; view.orderMark?.(it.x, it.z); } else audio.play('error');
+      refresh();
+      return true;
+    }
     if (it.type === 'raze') {
-      each((s) => B.raze(s, it.b), 'charge');
+      if (ships().length && !signal(B, ships(), { b: it.b, x: it.x, z: it.z }) && afloat()) { audio.play('error'); return true; }
+      each((s) => { if (!isShip(s.kind)) B.raze(s, it.b); }, 'charge');
       view.battleMark = null;
       view.orderMark?.(it.b.cx, it.b.cz, true);
       refresh();
@@ -298,29 +360,37 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
   // the pointer takes the shape of the order, and the tag beside it says it in words.
   let aimKey = '', tagW = 0, tagH = 0;
   function hover(p, hit, at, bld = null) {
-    let it = at ? intent(p, hit, false, bld) : null;
+    let it = at ? intent(p, hit, false, bld, !!at.shift) : null;
     if (it && it.type === 'select' && sel.has(it.squad) && sel.size === 1) it = null; // (already the one chosen: nothing to say)
     if (it && it.type === 'move') { const goal = B.destFor(p.x, p.z, airborne()); it.x = goal.x; it.z = goal.z; } // (where they would really end up: not in the river)
-    view.battleHover = it && it.type === 'nolink' ? null : it && it.type === 'raze' ? { type: 'move', x: it.b.cx, z: it.b.cz, raze: true } : it; // (a squad the chosen would join is lit as one that would be chosen is)
-    const type = it ? it.type : '', storm = !!at?.shift;
-    const key = !it ? '' : type === 'move' ? (airborne() ? 'fly' : 'move') : type === 'raze' ? `raze:${it.b.id}` : !it.squad ? type : `${type}:${it.squad.id}:${it.squad.units.length}:${storm}:${sel.has(it.squad)}:${sel.size}`;
+    view.battleHover = it && it.type === 'nolink' ? null : it && it.type === 'raze' ? { type: 'move', x: it.b.cx, z: it.b.cz, raze: true } // (a squad the chosen would join is lit as one that would be chosen is)
+      : it && it.type === 'board' ? { ...it, type: 'select' } : it && it.x != null && it.type !== 'unreachable' ? { ...it, type: 'move' } : it;
+    const type = it ? it.type : '', storm = !!at?.shift, aboard = type === 'land' ? men(laden()) : 0;
+    const key = !it ? '' : type === 'move' ? (airborne() ? 'fly' : 'move') : it.b ? `${type}:${it.b.id}:${aboard}` : !it.squad ? type + aboard : `${type}:${it.squad.id}:${it.squad.units.length}:${storm}:${sel.has(it.squad)}:${sel.size}`;
     if (key !== aimKey) {
       aimKey = key;
-      const cursor = type === 'unreachable' ? '' : type === 'link' ? 'select' : type === 'nolink' ? '' : type === 'raze' ? 'attack' : type;
+      const cursor = type === 'unreachable' || type === 'nolink' ? '' : type === 'link' ? 'select' : type === 'raze' ? 'attack' : type === 'attack' || type === 'select' || !type ? type : 'move';
       for (const t of ['attack', 'move', 'select']) field?.classList.toggle(`aim-${t}`, t === cursor);
       tag.hidden = !it;
       tag.className = type === 'raze' ? 'attack' : type;
       if (it) {
-        const s = it.squad, name = s ? `${named(s.kind, s.units.length)} · ${s.units.length}` : '';
+        const s = it.squad, u = s?.units[0], name = !s ? '' : isShip(s.kind) ? `${STATS[s.kind].name} · the ${u.name}` : `${named(s.kind, s.units.length)} · ${s.units.length}`;
+        const some = (n) => `${n} ${n === 1 ? 'soldier' : 'soldiers'}`;
         const want = kindWords(kindsOf(partners()), 'or', 'the same kind');
-        const [head, sub] = type === 'raze' ? [`Click to attack the ${(it.b.def.short || it.b.def.name).toLowerCase()}`, it.b.def.gate ? '<i>Break it down to get in</i>' : it.b.def.wall ? '<i>A gate is quicker to break than a wall</i>' : '']
+        const [head, sub] = type === 'sail' ? ['Click to sail here', '']
+          : type === 'land' ? ['Click to land here', `${some(aboard)} will go ashore`]
+          : type === 'board' ? ['Click to go aboard', `The ${u.name} <i>· room for ${placesLeft(u)}</i>`]
+          : type === 'haul' ? ['Click to carry goods home', '<i>To and fro, until she is told otherwise</i>']
+          : type === 'unload' ? ['Click to unload', ships().map((s) => cargoWords(s.units[0])).filter(Boolean).join(', ')]
+          : type === 'refit' ? ['Click to repair', '<i>She lies by the yard until she is put right</i>']
+          : type === 'raze' ? [`Click to attack the ${(it.b.def.short || it.b.def.name).toLowerCase()}`, afloat() ? '<i>With her guns, from the water</i>' : it.b.def.gate ? '<i>Break it down to get in</i>' : it.b.def.wall ? '<i>A gate is quicker to break than a wall</i>' : '']
           : type === 'attack' ? [storm ? 'Click to storm' : 'Click to attack', `${name}${storm ? '' : ' <i>· Shift: storm</i>'}`]
-          : type === 'unreachable' ? ['Out of reach', 'Use bows, crossbows or another dragon']
+          : type === 'unreachable' ? ['Out of reach', it.b ? 'She has no guns, and nobody aboard to land' : isShip(s.kind) ? 'Use ships, bows or catapults' : afloat() ? 'She has no guns' : 'Use bows, crossbows or another dragon']
           : type === 'move' ? [airborne() ? 'Click to fly here' : 'Click to march here', '']
           : type === 'link' ? ['Click to link', `${name} <i>· ${s.units.length + [...sel].reduce((n, o) => n + (o.kind === s.kind ? o.units.length : 0), 0)} strong once joined</i>`]
           : type === 'nolink' ? (s ? [`${named(s.kind)} cannot join`, `Click a squad of ${want}`] : [`Click a squad of ${want}`, '<i>A click here calls it off</i>'])
           : [storm ? (sel.has(s) ? 'Click to leave out' : 'Click to add') : 'Click to choose', name];
-        tag.innerHTML = `${svg(ICON[type === 'raze' ? 'attack' : type === 'unreachable' ? 'nolink' : type])}<div><b>${head}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
+        tag.innerHTML = `${svg(ICON[type === 'raze' ? 'attack' : type === 'unreachable' ? 'nolink' : type] || ICON.move)}<div><b>${head}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
         tagW = tag.offsetWidth; tagH = tag.offsetHeight;
       }
     }
@@ -340,12 +410,13 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
       view.orderMark?.(u.squad.cx, u.squad.cz, true);
     } else if (p) {
       const { cx, cz, dir } = plan(p);
+      if (ships().length && !signal(B, ships(), { x: p.x, z: p.z }) && afloat()) { audio.play('error'); return; } // (there is no beach to land on there, or no way round by sea)
       each((s) => {
         if (STATS[s.kind].flying) B.move(s, p.x, p.z);
-        else B.move(s, p.x + (s.cx - cx), p.z + (s.cz - cz), dir);
+        else if (!isShip(s.kind)) B.move(s, p.x + (s.cx - cx), p.z + (s.cz - cz), dir);
       });
       view.battleMark = null;
-      const goal = B.destFor(p.x, p.z, airborne());
+      const goal = afloat() ? p : B.destFor(p.x, p.z, airborne());
       view.orderMark?.(goal.x, goal.z);
     }
     refresh();
@@ -355,13 +426,23 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
     const all = mine();
     if (k === 'escape') { if (linking) { linking = false; refresh(); } else choose(null); return true; } // (the first Esc calls off a link, the next stands them down)
     if (level && !all.length) return false; // no soldiers yet: the keys are not ours
-    if (k === 'f') { linking = false; sel.clear(); for (const s of all) sel.add(s); if (all.length) onChoose?.(all[0]); refresh(); return true; }
+    if (k === 'f') { // (the whole army; once that is chosen, or if there is none, the fleet)
+      const land = all.filter((s) => !isShip(s.kind)), sea = all.filter((s) => isShip(s.kind)), pick = sea.length && (!land.length || (sel.size === land.length && land.every((s) => sel.has(s)))) ? sea : land;
+      linking = false; sel.clear(); for (const s of pick) sel.add(s); if (all.length) onChoose?.(all[0]); refresh(); return true; }
     if (k === 'tab') { ev.preventDefault(); const list = roster.querySelectorAll('.bt-squad:not(.gone)'); if (list.length) { const cur = [...list].findIndex((b) => b.classList.contains('sel')); list[(cur + 1) % list.length].click(); } return true; }
     if (k >= '1' && k <= '9') { const c = [...cards.values()][+k - 1]; if (c && c.s.units.length) choose(c.s, ev.shiftKey); return true; }
-    const o = ORDERS.find((o) => o.key === k);
-    if (o && sel.size) { if (o.group === 'Flight' && !airborne()) return false; if (o.off?.([...sel])) audio.play('error'); else o.run(); refresh(); return true; }
+    const o = ORDERS.find((o) => o.key === k && (o.group !== 'Sea' || afloat()) && (o.group !== 'Flight' || airborne() || (afloat() && o.id === 'follow')) && !(afloat() && (o.group === 'Ranks' || o.group === 'Squads')));
+    if (o && sel.size) { if (o.off?.([...sel])) audio.play('error'); else o.run(); refresh(); return true; }
     return false;
   }
+
+  // What a ship is about, in a word or two.
+  function doing(s) {
+    const u = s.units[0];
+    if (s.order === 'haul') return { out: 'Bound for the quay', load: 'Loading', home: 'Homeward bound', unload: 'Unloading' }[s.leg];
+    return { launch: 'Going down the slip', move: 'Under way', attack: 'In action', charge: 'Closing in', raze: 'Firing on the shore', board: 'Taking soldiers aboard', land: u.moored ? 'Landing' : 'Standing in to land' }[s.order] || 'At anchor';
+  }
+  const held = (u) => (u && (crew(u) || cargo(u))) || ''; // how many are aboard her, or how much is
 
   // What the board shows is written only when it changes (`shown`): this runs several times a second.
   const shown = {};
@@ -369,9 +450,10 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
   function refresh() {
     for (const s of sel) if (!s.units.length) sel.delete(s);
     const list = [...sel];
-    const flying = airborne();
+    const flying = airborne(), sea = afloat();
     orders.classList.toggle('flying', flying);
-    if (view.follow && (!flying || list.length !== 1 || list[0].units[0] !== view.follow)) view.follow = null;
+    orders.classList.toggle('afloat', sea);
+    if (view.follow && (!(flying || sea) || list.length !== 1 || list[0].units[0] !== view.follow)) view.follow = null;
     buttons.follow.classList.toggle('on', !!view.follow);
     if (level) roster.hidden = !cards.size || !(list.length || atArms);
     if (linking && !partners().length) linking = false;
@@ -384,16 +466,18 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
       put('hint', level ? '' : B.ai[me] ? 'Auto-battle: the computer commands both armies' : 'Click a squad, then click where to send it', (v) => { hint.textContent = v; });
       return;
     }
-    const men = list.reduce((n, s) => n + s.units.length, 0), kinds = kindsOf(list), same = kinds.length === 1;
+    const strong = list.reduce((n, s) => n + s.units.length, 0), kinds = kindsOf(list), same = kinds.length === 1, hull = sea && list.length === 1 ? list[0].units[0] : null;
     const hp = list.reduce((n, s) => n + s.units.reduce((a, u) => a + u.hp, 0), 0), max = list.reduce((n, s) => n + s.units.length * STATS[s.kind].hp, 0), fit = Math.round((hp / max) * 100);
     const count = (k) => { const n = list.reduce((a, s) => a + (s.kind === k ? s.units.length : 0), 0); return `${n} ${named(k, n).toLowerCase()}`; };
     put('pic', same ? kinds[0] : 'swordsman', (k) => { pic.innerHTML = uIcon(k, null, me); });
-    put('name', same ? `${men} ${named(kinds[0], men)}` : `${list.length} squads`, (v) => { whoName.textContent = v; });
-    const rider = flying && men === 1 ? list[0].units[0] : null;
+    put('name', hull ? hull.name : same ? `${strong} ${named(kinds[0], strong)}` : `${list.length} ${sea ? 'ships' : 'squads'}`, (v) => { whoName.textContent = v; });
+    const rider = flying && strong === 1 ? list[0].units[0] : null;
     const breath = rider && (rider.fire ? 'Breathing fire' : rider.cool > 0 ? `Fire in ${Math.ceil(rider.cool)}s` : 'Fire ready');
     const range = rider?.foe?.flyY != null ? STATS.dragon.ranged.airRange : STATS.dragon.ranged.range;
-    put('sub', rider ? `${breath} · ${range} tiles` : same ? (list.length > 1 ? `${list.length} squads` : '') : kinds.length < 3 ? kinds.map(count).join(', ') : `${men} soldiers of ${kinds.length} kinds`, (v) => { whoSub.textContent = v; });
-    put('fit', fit, (v) => { fitSay.textContent = `${v}% fit`; fitBar.style.width = `${v}%`; fitBar.className = v < 34 ? 'low' : v < 67 ? 'mid' : ''; });
+    const aboard = hull && (crew(hull) ? ` · ${crew(hull)} aboard` : cargo(hull) ? ` · ${cargo(hull)} goods` : ''), to = list.length === 1 && list[0].order === 'board' && !hull && (list[0].ship?.name || list[0].ship);
+    put('sub', hull ? `${STATS[hull.kind].name}${aboard} · ${doing(list[0])}` : to ? `Going aboard the ${to}` : rider ? `${breath} · ${range} tiles` : same ? (list.length > 1 ? `${list.length} squads` : '') : kinds.length < 3 || sea ? kinds.map(count).join(', ') : `${strong} soldiers of ${kinds.length} kinds`, (v) => { whoSub.textContent = v; });
+    put('sound', sea, (v) => { fitSay.parentNode.title = v ? 'How much of the hull is still sound' : 'How many of the wounds they can take are still untaken'; shown.fit = null; });
+    put('fit', fit, (v) => { fitSay.textContent = sea ? `Hull ${v}%` : `${v}% fit`; fitBar.style.width = `${v}%`; fitBar.className = v < 34 ? 'low' : v < 67 ? 'mid' : ''; });
 
     const shape = list.map((s) => `${s.units.length}/${s.cols}`).join(' ');
     put('form', shape, () => { formPic.innerHTML = ranksPicture(list); });
@@ -415,6 +499,15 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
       say = `<b>Linking:</b> click a squad of <b>${kindWords(kindsOf(partners()), 'or', 'the same kind')}</b><br><em><kbd>Esc</kbd> to cancel</em>`;
     } else if (flying) {
       say = '<b>Click</b> to fly or breathe fire<br><em>Beware of archers and towers</em>';
+    } else if (sea && list.some((s) => HULLS[s.kind].room)) {
+      const who = {}, hold = {};
+      for (const { aboard = [], cargo: c } of ships().map((s) => s.units[0])) { for (const g of aboard || []) who[g.kind] = (who[g.kind] || 0) + g.units.length; for (const r in c) hold[r] = (hold[r] || 0) + c[r]; }
+      const names = Object.entries(who).map(([k, n]) => `${n} ${named(k, n).toLowerCase()}`);
+      say = names.length ? `<b>Aboard:</b> ${names.length > 3 ? `${men(laden())} soldiers` : listed(names)}<br><em><b>Click</b> the shore to land them there</em>`
+        : cargoWords({ cargo: hold }) ? `<b>In the hold:</b> ${cargoWords({ cargo: hold })}<br><em><b>Click</b> the shipyard to land it, or the sea to sail</em>`
+        : '<b>Click</b> the sea to sail, or a <b>quay</b> for its goods<br><em>To take soldiers: choose them, then click her</em>';
+    } else if (sea) {
+      say = '<b>Click</b> to sail / attack<br><em>Guns bear to either side, not ahead</em>';
     } else {
       say = '<b>Click</b> to march / attack<br><em><b>Shift-click</b> to multi-select</em>';
     }
@@ -433,7 +526,7 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
       [...cards.values()].forEach((c, i) => { c.b.querySelector('.key').textContent = i < 9 ? i + 1 : ''; });
     }
     for (const c of cards.values()) {
-      c.n.textContent = c.s.units.length;
+      c.n.textContent = isShip(c.s.kind) ? held(c.s.units[0]) : c.s.units.length;
       c.b.classList.toggle('sel', sel.has(c.s));
       c.b.classList.toggle('gone', !c.s.units.length);
     }
@@ -448,5 +541,5 @@ export function initBattleUI({ world, view, audio, setSpeed, level = false, auto
   }
 
   update();
-  return { click, key, update, sel, choose, hover, get linking() { return linking; }, setAtArms(on) { atArms = !!on; refresh(); } };
+  return { click, key, update, sel, choose, hover, suits, get linking() { return linking; }, setAtArms(on) { atArms = !!on; refresh(); } };
 }

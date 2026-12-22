@@ -3,6 +3,7 @@
 // (Levels III to X; the first two were written into world.js before there were this many.)
 import { fbm, lerp, smoothstep, clamp } from '../noise.js';
 import { Battle } from '../battle.js';
+import { descent } from '../ships.js';
 import { N, RES, SEAMS, GROUND, BUILDINGS, CASTLE_GROUP } from '../world.js';
 
 export { fbm, lerp, smoothstep, clamp };
@@ -188,6 +189,22 @@ export function war(w, opts = {}) {
 
 // Something afloat: it stands on the water, not on a tile (nothing walks there to be in its way).
 export function afloat(w, kind, x, z, rot = 0) { w.props.push({ id: w.nextId++, kind, x: Math.floor(x), z: Math.floor(z), rot, afloat: true }); }
+// People of our own side on another island: their workshops, their carriers, and the quay they bring down what they
+// make to, where it waits for a ship (see ships.js). `stock`: what is lying on the quay already. Nobody at home builds
+// there or fetches anything from there on foot.
+export function outpost(w, { quay, buildings = [], streets = [], carriers = 3, stock = {} }) {
+  for (const s of streets) w.street(...s);
+  const q = fort(w, 'quay', ...quay);
+  if (!q) return null;
+  q.isle = q.id;
+  Object.assign(q.inp, stock);
+  for (const [type, x, z] of buildings) { const b = w.found(type, x, z); if (b) b.isle = q.id; }
+  for (let i = 0; i < carriers; i++) {
+    const p = w.randomWalkableNear(q.ex, q.ez + 1, 2) || { x: q.ex, z: q.ez }, u = w.spawn('carrier', p.x + 0.5, p.z + 0.5);
+    u.isle = q.id; u.dir = w.rng() * 6;
+  }
+  return q;
+}
 // A landmark too big for one tile (a ring of old stones, a ruin): the ground round it is kept clear as well.
 export function landmark(w, kind, x, z, rot = 0, r = 2) {
   for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) if (w.inb(x + dx, z + dz) && Math.hypot(dx, dz) <= r + 0.3) w.clearTile(x + dx, z + dz);
@@ -252,8 +269,9 @@ export function relief(w, list, x, z, dir = Math.PI) { fallIn(w, list, x, z, dir
 // Something lying out in the country for whoever gets soldiers to it first: a store of goods (`give`), captives
 // or stragglers who join (`join`), or a place to rest that mends every wound (`mend`). `say` is the news of it,
 // `hint` what is said of it beforehand (at `hintAt` seconds), so that there is a reason to go and look.
-export function find(w, { x, z, r = 3.4, kind = 'supplies', give = null, join = null, mend = false, say, hint = null, hintAt = 90 }) {
-  prop(w, kind, Math.floor(x), Math.floor(z), 0.5);
+// (`wet`: it lies in the water, for a ship to come upon)
+export function find(w, { x, z, r = 3.4, kind = 'supplies', give = null, join = null, mend = false, say, hint = null, hintAt = 90, rot = 0.5, wet = false }) {
+  if (wet) afloat(w, kind, x, z, rot); else prop(w, kind, Math.floor(x), Math.floor(z), rot);
   if (kind === 'supplies') prop(w, 'supplies', Math.floor(x) + 1, Math.floor(z), -0.9);
   ((w.script ||= {}).finds ||= []).push({ x, z, r, give, join, mend, say, hint, hintAt, done: false, told: false });
 }
@@ -268,6 +286,7 @@ export function after(w) {
     if (c.taken || B.campLeft(c)) return;
     c.taken = true;
     const last = B.camps.every((o) => o.taken || !o.n0 || !B.campLeft(o));
+    if (c.afloat) { w.note(c.afloat, c.x, c.z, 'good'); return; } // (a `camp` of ships: there is no fire to sit down by, only the news that they are gone)
     grant(w, c.spoils);
     fallIn(w, c.freed, c.x, c.z + 1.5, Math.PI);
     const parts = [];
@@ -301,11 +320,13 @@ const ways = (w, r) => [r, ...(r.also || [])].map((a) => a.way || bearing(w, a.f
 // The raids a level has in store, each sent when its time comes: { at (seconds played), from: [x, z],
 // band: [[kind, men, files], ...], also: [{ from, band }, ...] (more bands in the same raid, coming another way),
 // camp (only while that camp, by number, still stands), say }. Word of it is given a little before (`warn`
-// seconds, 40 unless the raid says otherwise).
+// seconds, 40 unless the raid says otherwise). With `ships` ([[kind, soldiers aboard], ...]) in place of a band it
+// comes by sea, and whoever has guns lies off afterwards and fires on the shore for `stay` seconds. (`yard`: only
+// while the enemy still has a shipyard to send it from)
+const coming = (w, r) => (r.camp == null || w.battle.campLeft(w.battle.camps[r.camp]) > 0) && (!r.yard || w.buildings.some((b) => b.team && b.def.ships));
 export function raids(w, plan) {
-  const B = w.battle, sc = (w.script ||= {});
+  const B = w.battle, sc = (w.script ||= {}), live = (r) => coming(w, r);
   sc.raid ||= 0; sc.warned ||= 0;
-  const live = (r) => r.camp == null || B.campLeft(B.camps[r.camp]) > 0;
   while (sc.warned < plan.length && w.clock >= plan[sc.warned].at - (plan[sc.warned].warn ?? 40)) {
     const r = plan[sc.warned++];
     if (live(r) && (r.warn ?? 40) > 0) w.note(r.hint || `Raiders are gathering to the ${ways(w, r)}`, r.from[0], r.from[1], 'warn');
@@ -314,14 +335,13 @@ export function raids(w, plan) {
     const r = plan[sc.raid++];
     if (!live(r)) continue;
     const to = r.to ? { x: r.to[0], z: r.to[1] } : { x: w.store ? w.store.cx : w.centre.x, z: w.store ? w.store.ez + 1 : w.centre.z };
-    const wave = B.raid(r.band, { x: r.from[0], z: r.from[1] }, to);
+    const wave = r.ships ? descent(B, r.ships, { x: r.from[0], z: r.from[1] }, to, { stay: r.stay }) : B.raid(r.band, { x: r.from[0], z: r.from[1] }, to);
     for (const a of r.also || []) B.raid(a.band, { x: a.from[0], z: a.from[1] }, to, wave);
     w.note(r.say || `Raiders from the ${ways(w, r)}!`, r.from[0], r.from[1], 'alarm');
   }
 }
 // How long until the next raid that will really come, in seconds (null when there are no more).
 export function nextRaid(w, plan) {
-  const B = w.battle, i = w.script?.raid || 0;
-  for (let k = i; k < plan.length; k++) if (plan[k].camp == null || B.campLeft(B.camps[plan[k].camp]) > 0) return Math.max(0, plan[k].at - w.clock);
+  for (let k = w.script?.raid || 0; k < plan.length; k++) if (coming(w, plan[k])) return Math.max(0, plan[k].at - w.clock);
   return null;
 }

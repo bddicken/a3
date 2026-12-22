@@ -594,6 +594,10 @@ export function casterGeometry(parts, front) {
   return g;
 }
 
+// What a shadow is drawn in (the groups of casterGeometry, in order): never seen, being on a layer of its own, only
+// whether a face is taken from one side or both matters.
+export const CASTER = [new THREE.MeshBasicMaterial({ side: THREE.FrontSide }), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })];
+
 // Turn built parts into a renderable object.
 export function toObject(parts, mats, { shadow = true } = {}) {
   const group = new THREE.Group();

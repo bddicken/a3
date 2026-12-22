@@ -4,6 +4,7 @@ import {courses} from './joinery.mjs';
 import {dragon} from './drake.mjs';
 import {projectile} from './flights.mjs';
 import {animals} from './fieldlife.mjs';
+import {fleet,castaway} from './fleet.mjs';
 import {cabinet} from './hall.mjs';
 import {roadside} from './wayside.mjs';
 import {brazier} from './braziers.mjs';
@@ -106,19 +107,19 @@ function structure(kind,team=0) {
   setLivery(team);
   const m=buildingModel(kind,{lods:true});
   setLivery(0);
-  const bend=!BUILDINGS[kind]?.ring&&!['mill','catapult','ram','keep','bastion','palace','chapel'].includes(kind);
+  const bend=!BUILDINGS[kind]?.ring&&!['mill','catapult','ram','keep','bastion','palace','chapel','battery'].includes(kind);
   const assemble=(list,far)=>[
     ...refit(kind,cropCrown(kind,list)),...roofscape(kind,team,far),
     ...(!far?additions(kind,team):[]),...guild(kind,team,far),...crown(kind,team,far)
   ];
   const sections={main:assemble(m.parts,false),far:assemble(m.far||m.parts,true)};
-  const spin=mechanisms(kind,team,m.spin||[]).map(({parts,axis,at,speed,arc,offset},i)=>{
+  const spin=mechanisms(kind,team,m.spin||[]).map(({parts,axis,at,speed,arc,offset,aim},i)=>{
     if(kind==='catapult'){
       sections.stone=parts.filter(p=>p.key==='rock');
       parts=parts.filter(p=>p.key!=='rock');
     }
     sections['wheel'+i]=parts;
-    return {axis,at,speed,arc,offset};
+    return {axis,at,speed,arc,offset,aim};
   });
   // Livery-aware models already have their own palettes. Recolour only the
   // earlier trade kit shared by the two sides.
@@ -135,7 +136,7 @@ function structure(kind,team=0) {
   }
   const height=profile[kind]||({bastion:6.4,keep:7.35,gate:2.98,walltower:4.54})[kind]||m.height;
   const smoke=kind==='keep'?null:m.smoke;
-  pack((team?'foe_':'')+kind,sections,{height,smoke,spin,bend});
+  pack((team?'foe_':'')+kind,sections,{height,smoke,spin,bend,...(m.stacks?{stacks:m.stacks.flat()}:{})});
 }
 const special={
   builder:['pave','dig'],woodcutter:['plant'],farmer:['sow','bind'],vintner:['pick'],fisher:['fish'],
@@ -177,6 +178,13 @@ function figure(kind,variant,team) {
   if(kind==='scout'&&variant<2||kind==='knight'&&variant>=2)courser(v,rig,variant,meta,motion);
   clearPeopleCache();
 }
+if(process.argv.includes('--fleet')){
+  fleet(pack);pack('camp_wreck',{main:castaway()});
+  for(const kind of ['shipyard','battery','quay'])structure(kind);
+  for(const kind of ['shipyard','battery'])structure(kind,1);
+  works(pack,BUILDINGS);
+  process.exit(0);
+}
 if(!process.argv.includes('--folk')&&!process.argv.includes('--dragon')){
   for(const k of RES)pack('load_'+k,{main:cargo(k)});
   if(process.argv.includes('--cargo'))process.exit(0);
@@ -188,7 +196,7 @@ if(process.argv.includes('--dragon')){
 if(!process.argv.includes('--folk')) {
   for(const team of [0,1])dragon(pack,team);
   for(const kind of [...Object.keys(BUILDINGS),'catapult','ram']) structure(kind);
-  for(const kind of ['dragonfarm','watchtower','bastion','keep','walltower','gate','barracks','chapel','palace','weaponsmith','inn','stables','catapult','ram']) structure(kind,1);
+  for(const kind of ['dragonfarm','watchtower','bastion','keep','walltower','gate','barracks','chapel','palace','weaponsmith','inn','stables','shipyard','battery','catapult','ram']) structure(kind,1);
   for(const kind of ['wall','palisade']) {
     for(const end of ['post','run'])pack(kind+end,{main:curtain(kind,end)});
     for(let i=0;i<(kind==='wall'?5:2);i++)pack(kind+'bay'+i,{main:curtain(kind,'bay',i)});
@@ -197,9 +205,9 @@ if(!process.argv.includes('--folk')) {
   const walls=wallExtras();
   for(const part of ['rubble','wreck','brokenRun','brokenSlant'])pack('wall_'+part,{main:walls[part]});
   for(let i=0;i<8;i++) pack('rock'+i,{main:rockModel(i).parts});
-  for(const k of CAMP_KINDS) pack('camp_'+k,{main:[...k==="ship"?[]:campModel(k).parts,...(['ship','boat'].includes(k)?shipDetails(k):[])]});
+  for(const k of CAMP_KINDS) pack('camp_'+k,{main:[...k==="ship"?[]:k==='wreck'?castaway():campModel(k).parts,...(['ship','boat'].includes(k)?shipDetails(k):[])]});
   for(const k of STATION_KINDS) pack('bench_'+k,{main:stationModel(k).parts});
-  roadside(pack);animals(pack);cabinet(pack);
+  roadside(pack);animals(pack);cabinet(pack);fleet(pack);
   pack('brazier',{main:brazier()});
   works(pack,BUILDINGS);
   const paving=new Geo(214);

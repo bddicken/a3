@@ -9,6 +9,8 @@ import { GameAudio } from './audio.js';
 import { initBattleUI } from './battle-ui.js';
 import { STATS } from './battle.js';
 import { fireAim } from './dragons.js';
+import { isShip } from './hulls.js';
+import { pierFor, underPier } from './sea.js';
 import { LEVELS, initCampaign } from './campaign.js';
 import { initIcons, iconsReady, rushIcons } from './icons.js';
 import { PRESETS, BEST, fromPreset, tidy, resolve } from './quality.js';
@@ -91,6 +93,7 @@ const angle = (radians) => Math.atan2(Math.sin(radians), Math.cos(radians));
 // Track the rider over one shoulder. A side view keeps the target and the
 // fire in the same shot, clear of the near wing. The player can orbit freely
 // while following. Leaving flight restores the strategy camera's bearing.
+// (A ship is followed in the same way, from over the water.)
 function followRider(dt) {
   const u = view.follow;
   if (!u) {
@@ -108,22 +111,22 @@ function followRider(dt) {
     camGoal.dist = Math.max(18, Math.min(camGoal.dist, 22));
     camGoal.pitch = Math.min(camGoal.pitch, 0.52);
   }
-  const target = u.fire?.target || u.foe || u.squad.prey || u.squad.target?.units[0];
+  const height = u.flyY ?? 0, target = isShip(u.kind) ? null : u.fire?.target || u.foe || u.squad.prey || u.squad.target?.units[0];
   const aim = u.fire || (target && fireAim(world, target));
   const horizontal = aim ? Math.hypot(aim.x - u.x, aim.z - u.z) : Infinity;
   const duel = target?.flyY != null;
   const fighting = horizontal < (duel ? 14 : 10);
-  const otherHeight = aim?.y ?? u.flyY;
+  const otherHeight = aim?.y ?? height;
   const focus = duel ? Math.min(horizontal * 0.5, 5.5) : Math.min(horizontal * 0.41, 3.3);
   tracking.lead += ((fighting ? focus : 0.25) - tracking.lead) * (1 - Math.exp(-dt * 4));
   // Keep both ends of the flame in shot on steep dives and over ramparts.
-  const pullback = !fighting ? 0 : duel ? 7 : Math.min(6, Math.max(0, u.flyY - otherHeight - 3.5));
+  const pullback = !fighting ? 0 : duel ? 7 : Math.min(6, Math.max(0, height - otherHeight - 3.5));
   flightZoom += (pullback - flightZoom) * (1 - Math.exp(-dt * 4));
   tracking.bearing += angle(u.dir - tracking.bearing) * (1 - Math.exp(-dt * 5.4));
   camGoal.tx = u.x + Math.sin(tracking.bearing) * tracking.lead;
   camGoal.tz = u.z + Math.cos(tracking.bearing) * tracking.lead;
   camGoal.yaw = angle(tracking.bearing + tracking.offset);
-  return u.flyY + (otherHeight - u.flyY) * tracking.lead / Math.max(7, horizontal);
+  return height + (otherHeight - height) * tracking.lead / Math.max(7, horizontal);
 }
 
 function applyCamera() {
@@ -285,7 +288,7 @@ function select(b) {
   selected = b;
   view.setSelection(b);
   ui.select(b);
-  armyUI?.setAtArms(b && (b.def.recruit || b.def.tower || b.def.nest)); // the barracks or a watchtower: the squads' board comes up with it
+  armyUI?.setAtArms(b && (b.def.recruit || b.def.tower || b.def.nest || b.def.ships || b.def.quay)); // the barracks, a watchtower or a shipyard: the squads' board comes up with it
 }
 
 // ----------------------------------------------------------------- input ----
@@ -309,11 +312,15 @@ function pickTile(ev) {
   return world.inb(x, z) ? { x, z } : null;
 }
 
-// The point on the ground under the pointer (not snapped to a tile).
+// The point on the ground under the pointer (not snapped to a tile). At sea it is the water that is pointed at, and
+// not the bed of it, which is some way further off.
+const seaLevel = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 function pickPoint(ev) {
   setRay(ev);
   const hit = raycaster.intersectObject(view.pickGround, false)[0];
-  return hit ? hit.point : null;
+  if (hit && hit.point.y >= 0) return hit.point;
+  const p = raycaster.ray.intersectPlane(seaLevel, new THREE.Vector3());
+  return p && world.inb(Math.floor(p.x), Math.floor(p.z)) ? p : null;
 }
 
 function planePoint(ev) {
@@ -392,9 +399,9 @@ function updateHover(ev) {
   if (BUILDINGS[tool]?.wall) return drag.mode === 'wall' ? planWall(t) : view.setHoverTile(t.x, t.z, ev.shiftKey ? !!world.ringAt(t.x, t.z)?.def.wall : world.canPlace(tool, t.x, t.z));
   if (tool === 'road' || tool === 'unroad') return view.setHoverTile(t.x, t.z, (drag.mode === 'road' ? drag.erase : tool === 'unroad' || ev.shiftKey) ? world.canRemoveRoad(t.x, t.z) : roadOk(t.x, t.z));
   const d = BUILDINGS[tool];
-  const x = t.x - (d.w >> 1), z = t.z - (d.h >> 1);
-  // (a farm shows where its fields would go, a mine the seam it has to stand on)
-  view.setGhost(tool, x, z, d.w, d.h, world.canPlace(tool, x, z), tool === 'farm' ? world.fieldSpots(x, z, d) : d.seam ? world.seamSpots(d, x, z).filter(([sx, sz]) => sx < x || sz < z || sx >= x + d.w || sz >= z + d.h) : null);
+  const x = t.x - (d.w >> 1), z = t.z - (d.h >> 1), pier = d.pier && pierFor(world, x, z, d.w, d.h, d.pier);
+  // (a farm shows where its fields would go, a mine the seam it has to stand on, a shipyard its jetty and its slip)
+  view.setGhost(tool, x, z, d.w, d.h, world.canPlace(tool, x, z), tool === 'farm' ? world.fieldSpots(x, z, d) : pier ? underPier(pier) : d.seam ? world.seamSpots(d, x, z).filter(([sx, sz]) => sx < x || sz < z || sx >= x + d.w || sz >= z + d.h) : null);
 }
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -478,9 +485,14 @@ function pickSoldier(ev, sel = null) {
       if (view.dragons?.hit(u, raycaster)) return u;
       continue;
     }
+    if (isShip(u.kind)) { // (by her hull and her masts)
+      const d = (view.fleet?.near(u, camera, ev.clientX, ev.clientY, W, H) ?? 9) * (u.team !== 0 ? 0.85 : ordering && !linking ? 1.3 : 0.95);
+      if (d < bd) { bd = d; best = u; }
+      continue;
+    }
     const y = world.heightAt(u.x, u.z);
     _sp.set(u.x, y + view.unitScale * 0.06, u.z).project(camera);
-    if (_sp.z > 1) continue;
+    if (_sp.z > 1 || Math.max(Math.abs(_sp.x), Math.abs(_sp.y)) > 1.6) continue; // (behind us, or beside us: with the camera low he may stand level with it, and is drawn out over the whole picture)
     _sq.set(u.x, y + view.unitScale * (STATS[u.kind].mounted ? 0.86 : STATS[u.kind].engine ? 0.7 : 0.52), u.z).project(camera);
     const ax = (_sp.x * 0.5 + 0.5) * W, ay = (-_sp.y * 0.5 + 0.5) * H, bx = (_sq.x * 0.5 + 0.5) * W - ax, by = (-_sq.y * 0.5 + 0.5) * H - ay;
     const tall = Math.hypot(bx, by), t = Math.max(0, Math.min(1, ((ev.clientX - ax) * bx + (ev.clientY - ay) * by) / (tall * tall || 1)));
@@ -514,7 +526,7 @@ function updateAim() {
   if (!ptr.moved && --ptr.wait > 0) return;
   ptr.moved = false; ptr.wait = 3;
   const ev = { clientX: ptr.x, clientY: ptr.y, shiftKey: ptr.shift };
-  const u = pickSoldier(ev, A.sel), b = u ? null : buildingAt(ev), foe = b && b.team ? b : null;
+  const u = pickSoldier(ev, A.sel), b = u ? null : buildingAt(ev), foe = b && (b.team || A.suits(b)) ? b : null; // (or one of ours that the chosen ships have business at)
   if (!u && (!A.sel.size || (armyUI && b && !foe))) { A.hover(); return; }
   A.hover(u ? null : pickPoint(ev), u, ptr, foe);
 }
@@ -534,7 +546,7 @@ canvas.addEventListener('pointerup', (ev) => {
   }
   if (armyUI && click) {
     // in a level with soldiers the same, except that a click on a building is still the building's
-    const u = pickSoldier(ev, armyUI.sel), b = u ? null : buildingAt(ev), foe = b && b.team ? b : null;
+    const u = pickSoldier(ev, armyUI.sel), b = u ? null : buildingAt(ev), foe = b && (b.team || armyUI.suits(b)) ? b : null;
     if ((u || mode === 'rotate' || !armyUI.sel.size || !b || foe) && armyUI.click(pickPoint(ev), mode === 'rotate', ev, u, foe)) return;
   }
   if (mode === 'place') {

@@ -21,10 +21,10 @@ function applyState(state){
     dismiss:key=>post('dismiss',{key}),
     raiseDragon:(b,on)=>post('dragon',{id:b.id,key:on?'raise':'cancel'}),
   });
-  for(const op of ['order','trade','engine','demolish','recruit','train']){
+  for(const op of ['order','trade','engine','ship','demolish','recruit','train']){
     world[op]=(b,key,arg)=>post(op,{id:b.id,key:key||'',...(op==='order'?{amount:arg}:op==='trade'?{other:arg}:{})});
   }
-  world.buildEngine=world.engine;
+  world.buildEngine=world.engine;world.buildShip=world.ship;
   if(state.battle){
     const b=state.battle;
     const ids=new Set(b.squads.map(s=>s.id));
@@ -349,14 +349,14 @@ window.paintAcre=packet=>{
         army.sel.clear();
         for(const id of m.squads)if(squadCache.has(id))army.sel.add(squadCache.get(id));
         view.follow=m.following&&army.sel.size===1?[...army.sel][0].units[0]:null;
-        army.linking=m.linking;army.setAtArms(selection?.def?.tower||selection?.def?.recruit||selection?.def?.nest);army.update();
+        army.linking=m.linking;army.setAtArms(['tower','recruit','nest','ships','quay'].some(k=>selection?.def?.[k]));army.update();
         const mouse=m.pointer;
         if(mouse?.visible){
           const squad=mouse.enemy?state.battle.enemies.find(s=>s.id===mouse.id):squadCache.get(mouse.id);
-          if(squad&&mouse.enemy)squad.units=Array(squad.count);
+          if(squad&&mouse.enemy)squad.units=Array.from({length:squad.count},()=>({name:squad.name}));
           const unit=squad?{team:squad.team,kind:squad.kind,squad}:null;
-          const fort=mouse.fort?{team:1,def:BUILDINGS[mouse.fort],id:mouse.building,cx:mouse.x,cz:mouse.z}:null;
-          army.hover({x:mouse.x,z:mouse.z},unit,{x:innerWidth*mouse.u,y:innerHeight*mouse.v,shift:mouse.shift},fort);
+          const fort=mouse.fort?{team:+!mouse.own,def:BUILDINGS[mouse.fort],id:mouse.building,cx:mouse.x,cz:mouse.z}:null;
+          army.hover({x:mouse.x,z:mouse.z,wet:mouse.wet},unit,{x:innerWidth*mouse.u,y:innerHeight*mouse.v,shift:mouse.shift},fort);
         }else army.hover();
         document.querySelector('#bt-tools button')?.classList.toggle('on',m.auto);
       }
@@ -374,14 +374,14 @@ window.paintAcre=packet=>{
       if(!btn)throw Error('Control missing '+m.probe);
       if(!btn.getClientRects().length||btn.closest('[inert]')||getComputedStyle(btn).visibility!=='visible')
         throw Error('Control hidden '+m.probe);
-      if(btn.closest('#bt-orders.flying')){
-        for(const key of document.querySelectorAll('#bt-orders.flying .bt-btn')){
+      if(btn.closest('#bt-orders:is(.flying,.afloat)')){
+        for(const key of document.querySelectorAll('#bt-orders .bt-btn')){
           const box=key.getBoundingClientRect();
           if(!box.width)continue;
           const span=key.querySelector('span');
           const word=document.createRange();word.selectNodeContents(span);
           const ink=word.getBoundingClientRect();
-          if(ink.left<box.left+2||ink.right>box.right-2)throw Error('Flight order text overflow '+key.dataset.order);
+          if(ink.left<box.left+2||ink.right>box.right-2)throw Error('Order text overflow '+key.dataset.order);
         }
       }
       if(btn.tagName==='SELECT'){

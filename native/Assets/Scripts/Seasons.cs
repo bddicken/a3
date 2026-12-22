@@ -27,11 +27,13 @@ namespace Acre
             float Random()=>(float)rng.NextDouble();
             for(int i=0;i<n;i++){
                 var p=map.At(64*Random(),64*Random());
+                // Neither pollen nor fireflies go far out over the water.
+                bool open=snow+rain<=.1f&&p.y<-.34f;
                 Color32 c=new Color(Random(),Random(),snow+rain>.1f?Random():0,Random());
                 for(int j=0;j<4;j++){
                     int v=i*4+j;
                     positions[v]=p;colors[v]=c;
-                    uv[v]=new Vector2(j==1||j==2?1:-1,j>=2?1:-1);
+                    uv[v]=open?Vector2.zero:new Vector2(j==1||j==2?1:-1,j>=2?1:-1);
                 }
                 int k=i*6,l=i*4;
                 indices[k]=l;indices[k+1]=l+1;indices[k+2]=l+2;

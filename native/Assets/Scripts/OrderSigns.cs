@@ -20,7 +20,7 @@ namespace Acre
             gold=new Color(1.57f,.855f,.072f,.91f), pearl=new Color(1.2f,1.26f,1.13f,.95f),
             red=new Color(1.78f,.099f,.049f,.94f), mint=new Color(.193f,1.47f,.85f,.98f);
         const float Duration=.7f;
-        struct Pulse {public Vector3 position;public float time;public bool hostile;}
+        struct Pulse {public Vector3 position;public float time,scale;public bool hostile;}
         readonly List<Pulse> queue=new List<Pulse>(6);
         public bool Active=>queue.Count!=0;
 
@@ -36,8 +36,8 @@ namespace Acre
         }
         public void Dispose(){Object.Destroy(mesh);Object.Destroy(material);}
         public void Hide(){renderer.enabled=false;queue.Clear();}
-        public void Confirm(Vector3 centre,bool hostile){
-            queue.Add(new Pulse{position=centre,time=Time.unscaledTime,hostile=hostile});
+        public void Confirm(Vector3 centre,bool hostile,float scale=1){
+            queue.Add(new Pulse{position=centre,time=Time.unscaledTime,hostile=hostile,scale=scale});
         }
         void Quad(Vector3 centre,Vector3 right,Vector3 up,Color c,int shape){
             int first=positions.Count;
@@ -68,7 +68,7 @@ namespace Acre
                 var pulse=queue[i];
                 float left=1-(Time.unscaledTime-pulse.time)/Duration;
                 if(left<=0){queue.RemoveAt(i);continue;}
-                float r=size*(.485f+1.59f*left*left);
+                float r=size*pulse.scale*(.485f+1.59f*left*left);
                 Color c=pulse.hostile?red:gold;
                 c.a*=Mathf.SmoothStep(0,1,Mathf.Min(left*4,1));
                 Quad(pulse.position,r*Vector3.right,r*Vector3.forward,c,2);

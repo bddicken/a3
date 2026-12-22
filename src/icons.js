@@ -20,6 +20,8 @@ import { mulberry32 } from './noise.js';
 import { makeVillager, animateVillager, disposeVillager, goodsParts, VILLAGER_KINDS } from './people.js';
 import { dragonMesh } from './dragon/mesh.js';
 import { J, socket } from './dragon-pose.js';
+import { isShip } from './hulls.js';
+import { shipOnShow } from './fleet/show.js';
 import { TEAMS } from './battle.js';
 import { SHROUD } from './lighting.js';
 
@@ -439,6 +441,7 @@ function unitSubject(key, r) {
     const centre = socket(model.joints, J.skull, [0, 0.816, 2.63]);
     return { object: model.object, frame: { centre, side: 2.66 }, view: { yaw: -1.1, pitch: 0.15, sun: [-0.61, 0.46, 0.8] }, done: model.dispose };
   }
+  if (isShip(name)) return shipSubject(name, +team || 0, r);
   const kind = VILLAGER_KINDS.includes(ALIAS[name] || name) ? ALIAS[name] || name : 'carrier';
   const v = figure(kind, team != null ? TEAMS[+team] : null, r);
   slim(v);
@@ -452,6 +455,12 @@ function unitSubject(key, r) {
   } else frame = { centre: head.add(_q.set(0, 0.115 * s, 0)), side: 0.66 * s };
   // (a rider is seen from the sword side: from the other, the shield hides them)
   return { object: v.group, frame, view: v.horse ? { yaw: -0.75, pitch: 0.08, sun: [-0.5, 0.3, 0.8] } : null, done: () => disposeVillager(v) };
+}
+// A ship is shown whole, turned to show her side.
+function shipSubject(kind, team, r) {
+  const ship = shipOnShow(kind, team, r.mats).object;
+  ship.rotation.y = -0.72;
+  return { object: ship, view: { yaw: 0.48, pitch: 0.3, sun: [0.3, 0.62, 0.74], fade: 0, sat: 0.3 } };
 }
 // The horse on its own, for the stables' stock: a rider's mount with the rider folded away.
 function horseSubject(r) {

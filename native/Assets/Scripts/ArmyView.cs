@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace Acre
@@ -7,6 +8,8 @@ namespace Acre
     {
         OrderSigns signs;
         readonly HashSet<int> attacked=new HashSet<int>();
+        // The squad under the pointer that a click there would mean.
+        int lit=-1;
         OrderSigns Signs=>signs??=new OrderSigns(valley);
         Vector3 Underfoot(float x,float z)=>new Vector3(x,Mathf.Max(0,map.Height(x,z))+.07f,-z);
         bool AirOnly(){
@@ -18,6 +21,15 @@ namespace Acre
             var p=rules.Destination(x,z,AirOnly());
             return Underfoot(p.x,p.z);
         }
+        // Where the squads would go for a click there. Ships keep to the water
+        // and come in to the beach by themselves, if they have anyone to land.
+        bool Headed(float x,float z,out Vector3 spot){
+            spot=Underfoot(x,z);
+            if(!Afloat){spot=MarchPoint(x,z);return true;}
+            return map.Height(x,z)<-.03f||frame.ships.Any(s=>squads.Contains(s.squad)&&s.crew.Length>0);
+        }
+        static bool Reaches(Squad s,string foe)=>foe=="dragon"?s.canHitAir:Actors.IsShip(foe)?s.canHitShips:s.canHitLand;
+        static bool Loner(string kind)=>kind=="dragon"||Actors.IsShip(kind);
         static bool Mounted(Entity e)=>e.kind=="knight"||e.kind=="scout";
         Vector3 Crest(Entity e){
             if(e.kind=="dragon")return new Vector3(e.x,e.flyY+2.13f*desk.size*e.scale/1.8f,-e.z);
@@ -30,17 +42,24 @@ namespace Acre
                 audioBus.Play(cmd.shift?"voice.charge.deep":"voice.yes.deep");
                 return;
             }
-            foreach(var b in frame.buildings)if(b.id==cmd.id&&b.team!=0){
-                Signs.Confirm(new Vector3(b.x,b.y+1.27f,-b.z),true);
-                audioBus.Play("voice.charge.deep");
+            foreach(var s in frame.ships){
+                if(s.squad!=cmd.target||s.deadT>0)continue;
+                Signs.Confirm(Underfoot(s.x,s.z),s.team!=0,2.3f);
+                audioBus.Play(cmd.shift&&s.team!=0?"voice.charge.deep":"voice.yes.deep");
                 return;
             }
-            Signs.Confirm(MarchPoint(cmd.x,cmd.z),false);
+            foreach(var b in frame.buildings)if(b.id==cmd.id){
+                Signs.Confirm(new Vector3(b.x,b.y+1.27f,-b.z),b.team!=0);
+                audioBus.Play(b.team!=0?"voice.charge.deep":"voice.yes.deep");
+                return;
+            }
+            Headed(cmd.x,cmd.z,out var spot);
+            Signs.Confirm(spot,false);
             audioBus.Play("voice.yes.deep");
         }
         void BattleOverlay(){
             var point=desk.pointer;
-            aimCursor=null;
+            aimCursor=null;lit=-1;
             point.visible=false;
             if(hide||menu||Ended||frame.auto||frame.squads.Length==0||film!=null){
                 signs?.Hide();return;
@@ -51,17 +70,20 @@ namespace Acre
             bool chosen=squads.Count>0;
             if(site?.team==0&&!linking)aimCursor="hand";
             if(!chosen&&soldier==null&&!(signs?.Active??false)){signs?.Hide();return;}
-            int lit=-1;
-            bool mayAttackAir=false,join=false;
+            bool mayAttack=false,join=false;
+            // A click on one of our own ships or buildings can be an order too.
+            bool board=chosen&&!linking&&!Shift&&soldier!=null&&soldier.team==0&&Actors.IsShip(soldier.kind)&&Suits(soldier.squad,-1);
+            bool call=chosen&&!linking&&site!=null&&site.team==0&&Suits(-1,site.id);
             attacked.Clear();
             foreach(var squad in frame.squads){
                 if(!squads.Contains(squad.id))continue;
                 if(squad.target>=0)attacked.Add(squad.target);
-                mayAttackAir|=squad.canHitAir;
-                join|=soldier!=null&&soldier.kind==squad.kind&&squad.kind!="dragon";
+                mayAttack|=soldier!=null&&Reaches(squad,soldier.kind);
+                join|=soldier!=null&&soldier.kind==squad.kind&&!Loner(squad.kind);
             }
             if(hovering){
-                point.visible=soldier!=null||chosen&&site?.team!=0;
+                point.visible=soldier!=null||chosen&&(site?.team!=0||call);
+                point.own=site?.team==0;point.wet=Wet(cursor);
                 point.id=soldier?.squad??-1;point.enemy=soldier?.team==1;
                 point.fort=site?.kind;point.building=site?.id??-1;
                 point.x=cursor.x;point.z=-cursor.z;point.shift=Shift;
@@ -69,7 +91,7 @@ namespace Acre
                 point.u=mouse.x/Screen.width;point.v=1-mouse.y/Screen.height;
                 if(soldier!=null){
                     bool eligible=linking?join&&!point.enemy&&!squads.Contains(soldier.squad)
-                        :!point.enemy||chosen&&(soldier.kind!="dragon"||mayAttackAir);
+                        :!point.enemy||chosen&&mayAttack;
                     if(eligible){
                         lit=soldier.squad;
                         aimCursor=point.enemy?"attack":"hand";
@@ -92,20 +114,26 @@ namespace Acre
                 if(over)bottom=Mathf.Max(bottom,1-view.WorldToViewportPoint(floor*Unit).y);
                 if(over&&e.team!=0){centre+=Crest(e);count++;}
             }
+            // Ships have a line round the hull instead (Seamarks.cs), and the
+            // arrow over the masthead.
+            foreach(var s in frame.ships){
+                if(s.squad!=lit||s.squad<0||s.deadT>0)continue;
+                bottom=Mathf.Max(bottom,1-view.WorldToViewportPoint(Underfoot(s.x,s.z+.8f)*Unit).y);
+                if(s.team!=0||board)Signs.Tip(view.transform,actors.Deck(s)+Vector3.up*(actors.Mast(s)+.12f),tipSize*1.25f,s.team!=0);
+            }
             // Keep the hover caption just clear of the front rank. Close to
             // the screen edge leave WebKit free to tuck it above the pointer.
             if(bottom<.86f)point.v=Mathf.Min(bottom,point.v+.122f);
             if(count>0)Signs.Tip(view.transform,centre/count,tipSize,true);
-            if(chosen&&hovering&&!linking&&soldier==null&&site?.team!=0){
-                if(site==null){
+            if(chosen&&hovering&&!linking&&soldier==null&&(site?.team!=0||call)){
+                if(site!=null){
+                    if(site.team!=0)aimCursor="attack";
+                    var head=new Vector3(site.x,site.y+1.4f,-site.z);
+                    Signs.Tip(view.transform,head,tipSize,site.team!=0);
+                }else if(Headed(cursor.x,-cursor.z,out var spot)){
                     aimCursor="march";
-                    var spot=MarchPoint(cursor.x,-cursor.z);
                     Signs.Point(spot,.76f*far);
                     Signs.Tip(view.transform,spot+Vector3.up*.24f,tipSize,false);
-                }else{
-                    aimCursor="attack";
-                    var head=new Vector3(site.x,site.y+1.4f,-site.z);
-                    Signs.Tip(view.transform,head,tipSize,true);
                 }
             }
             signs?.Present(Mathf.Max(size,far*.84f));

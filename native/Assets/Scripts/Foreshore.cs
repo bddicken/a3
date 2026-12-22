@@ -21,6 +21,7 @@ namespace Acre
                 used[(int)(e.z-e.h*.5f+j)*64+(int)(e.x-e.w*.5f+i)]=true;
             foreach(var f in land.fields)used[(int)f.z*64+(int)f.x]=true;
             foreach(var p in map.props)used[(int)p.z*64+(int)p.x]=true;
+            Waterfront(buildings,used);
             for(int j=0;j<4096;j++){
                 if(!land.Known(j)||land.road[j]!=0||used[j]||map.seams[j]!=0)continue;
                 int x=j%64,z=j/64;
