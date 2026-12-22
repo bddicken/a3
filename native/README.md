@@ -92,8 +92,10 @@ By default verification uses `native/Build/Axe & Acre.app`. To test a separate c
 ```sh
 ACRE_APP="$PWD/native/Build-Playtest/Axe & Acre.app" \
 ACRE_VERIFY_LIBRARY=1 ACRE_VERIFY_SOUND=1 ACRE_VERIFY_WIND=1 \
-ACRE_VERIFY_SURF=1 ACRE_TIMINGS=1 native/verify.sh preview/playtest
+ACRE_VERIFY_SURF=1 ACRE_VERIFY_PLACEMENT=1 ACRE_TIMINGS=1 native/verify.sh preview/playtest
 ```
+
+`ACRE_VERIFY_PLACEMENT=1` adds a short survey of road and building tools. It checks a bend, an untouched hover tile, removal, a six-tile sawmill and blocked sites. Look under `placement.*` for the day, night and zoom samples.
 
 The verification player opens a visible window with saves disabled. It visits all sixteen missions, changes and restores volume from the title board, checks the market, model viewer, flight controls and dragon farm, and issues march and attack orders while paused. Then it lays down a ship, sails one, sends her against another and carries soldiers to a beach. It captures the actual WebKit interface over matching Metal frames. Its gesture tests send synthetic scroll, pinch and wheel samples through the macOS input handlers. Check a physical trackpad separately.
 

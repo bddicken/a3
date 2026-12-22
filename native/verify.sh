@@ -24,6 +24,16 @@ grep -q 'Acre fleet passed' "$out/player.log"
 for image in orders progress settings gallery oak courser logging basket castle green vesper moon studio rival smith shell chick wyrm ruby stores market-orders campaign army overview hearth recruit nest brood flight dive march challenge yard-plan shipyard helm flagship aboard laden cog galleon; do test -s "$out/$image.png.ui.png"; done
 clang -framework Cocoa -fobjc-arc native/Mac/Compose.m -o native/Logs/Compose
 native/Logs/Compose "$out"/*.png.ui.png
+if [[ "${ACRE_VERIFY_PLACEMENT:-0}" == 1 ]]; then
+    plots=$(mktemp -d "$out/placement.XXXXXX")
+    "$app" -screen-fullscreen 0 -screen-width 1440 -screen-height 900 \
+        -logFile "$plots/player.log" -acreShots "$plots" -acreCheck 200
+    grep 'Acre placement passed' "$plots/player.log"
+    for shot in road-day road-night road-far road-remove road-blocked footprint footprint-night footprint-blocked footprint-near; do
+        test -s "$plots/$shot.png"
+    done
+    native/Logs/Compose "$plots"/*.png.ui.png
+fi
 # Use a fresh frame directory and a fixed pixel scale for every run.
 check_motion() {
     local frames script

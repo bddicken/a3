@@ -49,7 +49,7 @@ namespace Acre
             Ground();Outskirts();Season(parent.name);
 
             terrain=land.gameObject.AddComponent<MeshCollider>();terrain.sharedMesh=ground;
-            Display(roads,"road","plan","soil","unknown");
+            Display(roads,"road","plan","soil","stakes");
             seaMaterial=kit.Surface("sea");
             Sea();
             Shader.SetGlobalVector(Ship,Vector4.zero);
@@ -126,16 +126,63 @@ namespace Acre
             var verts=new List<Vector3>();var uvs=new List<Vector2>();var colors=new List<Color32>();
             var faces=new List<int>[4];
             for(int n=0;n<faces.Length;n++)faces[n]=new List<int>();
+            bool RoadAt(int x,int z)=>x>=0&&z>=0&&x<64&&z<64&&paving[x+64*z]>0;
+            // Peg out only the verges of an unfinished road. Share stakes at
+            // joins so the way through a bend or junction stays open.
+            var pegs=new HashSet<Vector2Int>();
+            void Face(Vector3 a,Vector3 b,Vector3 c,Vector3 d,Color32 color){
+                int k=verts.Count;
+                verts.Add(a);verts.Add(b);verts.Add(c);verts.Add(d);
+                uvs.Add(Vector2.zero);uvs.Add(Vector2.right);uvs.Add(Vector2.one);uvs.Add(Vector2.up);
+                for(int i=0;i<4;i++)colors.Add(color);
+                var f=faces[3];
+                f.Add(k);f.Add(k+1);f.Add(k+2);f.Add(k);f.Add(k+2);f.Add(k+3);
+            }
+            Vector3 Stake(float x,float z){
+                var foot=map.At(x,z);
+                float turn=Mathf.Sin(x*52.3f+z*27.7f);
+                var knot=foot+new Vector3(.012f*turn,.117f+.015f*turn,-.009f*turn);
+                if(!pegs.Add(new Vector2Int(Mathf.RoundToInt(x*100),Mathf.RoundToInt(z*100))))return knot;
+                Vector3 a=new Vector3(.027f,0,.021f),b=new Vector3(-a.z,0,a.x);
+                var cap=knot+Vector3.up*.048f;
+                for(int i=0;i<4;i++){
+                    Face(foot+a,foot+b,knot+b,knot+a,new Color32(96,44,14,255));
+                    Face(knot+a,knot+b,cap+b,cap+a,new Color32(208,87,21,255));
+                    (a,b)=(b,-a);
+                }
+                Face(cap+a,cap-b,cap-a,cap+b,new Color32(239,192,107,255));
+                return knot;
+            }
+            void Cord(Vector3 a,Vector3 b){
+                var mid=(a+b)*.5f-Vector3.up*.029f;
+                var up=Vector3.up*.009f;
+                var flat=Vector3.Cross(b-a,Vector3.up).normalized*.009f;
+                var hemp=new Color32(199,154,74,255);
+                Face(a-up,mid-up,mid+up,a+up,hemp);Face(mid-up,b-up,b+up,mid+up,hemp);
+                Face(a-flat,mid-flat,mid+flat,a+flat,hemp);Face(mid-flat,b-flat,b+flat,mid+flat,hemp);
+            }
             void Patch(int x,int z,int mat,float lift,float inset) {
                 int start=verts.Count;
                 int tile=x+64*z;
                 bool across=(x>0&&land.road[tile-1]!=0)||(x<63&&land.road[tile+1]!=0);
+                float left=inset,right=inset,top=inset,bottom=inset;
+                if(mat==1){
+                    if(RoadAt(x-1,z))left=0;
+                    if(RoadAt(x+1,z))right=0;
+                    if(RoadAt(x,z-1))top=0;
+                    if(RoadAt(x,z+1))bottom=0;
+                }
                 for(int b=0;b<=3;b++)for(int a=0;a<=3;a++){
-                    float tx=x+Mathf.Lerp(inset,1-inset,a/3f),tz=z+Mathf.Lerp(inset,1-inset,b/3f);
+                    float tx=x+Mathf.Lerp(left,1-right,a/3f),tz=z+Mathf.Lerp(top,1-bottom,b/3f);
+                    if(mat==1){
+                        if(a==0&&left>0||a==3&&right>0)tx+=.034f*Mathf.Sin(32.9f*tz+12.6f*x);
+                        if(b==0&&top>0||b==3&&bottom>0)tz+=.034f*Mathf.Cos(19.4f*tx+7.3f*z);
+                    }
                     var vertex=map.At(tx,tz,lift);
 
                     verts.Add(vertex);uvs.Add((across?new Vector2(tz,tx):new Vector2(tx,-tz)));
                     float m=mat==0?Mathf.Lerp(.67f,1,Mathf.PerlinNoise(2*tx,2*tz)):1;
+                    if(mat==1&&((a==0&&left>0)||(a==3&&right>0)||(b==0&&top>0)||(b==3&&bottom>0)))m=.49f;
                     if(mat==0&&((a==0&&x>0&&land.road[z*64+x-1]==0)||(a==3&&x<63&&land.road[z*64+x+1]==0)||(b==0&&z>0&&land.road[(z-1)*64+x]==0)||(b==3&&z<63&&land.road[(z+1)*64+x]==0)))m*=.54f;
                     colors.Add(new Color(m,m,m,mat==0?.88f:1f));
                     if(a==3||b==3)continue;
@@ -144,12 +191,18 @@ namespace Acre
                     face.Add(k);face.Add(k+1);face.Add(k+4);
                     face.Add(k+1);face.Add(k+5);face.Add(k+4);
                 }
+                if(mat!=1)return;
+                float x0=x+left,x1=x+1-right,z0=z+top,z1=z+1-bottom;
+                if(top>0)Cord(Stake(x0,z0),Stake(x1,z0));
+                if(bottom>0)Cord(Stake(x0,z1),Stake(x1,z1));
+                if(left>0)Cord(Stake(x0,z0),Stake(x0,z1));
+                if(right>0)Cord(Stake(x1,z0),Stake(x1,z1));
             }
             for(int i=0;i<paving.Length;i++){
                 if(paving[i]==0)continue;
                 int x=i%64,z=i/64;
                 if(paving[i]==-1)Patch(x,z,2,.018f,.005f);
-                else if(paving[i]==1)Patch(x,z,1,.019f,.07f);
+                else if(paving[i]==1)Patch(x,z,1,.019f,.115f);
                 else Patch(x,z,0,.019f,.002f);
             }
             roads.Clear();roads.SetVertices(verts);roads.SetUVs(0,uvs);roads.SetColors(colors);roads.subMeshCount=faces.Length;
@@ -520,6 +573,6 @@ namespace Acre
                 p.filter.sharedMesh=kit.Read(p.name+(near?"":"_far")).parts["main"].mesh;p.close=near;
             }
         }
-        public void Dispose(){ReleaseCoast();ReleaseSeason();ReleaseCountry();Object.Destroy(root.gameObject);Object.Destroy(ground);Object.Destroy(water);Object.Destroy(roads);}
+        public void Dispose(){ReleasePlacement();ReleaseCoast();ReleaseSeason();ReleaseCountry();Object.Destroy(root.gameObject);Object.Destroy(ground);Object.Destroy(water);Object.Destroy(roads);}
     }
 }

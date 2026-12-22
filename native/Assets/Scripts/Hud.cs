@@ -78,7 +78,6 @@ namespace Acre
                 var point=wall[i];
                 Footprint(point.x,point.y,1,1,!wallOk[i]?Workshop.Hex("ae6251"):erase?Color.red:Sage);
             }
-            if(tool!=null&&aiming)Footprint(px,pz,tool.w,tool.h,valid?Sage:new Color(1,.35f,.17f));
             Soundness();
             foreach(var b in frame.buildings){
                 if(b.id==selected)Footprint(b.x-b.w*.5f,b.z-b.h*.5f,b.w,b.h,Brass);

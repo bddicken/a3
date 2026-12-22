@@ -39,6 +39,8 @@ namespace Acre
         string previewKind;
         bool Road=>tool?.key=="road"||tool?.key=="unroad";
         bool Wall=>tool?.key=="wall"||tool?.key=="palisade";
+        bool Removing=>drag==0?erase:tool?.key=="unroad"||Shift;
+        bool paintedRoad;
         bool aiming,valid,onSign;
         Pier plan;
         Entity airborne;
@@ -346,8 +348,9 @@ namespace Acre
             int x=lastTile<0?px:lastTile%64,z=lastTile<0?pz:lastTile/64;
             bool any=false;
             for(int guard=0;guard<200;guard++){
-                any|=rules.Send(new Order{op=erase?"erase":"road",x=x,z=z});
-                if(x==px&&z==pz)break;
+                bool accepted=rules.Send(new Order{op=erase?"erase":"road",x=x,z=z});
+                any|=accepted;
+                if(x==px&&z==pz){paintedRoad=accepted;break;}
                 if(Math.Abs(px-x)>=Math.Abs(pz-z))x+=Math.Sign(px-x);else z+=Math.Sign(pz-z);
             }
             if(any){refresh=true;audioBus.Play("roadPlan");}
@@ -368,6 +371,11 @@ namespace Acre
             }
         }
         void Preview(){
+            // A tile just painted under a held pointer now fails roadCheck.
+            // Leave the successful marker until the pointer moves or changes tool.
+            if(!Road||!aiming||lastTile!=pz*64+px||Removing!=erase)paintedRoad=false;
+            world.PlaceGuide(aiming&&!hide&&!menu&&!Ended&&wall.Count==0?tool:null,
+                px,pz,valid||paintedRoad,(Road||Wall)&&Removing,Road);
             if(!aiming||tool==null||Road||Wall||menu||Ended){
                 if(ghost)ghost.gameObject.SetActive(false);
                 plan=null;return;
@@ -382,6 +390,17 @@ namespace Acre
             ghost.gameObject.SetActive(valid);
             plan=valid&&tool.key=="shipyard"?rules.Berth(tool.key,px,pz):null;
             ghost.localPosition=map.At(px+tool.w*.5f,pz+tool.h*.5f,.044f);
+        }
+        // Use a single snapped origin for the preview, the rules and the click.
+        void PointOnMap(Vector3 place){
+            cursor=place;aiming=true;
+            px=Mathf.FloorToInt(cursor.x)-(tool?.w??1)/2;
+            pz=Mathf.FloorToInt(-cursor.z)-(tool?.h??1)/2;
+            if(tool==null)return;
+            valid=rules.Send(new Order{
+                op=Road?"roadCheck":Wall&&Removing?"wallCheck":"check",
+                key=tool.key,x=px,z=pz,shift=Road?Removing:Shift
+            });
         }
         void Mouse(){
             var m=Input.mousePosition;
@@ -399,14 +418,7 @@ namespace Acre
                 }
                 if(airborne!=null)cursor=new Vector3(airborne.x,airborne.flyY,-airborne.z);
             }
-            if(!blocked&&Ground(m,out var place)){
-                cursor=place;aiming=true;
-                px=Mathf.FloorToInt(cursor.x)-(tool?.w??1)/2;
-                pz=Mathf.FloorToInt(-cursor.z)-(tool?.h??1)/2;
-                if(tool!=null) {
-                    valid=rules.Send(new Order{op=Road?"roadCheck":Wall&&Shift?"wallCheck":"check",key=tool.key,x=px,z=pz,shift=tool.key=="unroad"||Shift});
-                }
-            }
+            if(!blocked&&Ground(m,out var place))PointOnMap(place);
             for(int button=0;button<2;button++)if(Input.GetMouseButtonDown(button)&&!blocked){
                 if(button==0){erase=tool?.key=="unroad"||Shift;wallFrom=new Vector2Int(px,pz);}
                 click=m;drag=button;lastTile=-1;
@@ -564,7 +576,12 @@ namespace Acre
             if(captureTick==1&&attached&&!painted)return;
             if(captureTick>=2&&!attached){Debug.LogError("Acre verification lost the control layer");Application.Quit(1);return;}
             if(Time.realtimeSinceStartup<waitForUI)return;
-            if(captureTick>735){if(painted||Time.realtimeSinceStartup>16)CheckControls();return;}
+            if(captureTick>735){
+                if(painted||Time.realtimeSinceStartup>16){
+                    if(check>=200)CheckPlacement();else CheckControls();
+                }
+                return;
+            }
             if(++captureTick==14)Shot("overview.png");
             if(captureTick==2||captureTick==116||captureTick==176||captureTick==182||captureTick==258||
                captureTick==275||captureTick==307)waitForUI=Time.realtimeSinceStartup+.36f;

@@ -110,7 +110,8 @@ namespace Acre
                 case "fabric":brightness=1.23f;smoothness=.237f;break;
                 case "leather":smoothness=.342f;brightness=1.14f;break;
                 case "sea":Waves();tint="2e878d";smoothness=.89f;metallic=.19f;break;
-                case "plan":tint="edbc72";break;
+                case "plan":texture="dirt_floor";tint="eac088";brightness=1.83f;smoothness=.14f;break;
+                case "stakes":smoothness=.17f;break;
                 case "unknown":tint="1c2735";break;
                 case "ally":tint="62d7aa";break;
                 case "enemy":tint="ea5836";break;
@@ -127,7 +128,7 @@ namespace Acre
             mat.SetFloat("_DoubleSidedEnable",1);
             mat.SetFloat("_CullMode",0);mat.SetFloat("_CullModeForward",0);
             mat.SetFloat("_DoubleSidedNormalMode",1);
-            if(key=="ally"||key=="enemy"||key=="plan")mat.SetColor("_EmissiveColor",color.linear*2600);
+            if(key=="ally"||key=="enemy")mat.SetColor("_EmissiveColor",color.linear*2600);
 
             mat.EnableKeyword("_DOUBLESIDED_ON");
             mat.SetVector("_DoubleSidedConstants",new Vector4(1,1,-1,0));
