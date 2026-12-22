@@ -17,7 +17,7 @@ inspect_player() {
     [[ "$(plutil -extract LSMinimumSystemVersion raw "$info")" == 12.0 ]] || fail 'Check the macOS requirement in the release notes'
     for file in "$contents/MacOS/Axe _ Acre" "$contents/Frameworks/"*.dylib \
         "$contents/PlugIns/lib_burst_generated.bundle" "$contents/PlugIns/AcreInterface.bundle/Contents/MacOS/AcreInterface"; do
-        lipo -verify_arch arm64 "$file"
+        lipo "$file" -verify_arch arm64
     done
     [[ -x "$contents/MacOS/Axe _ Acre" ]] || fail 'Player is not executable'
     for file in index.html hud.js skin.css; do
@@ -44,7 +44,7 @@ verify_archive() {
         spctl --assess --type execute --verbose=2 "$app"
     fi
     if [[ "${ACRE_VERIFY_PACKAGED_APP:-0}" == 1 ]]; then
-        ACRE_APP="$app" ACRE_VERIFY_SOUND=1 ACRE_VERIFY_LIBRARY=1 native/verify.sh "$directory/survey"
+        ACRE_APP="$app" ACRE_VERIFY_SOUND=1 ACRE_VERIFY_LIBRARY=1 ACRE_VERIFY_PLACEMENT=1 native/verify.sh "$directory/survey"
     fi
     echo "Verified $tag for Apple silicon. $checksum"
 }
