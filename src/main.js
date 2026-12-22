@@ -662,6 +662,19 @@ const campaign = GOALS ? initCampaign({
     location.assign(`./${SLOT ? `?slot=${SLOT}` : ''}`);
   },
 }) : null;
+// Only the browser's title menu needs a download. Keep the desktop player offline.
+if (MENU && campaign) {
+  const setup = document.getElementById('setup');
+  const row = document.createElement('div');
+  row.className = 'menu-actions';
+  const mac = document.createElement('a');
+  mac.className = 'again btn-stone';
+  mac.textContent = 'Download for Mac';
+  mac.href = './mac/';
+  mac.title = 'Axe & Acre for Apple silicon';
+  setup.before(row);
+  row.append(setup, mac);
+}
 // the level being played is the one the title menu opens on next time
 if (LEVEL && !MENU) try { localStorage.setItem(LAST_KEY, LEVEL.id); } catch {}
 let saving = !!SAVE_KEY, saveT = 10;

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Download Axe &amp; Acre for Mac</title>
+    <meta name="description" content="Download the Apple silicon version of Axe &amp; Acre. Build a settlement and lead your army through sixteen missions by land and sea.">
+    <meta property="og:title" content="Axe &amp; Acre for Mac">
+    <meta property="og:image" content="https://benjdd.com/a3/og.jpg">
+    <meta property="og:url" content="https://benjdd.com/a3/mac/">
+    <link rel="icon" type="image/svg+xml" href="/emblem.svg">
+    <link rel="stylesheet" href="./download.css">
+  </head>
+  <body>
+    <main>
+      <img class="banner" src="/og.jpg" alt="Axe &amp; Acre" width="1200" height="630">
+      <section>
+        <h1>Axe &amp; Acre for Mac</h1>
+        <p class="platform">Apple silicon &nbsp;·&nbsp; macOS 12 or later</p>
+        <p id="warning"><strong>Playtest notice</strong> &nbsp;This build has no Apple Developer ID signature or notarization. macOS may block it on first launch.</p>
+        <a class="button" id="download" href="https://github.com/bddicken/a3/releases">Find the Mac download on GitHub</a>
+        <p id="details" hidden><a id="notes"></a> &nbsp;·&nbsp; <a id="checksum">SHA-256</a></p>
+        <h2>Start playing</h2>
+        <p>Double-click the ZIP in Finder. Drag <strong>Axe &amp; Acre</strong> into Applications and open it. No Unity installation is needed.</p>
+        <p id="opening">If macOS can’t verify the developer, only proceed if you trust this download. Follow <a href="https://support.apple.com/en-us/102445">Apple’s instructions</a> for <strong>Privacy &amp; Security → Open Anyway</strong>. Stop if macOS reports malware or a damaged app.</p>
+        <p>Campaign progress stays on this Mac. Browser saves are separate.</p>
+        <footer><a href="../">Play in the browser</a> &nbsp;·&nbsp; <a href="https://github.com/bddicken/a3/releases">All releases</a></footer>
+      </section>
+    </main>
+    <script type="module">
+      import { currentMacDownload } from '../src/mac-download.js';
+      const el = id => document.getElementById(id);
+      const release = await currentMacDownload();
+      if (release) {
+        el('warning').hidden = el('opening').hidden = !release.playtest;
+        const title = release.playtest ? 'Download Mac playtest' : 'Download for Mac';
+        el('download').textContent = `${title} · ${Math.ceil(release.bytes / 1000000)} MB ZIP`;
+        el('download').href = release.href;
+        el('notes').href = release.notes;
+        el('notes').textContent = release.tag;
+        el('checksum').href = release.href + '.sha256';
+        el('details').hidden = false;
+      }
+    </script>
+  </body>
+</html>

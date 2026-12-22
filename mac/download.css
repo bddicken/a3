@@ -1,0 +1,42 @@
+:root {
+  color-scheme: dark;
+  font: 16px/1.53 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  color: #fff2d5;
+  background: #21160e;
+}
+body {
+  min-height: 100vh;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 50% 18%, #42231091, #110c0ad9 82%),
+              url('/textures/rough_wood_diff_1k.jpg') center / 660px;
+}
+main {
+  width: min(620px, calc(100% - 36px));
+  margin: clamp(16px, 4vh, 48px) auto;
+  background: #241810;
+  border: 1px solid #c39455;
+  box-shadow: 0 0 0 4px #221007, 0 0 0 5px #825930, 0 22px 56px #000b;
+}
+.banner { display: block; width: 100%; height: auto; border-bottom: 2px solid #976736; }
+section { padding: clamp(16px, 5vw, 32px); }
+h1, h2 { margin: 0; color: #ffdc94; font: bold 1.8rem/1.15 Georgia, serif; text-shadow: 0 2px 2px #000; }
+h1, .platform, #details, footer { text-align: center; }
+h2 { margin-top: 1.4rem; font-size: 1.32rem; }
+p { margin: .52rem 0; }
+.platform, footer, #details { color: #dbc6a4; font-size: .91rem; }
+#warning { padding: .75rem 1rem; margin: 1rem 0; background: #3e2a18; border-left: 3px solid #eab362; }
+#warning strong { color: #ffdc94; }
+a { color: #ffde99; text-underline-offset: .2em; }
+a:hover { color: white; }
+a:focus-visible { outline: 3px solid #fbd58a; outline-offset: 4px; }
+.button {
+  display: block; margin-top: 1rem; padding: .85rem .6rem; text-align: center;
+  border: 1px solid #b3ac6c; border-radius: 3px;
+  color: #fffbea; background: linear-gradient(#426f42, #244d32);
+  box-shadow: inset 0 1px #b3d49d6b, 0 2px 3px #0008;
+  font-weight: 700; text-decoration: none; text-shadow: 0 1px #142917;
+}
+.button:hover { filter: brightness(1.14); }
+footer { border-top: 1px solid #755638; padding-top: 1.2rem; margin-top: 1.4rem; }

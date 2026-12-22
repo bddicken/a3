@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 
-// Two pages: the game (index.html) and the asset library (assets.html).
+// The download page works on Macs that can't run the WebGL game.
 export default defineConfig({
-  build: { rollupOptions: { input: { main: 'index.html', assets: 'assets.html' } } },
+  build: { rollupOptions: { input: { main: 'index.html', assets: 'assets.html', mac: 'mac/index.html' } } },
 });

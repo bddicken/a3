@@ -126,6 +126,9 @@ body.menu .liblink.menu { display: none; }
 #menu .begin.real:hover em { background: linear-gradient(180deg, rgba(84, 160, 50, 0.9), rgba(52, 120, 30, 0.92)); }
 #menu .begin.real small { box-shadow: 0 0 0 1.5px rgba(46, 34, 14, 0.6), 0 1.5px 0 2px rgba(255, 255, 255, 0.32), inset 0 0 0 1px rgba(255, 244, 200, 0.6), inset 0 -2px 2px rgba(120, 70, 0, 0.45); }
 #menu .again { display: block; width: 100%; margin-top: 8px; padding: 8px 15px; font: 700 15.5px var(--sans, sans-serif); letter-spacing: 0.04em; cursor: var(--cur-hand, pointer); }
+#menu .menu-actions { display: flex; gap: 10px; }
+#menu .menu-actions .again { flex: 1 0 auto; width: auto; text-align: center; text-decoration: none; }
+@media (max-width: 460px) { #menu .menu-actions .again { font-size: 13px; padding-inline: 6px; } }
 #menu .btn-stone.sure { color: #8c1c0c; --ink: #8a1808; }
 #menu .begin:not(.real):hover em { background: linear-gradient(180deg, #70ba4c, #46892c); }
 .sign nav { display: flex; gap: 8px; margin-top: 10px; }

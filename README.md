@@ -11,7 +11,7 @@ npm install
 npm run dev     # http://localhost:5183
 ```
 
-A [native Apple Silicon version](native/README.md) uses Unity HDRP and the same simulation.
+[Download for Mac](https://benjdd.com/a3/mac/) or [build the native version](native/README.md). It uses Unity HDRP and the same simulation. Playtests require Apple silicon and macOS 12 or later and are not notarized by Apple.
 
 ## The game
 
