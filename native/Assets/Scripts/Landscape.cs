@@ -100,78 +100,6 @@ namespace Acre
             for(int i=0;i<3;i++)ground.SetTriangles(tris[i],i);
             ground.RecalculateNormals();ground.RecalculateTangents();
         }
-        void Sea(){
-            // One third of a tile by the shore. Space the outer rows farther
-            // apart in deep water instead of bridging to the horizon in a
-            // single triangle. UV carries distance to shore and steepness.
-            const int inner=120,outer=29,side=2*(inner+outer)+1;
-            const float step=1f/3;
-            float Coordinate(int i){
-                int n=i-inner-outer,k=Math.Abs(n)-inner;
-                return 32+n*step+(k<=0?0:Math.Sign(n)*.0103f*k*k*k);
-            }
-            float Elevation(float x,float z){
-                if(x>=0&&x<=64&&z>=0&&z<=64)return map.Height(x,z);
-                int i=Mathf.FloorToInt(x),j=Mathf.FloorToInt(z);
-                return Mathf.Lerp(
-                    Mathf.Lerp(BorderHeight(i,j),BorderHeight(i+1,j),x-i),
-                    Mathf.Lerp(BorderHeight(i,j+1),BorderHeight(i+1,j+1),x-i),z-j);
-            }
-            var vertices=new Vector3[side*side];var uv=new Vector2[vertices.Length];
-            var colors=new Color32[vertices.Length];
-            var bed=new float[vertices.Length];
-            var land=new int[vertices.Length];
-            var indices=new List<int>();
-            for(int j=0;j<side;j++)for(int i=0;i<side;i++){
-                int k=j*side+i;
-                float x=Coordinate(i),z=Coordinate(j);
-                vertices[k]=new Vector3(x,0,-z);
-                float h=bed[k]=Elevation(x,z);
-                float depth=Mathf.Clamp01(-h*1.27f);
-                var tint=Color.Lerp(Color.white,new Color(.11f,.28f,.56f),depth);tint.a=.12f;
-                colors[k]=tint;uv[k].x=h>=0?0:12;
-                // Prefix sums measure shelter in a neighbourhood of each
-                // vertex. A pond should never have the sea's open swell.
-                land[k]=(h>=0?1:0)+(i>0?land[k-1]:0)+(j>0?land[k-side]:0)
-                       -(i>0&&j>0?land[k-side-1]:0);
-            }
-            const int radius=19;
-            for(int j=0;j<side;j++)for(int i=0;i<side;i++){
-                int l=Math.Max(i-radius-1,0),r=Math.Min(i+radius,side-1);
-                int a=Math.Max(j-radius-1,0),b=Math.Min(j+radius,side-1);
-                int count=land[b*side+r]+land[a*side+l]-land[b*side+l]-land[a*side+r];
-                float fraction=count/(float)((b-a)*(r-l));
-                float sea=Mathf.SmoothStep(1,0,Mathf.InverseLerp(.04f,.68f,fraction));
-                colors[j*side+i].r=(byte)Mathf.RoundToInt(255*sea);
-            }
-            for(int j=0;j<side-1;j++)for(int i=0;i<side-1;i++){
-                int k=j*side+i;
-                if(bed[k]>.18f&&bed[k+1]>.18f&&bed[k+side]>.18f&&bed[k+side+1]>.18f)continue;
-                indices.Add(k);indices.Add(k+1);indices.Add(k+side);
-                indices.Add(k+1);indices.Add(k+side+1);indices.Add(k+side);
-            }
-            // A bounded distance transform gives a gradually narrowing
-            // band of spume against steep cliffs as well as sandy beaches.
-            const float metre=step*3.5f;
-            for(int sign=1;sign>=-1;sign-=2)for(int row=1;row<side-1;row++){
-                int j=sign==1?row:side-1-row;
-                for(int col=1;col<side-1;col++){
-                    int i=sign==1?col:side-1-col,k=j*side+i;
-                    int back=k-sign*side;
-                    float orth=Mathf.Min(uv[k-sign].x,uv[back].x)+metre;
-                    float diag=Mathf.Min(uv[back-1].x,uv[back+1].x)+1.414f*metre;
-                    uv[k].x=Mathf.Min(uv[k].x,Mathf.Min(orth,diag));
-                    if(sign<0){
-                        float dx=bed[k-1]-bed[k+1],dz=bed[k-side]-bed[k+side];
-                        uv[k].y=Mathf.Clamp01(.83f*Mathf.Sqrt(dx*dx+dz*dz));
-                    }
-                }
-            }
-            water.Clear();
-            water.vertices=vertices;water.uv=uv;water.colors32=colors;water.SetTriangles(indices,0);
-            water.RecalculateNormals();water.RecalculateTangents();
-            water.bounds=new Bounds(water.bounds.center,water.bounds.size+Vector3.up*.82f);
-        }
         void Paving(Land land) {
             var verts=new List<Vector3>();var uvs=new List<Vector2>();var colors=new List<Color32>();
             var faces=new List<int>[4];
@@ -222,8 +150,10 @@ namespace Acre
             }
             bool changed=discovered||Different(road,land.road)||lastCount!=buildings.Length||lastFields!=land.fields.Length||lastRubble!=land.rubble.Length;
             if(land.heights?.Length==4225&&road!=null) {
+                bool regrade=ChangesCoast(land.heights);
                 map.heights=land.heights;
-                Ground();Sea();terrain.sharedMesh=ground;changed=true;
+                Ground();if(regrade)Sea();
+                terrain.sharedMesh=ground;changed=true;
             }
             if(changed){Paving(land);lastCount=buildings.Length;lastFields=land.fields.Length;lastRubble=land.rubble.Length;}
             bool Visible(float x,float z)=>land.Known(Mathf.Clamp((int)z,0,63)*64+Mathf.Clamp((int)x,0,63));
@@ -232,7 +162,7 @@ namespace Acre
                 if(!Visible(e.x,e.z)) continue;
                 alive.Add(e.id);
                 if(!trees.TryGetValue(e.id,out Tree tree)){
-                    string name=e.kind+(e.id%2);
+                    string name=Workshop.TreeName(e.kind,e.id);
                     var t=kit.Decor(name+"_far",root,map.At(e.x,e.z,-.024f));
                     t.localRotation=Quaternion.Euler(0,e.rot*57.296f,0);
                     tree=trees[e.id]=new Tree{t=t,name=name,filter=t.GetComponent<MeshFilter>(),renderer=t.GetComponent<MeshRenderer>()};
@@ -261,7 +191,7 @@ namespace Acre
                 var t=props[i]=kit.Decor("camp_"+p.kind,root,p.afloat?new Vector3(p.x,0,-p.z):map.At(p.x,p.z,-.01f),1.8f/3.5f);
                 t.localRotation=Quaternion.Euler(0,-p.rot*57.296f,0);
             }
-            if(changed){Meadow(land,buildings);Beach(land,buildings);}
+            if(changed){Meadow(land,buildings);Beach(land,buildings);Spray();}
             Plant(land);
         }
         void Meadow(Land land,Entity[] buildings){
@@ -318,12 +248,25 @@ namespace Acre
                     float tx=x+8*Next(),tz=z+8*Next(),seed=Next(),turn=360*Next(),size=Next();
                     int i=Mathf.Min(63,(int)tz)*64+Mathf.Min(63,(int)tx);
                     if(used[i]||!land.Known(i)||land.road[i]!=0||map.ground[i]>=2||map.Height(tx,tz)<.04f)continue;
+                    // Leave the wave run-up clear. Sheltered banks still
+                    // support meadow grass right down to the rushes.
+                    float dune=1;
+                    if(map.Height(tx,tz)<.316f){
+                        int at=SurfField.Index(tx,tz);
+                        float spray=coast.Exposure(tx,tz);
+                        float grain=Mathf.PerlinNoise(tx*1.41f,tz*1.41f);
+                        float line=.135f+spray*.143f+.112f*(grain-.5f);
+                        dune=Smooth(line-.086f,line+.105f,map.Height(tx,tz));
+                        dune=Mathf.Max(dune,Smooth(2.56f,3.96f,-coast.Distance[at]));
+                        if(dune<.107f+seed*.376f)continue;
+                    }
                     float lush=Mathf.PerlinNoise(tx*.213f+32,tz*.213f+11);
                     float bloom=Mathf.PerlinNoise(tx*.51f,tz*.51f+41);
                     float dry=Mathf.Max((map.climate[i]>>16)/255f,((map.climate[i]>>8)&255)/255f);
                     if(seed<dry*.96f||lush<.15f&&seed<.56f)continue;
                     int kind=bloom>.615f&&seed<.39f?(lush>.48f?2:3):lush>.568f&&seed<.6f?1:0;
                     float height=(.43f+1.13f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.22f,.82f,lush)))*(.72f+.54f*size);
+                    height*=.227f+.773f*dune;
                     var scale=new Vector3(.78f+size*.51f,height,.82f+size*.44f);
                     if(kind>=2)flowers.Add(map.At(tx,tz,height*.29f));
                     groups[kind].Add(root.localToWorldMatrix*Matrix4x4.TRS(map.At(tx,tz),Quaternion.Euler(0,turn,0),scale));
@@ -331,33 +274,6 @@ namespace Acre
                 for(int j=0;j<4;j++)if(groups[j].Count>0)batches.Add(new Batch{center=map.At(x+4,z+4),
                     p=kit.Read(kinds[j]).parts["main"],far=kit.Read(kinds[j]+"_far").parts["main"],poses=groups[j].ToArray()});
             }
-        }
-        void Beach(Land land,Entity[] buildings){
-            tidalPools.Clear();
-            var pebbles=new List<Matrix4x4>[3];
-            var reeds=new List<Matrix4x4>[3];
-            for(int i=0;i<3;i++){pebbles[i]=new List<Matrix4x4>();reeds[i]=new List<Matrix4x4>();}
-            for(int j=0;j<4096;j++){
-                if(!land.Known(j)||land.road[j]!=0)continue;
-                int x=j%64,z=j/64;
-                float altitude=map.Height(x+.5f,z+.5f);
-                if(altitude<-.25f){tidalPools.Add(new Vector3(x+.5f,0,-z-.5f));continue;}
-                if(altitude>.21f||altitude<-.19f)continue;
-                if(Array.Exists(buildings,e=>Mathf.Abs(x+.5f-e.x)<=.5f*e.w&&Mathf.Abs(z+.5f-e.z)<=.5f*e.h))continue;
-                // A newly discovered inlet must leave previously visited shores intact.
-                var random=Unity.Mathematics.Random.CreateFromIndex(812u+(uint)j);
-                var density=Mathf.PerlinNoise(x*.38f,z*.33f);
-                for(int i=0;i<8;i++){
-                    var offset=random.NextFloat2();
-                    var p=map.At(x+offset.x,z+offset.y);
-                    if(p.y<-.09f||p.y>.105f||random.NextFloat()>density+.1f)continue;
-                    bool rush=random.NextFloat()<.54f&&density>.47f&&p.y<.07f;
-                    var dest=rush?reeds:pebbles;
-                    float scale=rush?.83f+.44f*random.NextFloat():.37f+random.NextFloat()*random.NextFloat()*1.28f;
-                    dest[j%3].Add(root.localToWorldMatrix*Matrix4x4.TRS(p,Quaternion.Euler(0,random.NextFloat()*360,0),Vector3.one*scale));
-                }
-            }
-            for(int j=0;j<3;j++){AddBatches("pebbles"+j,pebbles[j]);AddBatches("rush"+j,reeds[j]);}
         }
         // Use nearby wildflowers as deterministic landing spots. Avoid putting
         // detail in unexplored ground or on plots after construction.
@@ -430,6 +346,7 @@ namespace Acre
             GeometryUtility.CalculateFrustumPlanes(view,frustum);
             DrawCountry(view,detail);LampLight();
             if(particles)particles.enabled=detail>=3;
+            if(sprayRenderer)sprayRenderer.enabled=detail>=2;
             Reap(eye,rich);
             Pollinators(eye,time,detail,view.transform.forward);
             Critters(eye,time,detail);
@@ -494,6 +411,6 @@ namespace Acre
                 p.filter.sharedMesh=kit.Read(p.name+(near?"":"_far")).parts["main"].mesh;p.close=near;
             }
         }
-        public void Dispose(){ReleaseSeason();ReleaseCountry();Object.Destroy(root.gameObject);Object.Destroy(ground);Object.Destroy(water);Object.Destroy(roads);}
+        public void Dispose(){ReleaseCoast();ReleaseSeason();ReleaseCountry();Object.Destroy(root.gameObject);Object.Destroy(ground);Object.Destroy(water);Object.Destroy(roads);}
     }
 }

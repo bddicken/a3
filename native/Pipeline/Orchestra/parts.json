@@ -1,0 +1,3229 @@
+{
+  "sources": {
+    "VSCO-2-CE": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "VCSL": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e"
+  },
+  "rate": 48000,
+  "samples": [
+    {
+      "section": "fiddle",
+      "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A3_f.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 57,
+      "cents": -1.09,
+      "lead": 16,
+      "start": 9600
+    },
+    {
+      "section": "fiddle",
+      "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A4_f.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 69,
+      "cents": 10.36,
+      "lead": 64,
+      "start": 184800
+    },
+    {
+      "section": "fiddle",
+      "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_A5_f.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 81,
+      "cents": -2.68,
+      "lead": 76,
+      "start": 360000
+    },
+    {
+      "section": "fiddle",
+      "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C4_f.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 60,
+      "cents": -2.29,
+      "lead": 56,
+      "start": 535200
+    },
+    {
+      "section": "fiddle",
+      "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C5_f.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 72,
+      "cents": 2.53,
+      "lead": 118,
+      "start": 710400
+    },
+    {
+      "section": "fiddle",
+      "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E4_f.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 64,
+      "cents": 0.26,
+      "lead": 64,
+      "start": 885600
+    },
+    {
+      "section": "fiddle",
+      "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_E5_f.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 76,
+      "cents": 7.95,
+      "lead": 96,
+      "start": 1060800
+    },
+    {
+      "section": "fiddle",
+      "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G3_f.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 55,
+      "cents": -0.9,
+      "lead": 20,
+      "start": 1236000
+    },
+    {
+      "section": "fiddle",
+      "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G4_f.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 67,
+      "cents": 0.12,
+      "lead": 104,
+      "start": 1411200
+    },
+    {
+      "section": "fiddle",
+      "path": "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_G5_f.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 79,
+      "cents": 6.12,
+      "lead": 96,
+      "start": 1586400
+    },
+    {
+      "section": "cantabile",
+      "path": "Strings/Violin Section/susVib/VlnEns_susVib_A2_v2.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 57,
+      "cents": -5.25,
+      "lead": 118,
+      "start": 1761600
+    },
+    {
+      "section": "cantabile",
+      "path": "Strings/Violin Section/susVib/VlnEns_susVib_A3_v2.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 69,
+      "cents": -4.86,
+      "lead": 118,
+      "start": 1936800
+    },
+    {
+      "section": "cantabile",
+      "path": "Strings/Violin Section/susVib/VlnEns_susVib_B2_v2.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 59,
+      "cents": 0.6,
+      "lead": 118,
+      "start": 2112000
+    },
+    {
+      "section": "cantabile",
+      "path": "Strings/Violin Section/susVib/VlnEns_susVib_B4_v2.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 83,
+      "cents": -1.93,
+      "lead": 118,
+      "start": 2287200
+    },
+    {
+      "section": "cantabile",
+      "path": "Strings/Violin Section/susVib/VlnEns_susVib_C4_v2.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 72,
+      "cents": 0.38,
+      "lead": 116,
+      "start": 2462400
+    },
+    {
+      "section": "cantabile",
+      "path": "Strings/Violin Section/susVib/VlnEns_susVib_D3_v2.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 62,
+      "cents": 1.78,
+      "lead": 118,
+      "start": 2637600
+    },
+    {
+      "section": "cantabile",
+      "path": "Strings/Violin Section/susVib/VlnEns_susVib_D5_v2.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 86,
+      "cents": 0.81,
+      "lead": 118,
+      "start": 2812800
+    },
+    {
+      "section": "cantabile",
+      "path": "Strings/Violin Section/susVib/VlnEns_susVib_E4_v2.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 76,
+      "cents": -3.87,
+      "lead": 118,
+      "start": 2988000
+    },
+    {
+      "section": "cantabile",
+      "path": "Strings/Violin Section/susVib/VlnEns_susVib_F#3_v2.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 66,
+      "cents": -0.24,
+      "lead": 118,
+      "start": 3163200
+    },
+    {
+      "section": "cantabile",
+      "path": "Strings/Violin Section/susVib/VlnEns_susVib_G2_v2.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 55,
+      "cents": -1.15,
+      "lead": 118,
+      "start": 3338400
+    },
+    {
+      "section": "cantabile",
+      "path": "Strings/Violin Section/susVib/VlnEns_susVib_G4_v2.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 79,
+      "cents": -0.25,
+      "lead": 118,
+      "start": 3513600
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_A2_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 63231,
+      "note": 57,
+      "cents": -5.4,
+      "lead": 118,
+      "start": 3688800
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_A2_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 47140,
+      "note": 57,
+      "cents": -6.67,
+      "lead": 96,
+      "start": 3754431
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_A3_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 41201,
+      "note": 69,
+      "cents": -2.3,
+      "lead": 112,
+      "start": 3803971
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_A3_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 40102,
+      "note": 69,
+      "cents": 4.5,
+      "lead": 61,
+      "start": 3847572
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_B2_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 37178,
+      "note": 59,
+      "cents": -7.08,
+      "lead": 112,
+      "start": 3890074
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_B2_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 32772,
+      "note": 59,
+      "cents": -7.6,
+      "lead": 104,
+      "start": 3929652
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_B4_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 29566,
+      "note": 83,
+      "cents": -2.12,
+      "lead": 113,
+      "start": 3964824
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_B4_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 31431,
+      "note": 83,
+      "cents": 1.58,
+      "lead": 56,
+      "start": 3996790
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_C4_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 30332,
+      "note": 72,
+      "cents": -3.81,
+      "lead": 109,
+      "start": 4030621
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_C4_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 32439,
+      "note": 72,
+      "cents": -0.08,
+      "lead": 89,
+      "start": 4063353
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_D3_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 53653,
+      "note": 62,
+      "cents": -3.06,
+      "lead": 116,
+      "start": 4098192
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_D3_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 51354,
+      "note": 62,
+      "cents": 2.03,
+      "lead": 92,
+      "start": 4154245
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_D5_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 31240,
+      "note": 86,
+      "cents": 0.33,
+      "lead": 84,
+      "start": 4207999
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_D5_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 29516,
+      "note": 86,
+      "cents": -1.0,
+      "lead": 52,
+      "start": 4241639
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_E4_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 28917,
+      "note": 76,
+      "cents": -8.99,
+      "lead": 64,
+      "start": 4273555
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_E4_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 33155,
+      "note": 76,
+      "cents": -8.39,
+      "lead": 100,
+      "start": 4304872
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_F#3_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 39285,
+      "note": 66,
+      "cents": 0.14,
+      "lead": 116,
+      "start": 4340427
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_F#3_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 48672,
+      "note": 66,
+      "cents": -2.88,
+      "lead": 92,
+      "start": 4382112
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_G2_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 55,
+      "cents": -3.7,
+      "lead": 64,
+      "start": 4433184
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_G2_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 55,
+      "cents": -1.37,
+      "lead": 104,
+      "start": 4504224
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_G4_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 37753,
+      "note": 79,
+      "cents": -2.25,
+      "lead": 92,
+      "start": 4575264
+    },
+    {
+      "section": "spiccato",
+      "path": "Strings/Violin Section/Spic/VlnEns_Spic_G4_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 37561,
+      "note": 79,
+      "cents": -3.89,
+      "lead": 72,
+      "start": 4615417
+    },
+    {
+      "section": "viola",
+      "path": "Strings/Viola Section/susvib/ViolaEns_susvib_A3_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 69,
+      "cents": 0.59,
+      "lead": 118,
+      "start": 4655378
+    },
+    {
+      "section": "viola",
+      "path": "Strings/Viola Section/susvib/ViolaEns_susvib_B2_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 59,
+      "cents": -1.14,
+      "lead": 118,
+      "start": 4830578
+    },
+    {
+      "section": "viola",
+      "path": "Strings/Viola Section/susvib/ViolaEns_susvib_B4_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 83,
+      "cents": 2.08,
+      "lead": 118,
+      "start": 5005778
+    },
+    {
+      "section": "viola",
+      "path": "Strings/Viola Section/susvib/ViolaEns_susvib_C2_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 48,
+      "cents": -0.12,
+      "lead": 118,
+      "start": 5180978
+    },
+    {
+      "section": "viola",
+      "path": "Strings/Viola Section/susvib/ViolaEns_susvib_C4_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 72,
+      "cents": -3.37,
+      "lead": 118,
+      "start": 5356178
+    },
+    {
+      "section": "viola",
+      "path": "Strings/Viola Section/susvib/ViolaEns_susvib_D2_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 50,
+      "cents": -1.19,
+      "lead": 118,
+      "start": 5531378
+    },
+    {
+      "section": "viola",
+      "path": "Strings/Viola Section/susvib/ViolaEns_susvib_D3_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 62,
+      "cents": -1.56,
+      "lead": 118,
+      "start": 5706578
+    },
+    {
+      "section": "viola",
+      "path": "Strings/Viola Section/susvib/ViolaEns_susvib_E2_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 52,
+      "cents": 2.18,
+      "lead": 118,
+      "start": 5881778
+    },
+    {
+      "section": "viola",
+      "path": "Strings/Viola Section/susvib/ViolaEns_susvib_E4_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 76,
+      "cents": -3.85,
+      "lead": 118,
+      "start": 6056978
+    },
+    {
+      "section": "viola",
+      "path": "Strings/Viola Section/susvib/ViolaEns_susvib_F3_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 65,
+      "cents": -0.79,
+      "lead": 118,
+      "start": 6232178
+    },
+    {
+      "section": "viola",
+      "path": "Strings/Viola Section/susvib/ViolaEns_susvib_G2_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 55,
+      "cents": -3.92,
+      "lead": 118,
+      "start": 6407378
+    },
+    {
+      "section": "viola",
+      "path": "Strings/Viola Section/susvib/ViolaEns_susvib_G4_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 79,
+      "cents": 2.46,
+      "lead": 118,
+      "start": 6582578
+    },
+    {
+      "section": "cello",
+      "path": "Strings/Cello Section/susvib/susvib_A2_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 57,
+      "cents": -1.98,
+      "lead": 118,
+      "start": 6757778
+    },
+    {
+      "section": "cello",
+      "path": "Strings/Cello Section/susvib/susvib_B1_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 47,
+      "cents": -2.24,
+      "lead": 118,
+      "start": 6932978
+    },
+    {
+      "section": "cello",
+      "path": "Strings/Cello Section/susvib/susvib_B3_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 71,
+      "cents": 0.38,
+      "lead": 118,
+      "start": 7108178
+    },
+    {
+      "section": "cello",
+      "path": "Strings/Cello Section/susvib/susvib_C1_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 36,
+      "cents": -0.02,
+      "lead": 118,
+      "start": 7283378
+    },
+    {
+      "section": "cello",
+      "path": "Strings/Cello Section/susvib/susvib_C3_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 60,
+      "cents": -0.42,
+      "lead": 118,
+      "start": 7458578
+    },
+    {
+      "section": "cello",
+      "path": "Strings/Cello Section/susvib/susvib_D2_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 50,
+      "cents": 4.14,
+      "lead": 118,
+      "start": 7633778
+    },
+    {
+      "section": "cello",
+      "path": "Strings/Cello Section/susvib/susvib_E1_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 40,
+      "cents": -0.05,
+      "lead": 118,
+      "start": 7808978
+    },
+    {
+      "section": "cello",
+      "path": "Strings/Cello Section/susvib/susvib_E3_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 64,
+      "cents": -1.74,
+      "lead": 118,
+      "start": 7984178
+    },
+    {
+      "section": "cello",
+      "path": "Strings/Cello Section/susvib/susvib_F2_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 53,
+      "cents": -0.91,
+      "lead": 118,
+      "start": 8159378
+    },
+    {
+      "section": "cello",
+      "path": "Strings/Cello Section/susvib/susvib_G1_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 43,
+      "cents": -1.33,
+      "lead": 118,
+      "start": 8334578
+    },
+    {
+      "section": "cello",
+      "path": "Strings/Cello Section/susvib/susvib_G3_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 67,
+      "cents": 0.91,
+      "lead": 118,
+      "start": 8509778
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_A2_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 57,
+      "cents": 4.45,
+      "lead": 101,
+      "start": 8684978
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_A2_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 57,
+      "cents": 4.67,
+      "lead": 60,
+      "start": 8756018
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_B1_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 60166,
+      "note": 47,
+      "cents": -1.11,
+      "lead": 44,
+      "start": 8827058
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_B1_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 61124,
+      "note": 47,
+      "cents": -2.37,
+      "lead": 32,
+      "start": 8889624
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_B3_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 53844,
+      "note": 71,
+      "cents": -3.52,
+      "lead": 80,
+      "start": 8953148
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_B3_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 64380,
+      "note": 71,
+      "cents": 3.02,
+      "lead": 84,
+      "start": 9009392
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_C1_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 36,
+      "cents": -3.35,
+      "lead": 48,
+      "start": 9076172
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_C1_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 36,
+      "cents": -5.37,
+      "lead": 44,
+      "start": 9147212
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_C3_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 66488,
+      "note": 60,
+      "cents": 5.72,
+      "lead": 56,
+      "start": 9218252
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_C3_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 60,
+      "cents": 3.35,
+      "lead": 56,
+      "start": 9287140
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_D2_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 50,
+      "cents": -8.3,
+      "lead": 52,
+      "start": 9358180
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_D2_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 50,
+      "cents": -6.29,
+      "lead": 60,
+      "start": 9429220
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_E1_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 55952,
+      "note": 40,
+      "cents": -1.64,
+      "lead": 40,
+      "start": 9500260
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_E1_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 55952,
+      "note": 40,
+      "cents": 5.61,
+      "lead": 48,
+      "start": 9558612
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_E3_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 67062,
+      "note": 64,
+      "cents": -3.12,
+      "lead": 40,
+      "start": 9616964
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_E3_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 52312,
+      "note": 64,
+      "cents": -2.16,
+      "lead": 76,
+      "start": 9686426
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_F2_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 41967,
+      "note": 53,
+      "cents": -4.45,
+      "lead": 64,
+      "start": 9741138
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_F2_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 46373,
+      "note": 53,
+      "cents": -0.96,
+      "lead": 60,
+      "start": 9785505
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_G1_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 43,
+      "cents": -1.05,
+      "lead": 40,
+      "start": 9834278
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_G1_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 43,
+      "cents": -0.07,
+      "lead": 56,
+      "start": 9905318
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_G3_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 47906,
+      "note": 67,
+      "cents": -12.43,
+      "lead": 80,
+      "start": 9976358
+    },
+    {
+      "section": "bow",
+      "path": "Strings/Cello Section/spic/spic_G3_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 49438,
+      "note": 67,
+      "cents": -7.26,
+      "lead": 96,
+      "start": 10026664
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_A2_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 57,
+      "cents": 0.53,
+      "lead": 12,
+      "start": 10078502
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_A2_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 57,
+      "cents": -0.76,
+      "lead": 24,
+      "start": 10149542
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_B1_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 47,
+      "cents": -8.61,
+      "lead": 20,
+      "start": 10220582
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_B1_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 47,
+      "cents": -8.27,
+      "lead": 24,
+      "start": 10291622
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_B3_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 31814,
+      "note": 71,
+      "cents": 2.63,
+      "lead": 48,
+      "start": 10362662
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_B3_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 36220,
+      "note": 71,
+      "cents": 2.23,
+      "lead": 44,
+      "start": 10396876
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_C1_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 36,
+      "cents": -5.39,
+      "lead": 20,
+      "start": 10435496
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_C1_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 36,
+      "cents": -0.11,
+      "lead": 40,
+      "start": 10506536
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_C3_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 60,
+      "cents": -0.29,
+      "lead": 24,
+      "start": 10577576
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_C3_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 60,
+      "cents": -0.54,
+      "lead": 44,
+      "start": 10648616
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_D2_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 50,
+      "cents": -2.56,
+      "lead": 32,
+      "start": 10719656
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_D2_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 50,
+      "cents": 0.51,
+      "lead": 32,
+      "start": 10790696
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_E1_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 40,
+      "cents": -7.49,
+      "lead": 20,
+      "start": 10861736
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_E1_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 40,
+      "cents": -0.8,
+      "lead": 20,
+      "start": 10932776
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_E3_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 59783,
+      "note": 64,
+      "cents": 3.08,
+      "lead": 12,
+      "start": 11003816
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_E3_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 59208,
+      "note": 64,
+      "cents": -1.0,
+      "lead": 16,
+      "start": 11065999
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_F2_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 64763,
+      "note": 53,
+      "cents": 5.75,
+      "lead": 16,
+      "start": 11127607
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_F2_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 64380,
+      "note": 53,
+      "cents": 12.64,
+      "lead": 20,
+      "start": 11194770
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_G1_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 43,
+      "cents": -0.74,
+      "lead": 40,
+      "start": 11261550
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_G1_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 43,
+      "cents": -0.04,
+      "lead": 24,
+      "start": 11332590
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_G3_v2_RR1.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 67,
+      "cents": 1.86,
+      "lead": 12,
+      "start": 11403630
+    },
+    {
+      "section": "pizz",
+      "path": "Strings/Cello Section/pizzT/pizzT_G3_v2_RR2.wav",
+      "source": "VSCO-2-CE",
+      "length": 67254,
+      "note": 67,
+      "cents": 1.21,
+      "lead": 24,
+      "start": 11474670
+    },
+    {
+      "section": "bass",
+      "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A#0_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 34,
+      "cents": -2.55,
+      "lead": 32,
+      "start": 11544324
+    },
+    {
+      "section": "bass",
+      "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_A#0_v3_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 34,
+      "cents": 2.45,
+      "lead": 36,
+      "start": 11615364
+    },
+    {
+      "section": "bass",
+      "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C1_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 36,
+      "cents": -10.87,
+      "lead": 28,
+      "start": 11686404
+    },
+    {
+      "section": "bass",
+      "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_C1_v3_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 36,
+      "cents": -11.63,
+      "lead": 28,
+      "start": 11757444
+    },
+    {
+      "section": "bass",
+      "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E0_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 28,
+      "cents": -6.91,
+      "lead": 28,
+      "start": 11828484
+    },
+    {
+      "section": "bass",
+      "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E0_v3_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 28,
+      "cents": -6.72,
+      "lead": 24,
+      "start": 11899524
+    },
+    {
+      "section": "bass",
+      "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E1_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 40,
+      "cents": -1.5,
+      "lead": 12,
+      "start": 11970564
+    },
+    {
+      "section": "bass",
+      "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_E1_v3_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 40,
+      "cents": -2.08,
+      "lead": 28,
+      "start": 12041604
+    },
+    {
+      "section": "bass",
+      "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_F#0_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 30,
+      "cents": -4.8,
+      "lead": 16,
+      "start": 12112644
+    },
+    {
+      "section": "bass",
+      "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_F#0_v3_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 30,
+      "cents": -4.71,
+      "lead": 16,
+      "start": 12183684
+    },
+    {
+      "section": "bass",
+      "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G0_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 31,
+      "cents": -2.41,
+      "lead": 28,
+      "start": 12254724
+    },
+    {
+      "section": "bass",
+      "path": "Strings/Solo Contrabass/Pizz/BKCtbss_Pizz_G0_v3_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 68640,
+      "note": 31,
+      "cents": -2.94,
+      "lead": 44,
+      "start": 12325764
+    },
+    {
+      "section": "recorder",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/SusVib/AltRecorder_SusVib_A#3_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 70,
+      "cents": -1.35,
+      "lead": 84,
+      "start": 12396804
+    },
+    {
+      "section": "recorder",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/SusVib/AltRecorder_SusVib_A#4_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 82,
+      "cents": 4.51,
+      "lead": 48,
+      "start": 12572004
+    },
+    {
+      "section": "recorder",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/SusVib/AltRecorder_SusVib_C4_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 72,
+      "cents": 3.18,
+      "lead": 52,
+      "start": 12747204
+    },
+    {
+      "section": "recorder",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/SusVib/AltRecorder_SusVib_C5_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 84,
+      "cents": 6.09,
+      "lead": 118,
+      "start": 12922404
+    },
+    {
+      "section": "recorder",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/SusVib/AltRecorder_SusVib_D4_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 74,
+      "cents": 3.3,
+      "lead": 118,
+      "start": 13097604
+    },
+    {
+      "section": "recorder",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/SusVib/AltRecorder_SusVib_D5_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 86,
+      "cents": 2.57,
+      "lead": 118,
+      "start": 13272804
+    },
+    {
+      "section": "recorder",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/SusVib/AltRecorder_SusVib_E4_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 76,
+      "cents": 5.44,
+      "lead": 48,
+      "start": 13448004
+    },
+    {
+      "section": "recorder",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/SusVib/AltRecorder_SusVib_E5_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 88,
+      "cents": 3.06,
+      "lead": 28,
+      "start": 13623204
+    },
+    {
+      "section": "recorder",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/SusVib/AltRecorder_SusVib_F#4_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 78,
+      "cents": 4.16,
+      "lead": 28,
+      "start": 13798404
+    },
+    {
+      "section": "recorder",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/SusVib/AltRecorder_SusVib_F3_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 65,
+      "cents": 0.39,
+      "lead": 85,
+      "start": 13973604
+    },
+    {
+      "section": "recorder",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/SusVib/AltRecorder_SusVib_G#3_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 68,
+      "cents": 3.53,
+      "lead": 118,
+      "start": 14148804
+    },
+    {
+      "section": "recorder",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/SusVib/AltRecorder_SusVib_G#4_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 80,
+      "cents": 2.11,
+      "lead": 77,
+      "start": 14324004
+    },
+    {
+      "section": "pipe",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder/SusVib/TenRecorder_SusVib_A3_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 69,
+      "cents": 2.39,
+      "lead": 44,
+      "start": 14499204
+    },
+    {
+      "section": "pipe",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder/SusVib/TenRecorder_SusVib_A4_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 81,
+      "cents": 1.4,
+      "lead": 88,
+      "start": 14674404
+    },
+    {
+      "section": "pipe",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder/SusVib/TenRecorder_SusVib_B3_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 71,
+      "cents": -1.51,
+      "lead": 52,
+      "start": 14849604
+    },
+    {
+      "section": "pipe",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder/SusVib/TenRecorder_SusVib_B4_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 83,
+      "cents": -2.19,
+      "lead": 118,
+      "start": 15024804
+    },
+    {
+      "section": "pipe",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder/SusVib/TenRecorder_SusVib_C3_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 60,
+      "cents": 3.92,
+      "lead": 118,
+      "start": 15200004
+    },
+    {
+      "section": "pipe",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder/SusVib/TenRecorder_SusVib_C4_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 72,
+      "cents": 3.23,
+      "lead": 118,
+      "start": 15375204
+    },
+    {
+      "section": "pipe",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder/SusVib/TenRecorder_SusVib_D3_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 62,
+      "cents": 3.53,
+      "lead": 118,
+      "start": 15550404
+    },
+    {
+      "section": "pipe",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder/SusVib/TenRecorder_SusVib_D4_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 74,
+      "cents": 3.18,
+      "lead": 118,
+      "start": 15725604
+    },
+    {
+      "section": "pipe",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder/SusVib/TenRecorder_SusVib_E3_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 64,
+      "cents": 5.09,
+      "lead": 118,
+      "start": 15900804
+    },
+    {
+      "section": "pipe",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder/SusVib/TenRecorder_SusVib_E4_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 76,
+      "cents": 2.19,
+      "lead": 80,
+      "start": 16076004
+    },
+    {
+      "section": "pipe",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder/SusVib/TenRecorder_SusVib_F#3_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 66,
+      "cents": 0.01,
+      "lead": 48,
+      "start": 16251204
+    },
+    {
+      "section": "pipe",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder/SusVib/TenRecorder_SusVib_F#4_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 78,
+      "cents": 9.26,
+      "lead": 68,
+      "start": 16426404
+    },
+    {
+      "section": "pipe",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder/SusVib/TenRecorder_SusVib_G3_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 67,
+      "cents": 4.1,
+      "lead": 60,
+      "start": 16601604
+    },
+    {
+      "section": "pipe",
+      "path": "Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder/SusVib/TenRecorder_SusVib_G4_rr1_Main.wav",
+      "source": "VCSL",
+      "length": 172800,
+      "note": 79,
+      "cents": 3.25,
+      "lead": 36,
+      "start": 16776804
+    },
+    {
+      "section": "flute",
+      "path": "Woodwinds/Flute/susvib/LDFlute_susvib_A3_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 69,
+      "cents": 0.87,
+      "lead": 96,
+      "start": 16952004
+    },
+    {
+      "section": "flute",
+      "path": "Woodwinds/Flute/susvib/LDFlute_susvib_A4_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 81,
+      "cents": 0.69,
+      "lead": 49,
+      "start": 17127204
+    },
+    {
+      "section": "flute",
+      "path": "Woodwinds/Flute/susvib/LDFlute_susvib_A5_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 93,
+      "cents": -1.64,
+      "lead": 118,
+      "start": 17302404
+    },
+    {
+      "section": "flute",
+      "path": "Woodwinds/Flute/susvib/LDFlute_susvib_C3_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 60,
+      "cents": -1.3,
+      "lead": 118,
+      "start": 17477604
+    },
+    {
+      "section": "flute",
+      "path": "Woodwinds/Flute/susvib/LDFlute_susvib_C4_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 72,
+      "cents": 2.32,
+      "lead": 48,
+      "start": 17652804
+    },
+    {
+      "section": "flute",
+      "path": "Woodwinds/Flute/susvib/LDFlute_susvib_C5_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 84,
+      "cents": -4.12,
+      "lead": 53,
+      "start": 17828004
+    },
+    {
+      "section": "flute",
+      "path": "Woodwinds/Flute/susvib/LDFlute_susvib_E3_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 64,
+      "cents": -0.4,
+      "lead": 118,
+      "start": 18003204
+    },
+    {
+      "section": "flute",
+      "path": "Woodwinds/Flute/susvib/LDFlute_susvib_E4_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 76,
+      "cents": -0.69,
+      "lead": 64,
+      "start": 18178404
+    },
+    {
+      "section": "flute",
+      "path": "Woodwinds/Flute/susvib/LDFlute_susvib_E5_v1_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 88,
+      "cents": -0.08,
+      "lead": 37,
+      "start": 18353604
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_A#1_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 46,
+      "cents": 2.0,
+      "lead": 4,
+      "start": 18528804
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_A#2_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 58,
+      "cents": -0.45,
+      "lead": 4,
+      "start": 18672804
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_A#3_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 70,
+      "cents": 0.23,
+      "lead": 8,
+      "start": 18816804
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_A#4_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 66296,
+      "note": 82,
+      "cents": -0.57,
+      "lead": 4,
+      "start": 18960804
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_C1_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 36,
+      "cents": 5.12,
+      "lead": 8,
+      "start": 19029500
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_C2_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 48,
+      "cents": -4.92,
+      "lead": 8,
+      "start": 19173500
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_C3_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 60,
+      "cents": -1.78,
+      "lead": 8,
+      "start": 19317500
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_C4_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 72,
+      "cents": -1.19,
+      "lead": 8,
+      "start": 19461500
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_D1_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 38,
+      "cents": -0.66,
+      "lead": 12,
+      "start": 19605500
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_D2_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 50,
+      "cents": -0.76,
+      "lead": 0,
+      "start": 19749500
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_D3_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 62,
+      "cents": 0.13,
+      "lead": 8,
+      "start": 19893500
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_D4_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 74,
+      "cents": -1.41,
+      "lead": 4,
+      "start": 20037500
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_E1_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 40,
+      "cents": 2.51,
+      "lead": 4,
+      "start": 20181500
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_E2_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 52,
+      "cents": -0.58,
+      "lead": 4,
+      "start": 20325500
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_E3_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 64,
+      "cents": 0.83,
+      "lead": 8,
+      "start": 20469500
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_E4_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 76,
+      "cents": -4.35,
+      "lead": 16,
+      "start": 20613500
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_F#1_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 42,
+      "cents": 1.86,
+      "lead": 8,
+      "start": 20757500
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_F#2_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 54,
+      "cents": 0.3,
+      "lead": 4,
+      "start": 20901500
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_F#3_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 66,
+      "cents": 2.1,
+      "lead": 8,
+      "start": 21045500
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_F#4_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 120317,
+      "note": 78,
+      "cents": 0.15,
+      "lead": 4,
+      "start": 21189500
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_G#1_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 44,
+      "cents": 0.99,
+      "lead": 4,
+      "start": 21312217
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_G#2_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 56,
+      "cents": 1.61,
+      "lead": 4,
+      "start": 21456217
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_G#3_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 68,
+      "cents": -1.83,
+      "lead": 4,
+      "start": 21600217
+    },
+    {
+      "section": "harp",
+      "path": "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_G#4_v2_RR1.wav",
+      "source": "VCSL",
+      "length": 65913,
+      "note": 80,
+      "cents": -1.41,
+      "lead": 8,
+      "start": 21744217
+    },
+    {
+      "section": "lute",
+      "path": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str1_Main_D2_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 50,
+      "cents": 0.63,
+      "lead": 8,
+      "start": 21812530
+    },
+    {
+      "section": "lute",
+      "path": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str1_Main_E2_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 52,
+      "cents": 0.74,
+      "lead": 4,
+      "start": 21920530
+    },
+    {
+      "section": "lute",
+      "path": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str1_Main_F#2_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 54,
+      "cents": 0.86,
+      "lead": 12,
+      "start": 22028530
+    },
+    {
+      "section": "lute",
+      "path": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str1_Main_G2_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 55,
+      "cents": -1.43,
+      "lead": 8,
+      "start": 22136530
+    },
+    {
+      "section": "lute",
+      "path": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str2_Main_A2_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 57,
+      "cents": -0.57,
+      "lead": 4,
+      "start": 22244530
+    },
+    {
+      "section": "lute",
+      "path": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str2_Main_B2_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 59,
+      "cents": -0.66,
+      "lead": 4,
+      "start": 22352530
+    },
+    {
+      "section": "lute",
+      "path": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str2_Main_C#3_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 61,
+      "cents": -0.3,
+      "lead": 4,
+      "start": 22460530
+    },
+    {
+      "section": "lute",
+      "path": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str2_Main_D3_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 62,
+      "cents": 0.3,
+      "lead": 4,
+      "start": 22568530
+    },
+    {
+      "section": "lute",
+      "path": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_A3_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 69,
+      "cents": -0.38,
+      "lead": 4,
+      "start": 22676530
+    },
+    {
+      "section": "lute",
+      "path": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_A4_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 32198,
+      "note": 81,
+      "cents": -2.82,
+      "lead": 4,
+      "start": 22784530
+    },
+    {
+      "section": "lute",
+      "path": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_B3_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 71,
+      "cents": -0.33,
+      "lead": 8,
+      "start": 22819128
+    },
+    {
+      "section": "lute",
+      "path": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_C#4_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 73,
+      "cents": -0.45,
+      "lead": 8,
+      "start": 22927128
+    },
+    {
+      "section": "lute",
+      "path": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_D4_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 74,
+      "cents": -0.6,
+      "lead": 8,
+      "start": 23035128
+    },
+    {
+      "section": "lute",
+      "path": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_E3_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 64,
+      "cents": -1.7,
+      "lead": 4,
+      "start": 23143128
+    },
+    {
+      "section": "lute",
+      "path": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_E4_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 76,
+      "cents": -0.23,
+      "lead": 4,
+      "start": 23251128
+    },
+    {
+      "section": "lute",
+      "path": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_F#3_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 66,
+      "cents": 0.9,
+      "lead": 12,
+      "start": 23359128
+    },
+    {
+      "section": "lute",
+      "path": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_F#4_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 78,
+      "cents": -0.3,
+      "lead": 4,
+      "start": 23467128
+    },
+    {
+      "section": "lute",
+      "path": "Chordophones/Composite Chordophones/Strumstick/Finger/Strumstick_Finger_Str3_Main_G3_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 67,
+      "cents": 0.24,
+      "lead": 8,
+      "start": 23575128
+    },
+    {
+      "section": "dulcimer",
+      "path": "Chordophones/Zithers/Psaltery, Bowed and Plucked/Pluck/BowedPsaltery_A#3_Main_Pluck_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 70,
+      "cents": -0.54,
+      "lead": 0,
+      "start": 23683128
+    },
+    {
+      "section": "dulcimer",
+      "path": "Chordophones/Zithers/Psaltery, Bowed and Plucked/Pluck/BowedPsaltery_A#4_Main_Pluck_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 82,
+      "cents": -0.58,
+      "lead": 4,
+      "start": 23791128
+    },
+    {
+      "section": "dulcimer",
+      "path": "Chordophones/Zithers/Psaltery, Bowed and Plucked/Pluck/BowedPsaltery_C4_Main_Pluck_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 72,
+      "cents": -1.3,
+      "lead": 0,
+      "start": 23899128
+    },
+    {
+      "section": "dulcimer",
+      "path": "Chordophones/Zithers/Psaltery, Bowed and Plucked/Pluck/BowedPsaltery_C5_Main_Pluck_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 84,
+      "cents": -0.0,
+      "lead": 0,
+      "start": 24007128
+    },
+    {
+      "section": "dulcimer",
+      "path": "Chordophones/Zithers/Psaltery, Bowed and Plucked/Pluck/BowedPsaltery_D4_Main_Pluck_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 74,
+      "cents": 0.1,
+      "lead": 0,
+      "start": 24115128
+    },
+    {
+      "section": "dulcimer",
+      "path": "Chordophones/Zithers/Psaltery, Bowed and Plucked/Pluck/BowedPsaltery_D5_Main_Pluck_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 86,
+      "cents": -0.85,
+      "lead": 0,
+      "start": 24223128
+    },
+    {
+      "section": "dulcimer",
+      "path": "Chordophones/Zithers/Psaltery, Bowed and Plucked/Pluck/BowedPsaltery_E4_Main_Pluck_rr2.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 76,
+      "cents": -2.11,
+      "lead": 4,
+      "start": 24331128
+    },
+    {
+      "section": "dulcimer",
+      "path": "Chordophones/Zithers/Psaltery, Bowed and Plucked/Pluck/BowedPsaltery_E5_Main_Pluck_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 88,
+      "cents": -0.55,
+      "lead": 0,
+      "start": 24439128
+    },
+    {
+      "section": "dulcimer",
+      "path": "Chordophones/Zithers/Psaltery, Bowed and Plucked/Pluck/BowedPsaltery_F#4_Main_Pluck_rr1.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 78,
+      "cents": -0.65,
+      "lead": 4,
+      "start": 24547128
+    },
+    {
+      "section": "dulcimer",
+      "path": "Chordophones/Zithers/Psaltery, Bowed and Plucked/Pluck/BowedPsaltery_F#5_Main_Pluck_rr3.wav",
+      "source": "VCSL",
+      "length": 105375,
+      "note": 90,
+      "cents": -1.32,
+      "lead": 4,
+      "start": 24655128
+    },
+    {
+      "section": "dulcimer",
+      "path": "Chordophones/Zithers/Psaltery, Bowed and Plucked/Pluck/BowedPsaltery_G#4_Main_Pluck_rr3.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 80,
+      "cents": -0.68,
+      "lead": 0,
+      "start": 24762903
+    },
+    {
+      "section": "horn",
+      "path": "Brass/F Horn/sus/MOHorn_sus_A#1_v2_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 46,
+      "cents": -0.35,
+      "lead": 118,
+      "start": 24870903
+    },
+    {
+      "section": "horn",
+      "path": "Brass/F Horn/sus/MOHorn_sus_A#1_v3_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 46,
+      "cents": 1.13,
+      "lead": 45,
+      "start": 25046103
+    },
+    {
+      "section": "horn",
+      "path": "Brass/F Horn/sus/MOHorn_sus_A2_v2_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 57,
+      "cents": -0.03,
+      "lead": 52,
+      "start": 25221303
+    },
+    {
+      "section": "horn",
+      "path": "Brass/F Horn/sus/MOHorn_sus_A2_v3_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 57,
+      "cents": -1.8,
+      "lead": 48,
+      "start": 25396503
+    },
+    {
+      "section": "horn",
+      "path": "Brass/F Horn/sus/MOHorn_sus_C1_v2_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 36,
+      "cents": -0.21,
+      "lead": 44,
+      "start": 25571703
+    },
+    {
+      "section": "horn",
+      "path": "Brass/F Horn/sus/MOHorn_sus_C1_v3_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 36,
+      "cents": -3.09,
+      "lead": 72,
+      "start": 25746903
+    },
+    {
+      "section": "horn",
+      "path": "Brass/F Horn/sus/MOHorn_sus_C3_v2_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 60,
+      "cents": -1.88,
+      "lead": 88,
+      "start": 25922103
+    },
+    {
+      "section": "horn",
+      "path": "Brass/F Horn/sus/MOHorn_sus_C3_v3_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 60,
+      "cents": -0.99,
+      "lead": 80,
+      "start": 26097303
+    },
+    {
+      "section": "horn",
+      "path": "Brass/F Horn/sus/MOHorn_sus_D#1_v2_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 39,
+      "cents": -0.55,
+      "lead": 118,
+      "start": 26272503
+    },
+    {
+      "section": "horn",
+      "path": "Brass/F Horn/sus/MOHorn_sus_D#1_v3_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 39,
+      "cents": 0.16,
+      "lead": 92,
+      "start": 26447703
+    },
+    {
+      "section": "horn",
+      "path": "Brass/F Horn/sus/MOHorn_sus_D2_v2_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 50,
+      "cents": -3.63,
+      "lead": 60,
+      "start": 26622903
+    },
+    {
+      "section": "horn",
+      "path": "Brass/F Horn/sus/MOHorn_sus_D2_v3_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 50,
+      "cents": 0.43,
+      "lead": 108,
+      "start": 26798103
+    },
+    {
+      "section": "horn",
+      "path": "Brass/F Horn/sus/MOHorn_sus_F2_v2_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 53,
+      "cents": -3.17,
+      "lead": 52,
+      "start": 26973303
+    },
+    {
+      "section": "horn",
+      "path": "Brass/F Horn/sus/MOHorn_sus_F2_v3_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 53,
+      "cents": -1.99,
+      "lead": 118,
+      "start": 27148503
+    },
+    {
+      "section": "horn",
+      "path": "Brass/F Horn/sus/MOHorn_sus_G1_v2_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 43,
+      "cents": 2.42,
+      "lead": 48,
+      "start": 27323703
+    },
+    {
+      "section": "horn",
+      "path": "Brass/F Horn/sus/MOHorn_sus_G1_v3_1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 43,
+      "cents": -1.96,
+      "lead": 48,
+      "start": 27498903
+    },
+    {
+      "section": "fanfare",
+      "path": "Brass/F Horn/stac/MOHorn_stac_A#1_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 32581,
+      "note": 46,
+      "cents": 4.74,
+      "lead": 56,
+      "start": 27674103
+    },
+    {
+      "section": "fanfare",
+      "path": "Brass/F Horn/stac/MOHorn_stac_A2_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 31240,
+      "note": 57,
+      "cents": -0.15,
+      "lead": 24,
+      "start": 27709084
+    },
+    {
+      "section": "fanfare",
+      "path": "Brass/F Horn/stac/MOHorn_stac_C3_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 29899,
+      "note": 60,
+      "cents": 0.49,
+      "lead": 32,
+      "start": 27742724
+    },
+    {
+      "section": "fanfare",
+      "path": "Brass/F Horn/stac/MOHorn_stac_D2_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 31814,
+      "note": 50,
+      "cents": 1.24,
+      "lead": 32,
+      "start": 27775023
+    },
+    {
+      "section": "fanfare",
+      "path": "Brass/F Horn/stac/MOHorn_stac_D4_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 28941,
+      "note": 74,
+      "cents": -2.16,
+      "lead": 32,
+      "start": 27809237
+    },
+    {
+      "section": "fanfare",
+      "path": "Brass/F Horn/stac/MOHorn_stac_F2_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 31048,
+      "note": 53,
+      "cents": 1.17,
+      "lead": 40,
+      "start": 27840578
+    },
+    {
+      "section": "fanfare",
+      "path": "Brass/F Horn/stac/MOHorn_stac_F4_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 27792,
+      "note": 77,
+      "cents": -0.69,
+      "lead": 12,
+      "start": 27874026
+    },
+    {
+      "section": "trumpet",
+      "path": "Brass/Trumpet/sus/Sum_SHTrumpet_sus_A#3_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 70,
+      "cents": 0.8,
+      "lead": 16,
+      "start": 27904218
+    },
+    {
+      "section": "trumpet",
+      "path": "Brass/Trumpet/sus/Sum_SHTrumpet_sus_A2_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 57,
+      "cents": -2.48,
+      "lead": 20,
+      "start": 28079418
+    },
+    {
+      "section": "trumpet",
+      "path": "Brass/Trumpet/sus/Sum_SHTrumpet_sus_A4_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 81,
+      "cents": 1.78,
+      "lead": 48,
+      "start": 28254618
+    },
+    {
+      "section": "trumpet",
+      "path": "Brass/Trumpet/sus/Sum_SHTrumpet_sus_C3_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 60,
+      "cents": -1.35,
+      "lead": 24,
+      "start": 28429818
+    },
+    {
+      "section": "trumpet",
+      "path": "Brass/Trumpet/sus/Sum_SHTrumpet_sus_C5_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 84,
+      "cents": -2.94,
+      "lead": 53,
+      "start": 28605018
+    },
+    {
+      "section": "trumpet",
+      "path": "Brass/Trumpet/sus/Sum_SHTrumpet_sus_D#3_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 63,
+      "cents": -0.56,
+      "lead": 32,
+      "start": 28780218
+    },
+    {
+      "section": "trumpet",
+      "path": "Brass/Trumpet/sus/Sum_SHTrumpet_sus_D4_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 74,
+      "cents": 2.68,
+      "lead": 16,
+      "start": 28955418
+    },
+    {
+      "section": "trumpet",
+      "path": "Brass/Trumpet/sus/Sum_SHTrumpet_sus_F2_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 53,
+      "cents": -2.96,
+      "lead": 96,
+      "start": 29130618
+    },
+    {
+      "section": "trumpet",
+      "path": "Brass/Trumpet/sus/Sum_SHTrumpet_sus_F4_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 77,
+      "cents": -2.2,
+      "lead": 32,
+      "start": 29305818
+    },
+    {
+      "section": "trumpet",
+      "path": "Brass/Trumpet/sus/Sum_SHTrumpet_sus_G3_v3_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 67,
+      "cents": 3.69,
+      "lead": 44,
+      "start": 29481018
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_A#3_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 59433,
+      "note": 70,
+      "cents": 1.54,
+      "lead": 24,
+      "start": 29656218
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_A#3_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 42159,
+      "note": 70,
+      "cents": 1.63,
+      "lead": 36,
+      "start": 29718051
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_A2_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 45338,
+      "note": 57,
+      "cents": 0.86,
+      "lead": 32,
+      "start": 29762610
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_A2_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 46455,
+      "note": 57,
+      "cents": 1.18,
+      "lead": 56,
+      "start": 29810348
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_A4_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 58018,
+      "note": 81,
+      "cents": 0.33,
+      "lead": 24,
+      "start": 29859203
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_A4_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 52937,
+      "note": 81,
+      "cents": 0.99,
+      "lead": 33,
+      "start": 29919621
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_C3_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 54742,
+      "note": 60,
+      "cents": 5.1,
+      "lead": 36,
+      "start": 29974958
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_C3_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 56107,
+      "note": 60,
+      "cents": 3.64,
+      "lead": 24,
+      "start": 30032100
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_C5_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 33922,
+      "note": 84,
+      "cents": 2.31,
+      "lead": 12,
+      "start": 30090607
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_C5_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 35837,
+      "note": 84,
+      "cents": 4.92,
+      "lead": 16,
+      "start": 30126929
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_D#3_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 61990,
+      "note": 63,
+      "cents": -1.21,
+      "lead": 36,
+      "start": 30165166
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_D#3_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 60698,
+      "note": 63,
+      "cents": -1.45,
+      "lead": 28,
+      "start": 30229556
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_D4_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 47906,
+      "note": 74,
+      "cents": 0.73,
+      "lead": 20,
+      "start": 30292654
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_D4_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 54611,
+      "note": 74,
+      "cents": -0.0,
+      "lead": 20,
+      "start": 30342960
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_F2_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 51817,
+      "note": 53,
+      "cents": -0.9,
+      "lead": 80,
+      "start": 30399971
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_F2_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 46800,
+      "note": 53,
+      "cents": 3.14,
+      "lead": 28,
+      "start": 30454188
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_F3_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 64664,
+      "note": 65,
+      "cents": 2.89,
+      "lead": 36,
+      "start": 30503388
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_F3_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 64509,
+      "note": 65,
+      "cents": -2.03,
+      "lead": 32,
+      "start": 30570452
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_F4_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 43691,
+      "note": 77,
+      "cents": 3.09,
+      "lead": 24,
+      "start": 30637361
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_F4_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 63614,
+      "note": 77,
+      "cents": -1.12,
+      "lead": 36,
+      "start": 30683452
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_G3_v2_rr1.wav",
+      "source": "VSCO-2-CE",
+      "length": 57211,
+      "note": 67,
+      "cents": 2.93,
+      "lead": 36,
+      "start": 30749466
+    },
+    {
+      "section": "bugle",
+      "path": "Brass/Trumpet/stac/Sum_SHTrumpet_stac_G3_v2_rr2.wav",
+      "source": "VSCO-2-CE",
+      "length": 55132,
+      "note": 67,
+      "cents": 2.19,
+      "lead": 20,
+      "start": 30809077
+    },
+    {
+      "section": "brass",
+      "path": "Brass/Tuba/sus/Tuba3_sus_A#0_v2_rr1_Mid.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 34,
+      "cents": -1.02,
+      "lead": 72,
+      "start": 30866609
+    },
+    {
+      "section": "brass",
+      "path": "Brass/Tuba/sus/Tuba3_sus_A#1_v2_rr1_Mid.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 46,
+      "cents": -0.75,
+      "lead": 73,
+      "start": 31041809
+    },
+    {
+      "section": "brass",
+      "path": "Brass/Tuba/sus/Tuba3_sus_D#1_v2_rr1_Mid.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 39,
+      "cents": 0.75,
+      "lead": 93,
+      "start": 31217009
+    },
+    {
+      "section": "brass",
+      "path": "Brass/Tuba/sus/Tuba3_sus_F1_v2_rr1_Mid.wav",
+      "source": "VSCO-2-CE",
+      "length": 172800,
+      "note": 41,
+      "cents": 1.46,
+      "lead": 92,
+      "start": 31392209
+    },
+    {
+      "section": "tambour",
+      "path": "Idiophones/Struck Idiophones/Tambourine 1/Tamb1_Hit_v1_rr1_Mid.wav",
+      "source": "VCSL",
+      "length": 60358,
+      "note": 0,
+      "cents": 0,
+      "lead": 20,
+      "start": 31567409
+    },
+    {
+      "section": "tambour",
+      "path": "Idiophones/Struck Idiophones/Tambourine 1/Tamb1_Hit_v2_rr1_Mid.wav",
+      "source": "VCSL",
+      "length": 27792,
+      "note": 0,
+      "cents": 0,
+      "lead": 12,
+      "start": 31630167
+    },
+    {
+      "section": "tremolo",
+      "path": "Idiophones/Struck Idiophones/Tambourine 1/Tamb1_Roll_v2_rr1_Mid.wav",
+      "source": "VCSL",
+      "length": 105600,
+      "note": 0,
+      "cents": 0,
+      "lead": 96,
+      "start": 31660359
+    },
+    {
+      "section": "jangle",
+      "path": "Idiophones/Struck Idiophones/Tambourine 2/Tamb2_Shake_rr3_Mid.wav",
+      "source": "VCSL",
+      "length": 24343,
+      "note": 0,
+      "cents": 0,
+      "lead": 76,
+      "start": 31768359
+    },
+    {
+      "section": "jangle",
+      "path": "Idiophones/Struck Idiophones/Tambourine 2/Tamb2_Shake_rr4_Mid.wav",
+      "source": "VCSL",
+      "length": 24010,
+      "note": 0,
+      "cents": 0,
+      "lead": 33,
+      "start": 31795102
+    },
+    {
+      "section": "kick",
+      "path": "Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v3_rr1_Sum.wav",
+      "source": "VCSL",
+      "length": 68640,
+      "note": 0,
+      "cents": 0,
+      "lead": 20,
+      "start": 31821512
+    },
+    {
+      "section": "kick",
+      "path": "Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v3_rr2_Sum.wav",
+      "source": "VCSL",
+      "length": 65338,
+      "note": 0,
+      "cents": 0,
+      "lead": 20,
+      "start": 31892552
+    },
+    {
+      "section": "kick",
+      "path": "Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v5_rr1_Sum.wav",
+      "source": "VCSL",
+      "length": 68640,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 31960290
+    },
+    {
+      "section": "kick",
+      "path": "Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v5_rr2_Sum.wav",
+      "source": "VCSL",
+      "length": 68640,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 32031330
+    },
+    {
+      "section": "drum",
+      "path": "Membranophones/Struck Membranophones/Frame Drum/HDrumL_Hit_v2_rr1_Sum.wav",
+      "source": "VCSL",
+      "length": 68640,
+      "note": 0,
+      "cents": 0,
+      "lead": 8,
+      "start": 32102370
+    },
+    {
+      "section": "drum",
+      "path": "Membranophones/Struck Membranophones/Frame Drum/HDrumL_Hit_v2_rr2_Sum.wav",
+      "source": "VCSL",
+      "length": 68640,
+      "note": 0,
+      "cents": 0,
+      "lead": 8,
+      "start": 32173410
+    },
+    {
+      "section": "drum",
+      "path": "Membranophones/Struck Membranophones/Frame Drum/HDrumL_Hit_v3_rr1_Sum.wav",
+      "source": "VCSL",
+      "length": 66296,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 32244450
+    },
+    {
+      "section": "drum",
+      "path": "Membranophones/Struck Membranophones/Frame Drum/HDrumL_Hit_v3_rr2_Sum.wav",
+      "source": "VCSL",
+      "length": 59591,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 32313146
+    },
+    {
+      "section": "skin",
+      "path": "Membranophones/Struck Membranophones/Frame Drum/HDrumL_HitMuted_v2_rr1_Sum.wav",
+      "source": "VCSL",
+      "length": 49055,
+      "note": 0,
+      "cents": 0,
+      "lead": 12,
+      "start": 32375137
+    },
+    {
+      "section": "skin",
+      "path": "Membranophones/Struck Membranophones/Frame Drum/HDrumL_HitMuted_v2_rr2_Sum.wav",
+      "source": "VCSL",
+      "length": 41967,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 32426592
+    },
+    {
+      "section": "skin",
+      "path": "Membranophones/Struck Membranophones/Frame Drum/HDrumL_HitMuted_v3_rr1_Sum.wav",
+      "source": "VCSL",
+      "length": 25493,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 32470959
+    },
+    {
+      "section": "skin",
+      "path": "Membranophones/Struck Membranophones/Frame Drum/HDrumL_HitMuted_v3_rr2_Sum.wav",
+      "source": "VCSL",
+      "length": 29132,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 32498852
+    },
+    {
+      "section": "shaker",
+      "path": "Idiophones/Struck Idiophones/Shaker, Small/Mid_ShakerDouble_Down_rr1.wav",
+      "source": "VCSL",
+      "length": 12734,
+      "note": 0,
+      "cents": 0,
+      "lead": 28,
+      "start": 32530384
+    },
+    {
+      "section": "shaker",
+      "path": "Idiophones/Struck Idiophones/Shaker, Small/Mid_ShakerDouble_Down_rr2.wav",
+      "source": "VCSL",
+      "length": 12682,
+      "note": 0,
+      "cents": 0,
+      "lead": 32,
+      "start": 32545518
+    },
+    {
+      "section": "shaker",
+      "path": "Idiophones/Struck Idiophones/Shaker, Small/Mid_ShakerDouble_Up_rr1.wav",
+      "source": "VCSL",
+      "length": 6070,
+      "note": 0,
+      "cents": 0,
+      "lead": 32,
+      "start": 32560600
+    },
+    {
+      "section": "shaker",
+      "path": "Idiophones/Struck Idiophones/Shaker, Small/Mid_ShakerDouble_Up_rr2.wav",
+      "source": "VCSL",
+      "length": 7924,
+      "note": 0,
+      "cents": 0,
+      "lead": 60,
+      "start": 32569070
+    },
+    {
+      "section": "snare",
+      "path": "Membranophones/Struck Membranophones/Snare Drum, Rope Tension/Low/RopeSnare_low_sn_Main_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 68640,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 32579394
+    },
+    {
+      "section": "snare",
+      "path": "Membranophones/Struck Membranophones/Snare Drum, Rope Tension/Low/RopeSnare_low_sn_Main_vl2_rr2.wav",
+      "source": "VCSL",
+      "length": 68640,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 32650434
+    },
+    {
+      "section": "snare",
+      "path": "Membranophones/Struck Membranophones/Snare Drum, Rope Tension/Low/RopeSnare_low_sn_Main_vl3_rr1.wav",
+      "source": "VCSL",
+      "length": 68640,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 32721474
+    },
+    {
+      "section": "snare",
+      "path": "Membranophones/Struck Membranophones/Snare Drum, Rope Tension/Low/RopeSnare_low_sn_Main_vl3_rr3.wav",
+      "source": "VCSL",
+      "length": 68640,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 32792514
+    },
+    {
+      "section": "press",
+      "path": "Membranophones/Struck Membranophones/Snare Drum, Rope Tension/Low/RopeSnare_low_tsn_Main_vl1_rr1.wav",
+      "source": "VCSL",
+      "length": 68640,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 32863554
+    },
+    {
+      "section": "press",
+      "path": "Membranophones/Struck Membranophones/Snare Drum, Rope Tension/Low/RopeSnare_low_tsn_Main_vl1_rr2.wav",
+      "source": "VCSL",
+      "length": 68640,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 32934594
+    },
+    {
+      "section": "press",
+      "path": "Membranophones/Struck Membranophones/Snare Drum, Rope Tension/Low/RopeSnare_low_tsn_Main_vl2_rr1.wav",
+      "source": "VCSL",
+      "length": 68640,
+      "note": 0,
+      "cents": 0,
+      "lead": 0,
+      "start": 33005634
+    },
+    {
+      "section": "press",
+      "path": "Membranophones/Struck Membranophones/Snare Drum, Rope Tension/Low/RopeSnare_low_tsn_Main_vl2_rr2.wav",
+      "source": "VCSL",
+      "length": 68640,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 33076674
+    },
+    {
+      "section": "press",
+      "path": "Membranophones/Struck Membranophones/Snare Drum, Rope Tension/Low/RopeSnare_low_tsn_Main_vl3_rr1.wav",
+      "source": "VCSL",
+      "length": 68640,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 33147714
+    },
+    {
+      "section": "press",
+      "path": "Membranophones/Struck Membranophones/Snare Drum, Rope Tension/Low/RopeSnare_low_tsn_Main_vl3_rr2.wav",
+      "source": "VCSL",
+      "length": 68640,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 33218754
+    },
+    {
+      "section": "clap",
+      "path": "Idiophones/Struck Idiophones/Claps/Clap_rr1.wav",
+      "source": "VCSL",
+      "length": 17472,
+      "note": 0,
+      "cents": 0,
+      "lead": 0,
+      "start": 33289794
+    },
+    {
+      "section": "clap",
+      "path": "Idiophones/Struck Idiophones/Claps/Clap_rr2.wav",
+      "source": "VCSL",
+      "length": 16896,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 33309666
+    },
+    {
+      "section": "clap",
+      "path": "Idiophones/Struck Idiophones/Claps/Clap_rr3.wav",
+      "source": "VCSL",
+      "length": 16896,
+      "note": 0,
+      "cents": 0,
+      "lead": 8,
+      "start": 33328962
+    },
+    {
+      "section": "clap",
+      "path": "Idiophones/Struck Idiophones/Claps/Clap_rr4.wav",
+      "source": "VCSL",
+      "length": 17280,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 33348258
+    },
+    {
+      "section": "clap",
+      "path": "Idiophones/Struck Idiophones/Claps/Clap_rr5.wav",
+      "source": "VCSL",
+      "length": 16512,
+      "note": 0,
+      "cents": 0,
+      "lead": 16,
+      "start": 33367938
+    },
+    {
+      "section": "clap",
+      "path": "Idiophones/Struck Idiophones/Claps/Clap_rr6.wav",
+      "source": "VCSL",
+      "length": 16704,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 33386850
+    },
+    {
+      "section": "crash",
+      "path": "Idiophones/Struck Idiophones/Suspended Cymbal 1/susCymb1_hit_f1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 0,
+      "cents": 0,
+      "lead": 20,
+      "start": 33405954
+    },
+    {
+      "section": "crash",
+      "path": "Idiophones/Struck Idiophones/Suspended Cymbal 1/susCymb1_hit_mp1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 33549954
+    },
+    {
+      "section": "clash",
+      "path": "Idiophones/Struck Idiophones/Clash Cymbals 1/cymbal_crash1_ff2.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 0,
+      "cents": 0,
+      "lead": 12,
+      "start": 33693954
+    },
+    {
+      "section": "clash",
+      "path": "Idiophones/Struck Idiophones/Clash Cymbals 1/cymbal_crash1_mf1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 0,
+      "cents": 0,
+      "lead": 16,
+      "start": 33837954
+    },
+    {
+      "section": "boom",
+      "path": "Percussion/Timpani/Timpani1_Hit_v3_rr1_Sum.wav",
+      "source": "VSCO-2-CE",
+      "length": 141600,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 33981954
+    },
+    {
+      "section": "boom",
+      "path": "Percussion/Timpani/Timpani2_Hit_v3_rr1_Sum.wav",
+      "source": "VSCO-2-CE",
+      "length": 141600,
+      "note": 0,
+      "cents": 0,
+      "lead": 4,
+      "start": 34125954
+    },
+    {
+      "section": "boom",
+      "path": "Percussion/Timpani/Timpani3_Hit_v3_rr1_Sum.wav",
+      "source": "VSCO-2-CE",
+      "length": 141600,
+      "note": 0,
+      "cents": 0,
+      "lead": 8,
+      "start": 34269954
+    },
+    {
+      "section": "boom",
+      "path": "Percussion/Timpani/Timpani4_Hit_v3_rr1_Sum.wav",
+      "source": "VSCO-2-CE",
+      "length": 125681,
+      "note": 0,
+      "cents": 0,
+      "lead": 8,
+      "start": 34413954
+    },
+    {
+      "section": "bell",
+      "path": "Percussion/Glock/glock_medium_C5.wav",
+      "source": "VSCO-2-CE",
+      "length": 141600,
+      "note": 84,
+      "cents": 9.92,
+      "lead": 8,
+      "start": 34542035
+    },
+    {
+      "section": "bell",
+      "path": "Percussion/Glock/glock_medium_C6.wav",
+      "source": "VSCO-2-CE",
+      "length": 135259,
+      "note": 96,
+      "cents": 12.79,
+      "lead": 4,
+      "start": 34686035
+    },
+    {
+      "section": "bell",
+      "path": "Percussion/Glock/glock_medium_G4.wav",
+      "source": "VSCO-2-CE",
+      "length": 141600,
+      "note": 79,
+      "cents": 7.12,
+      "lead": 8,
+      "start": 34823694
+    },
+    {
+      "section": "bell",
+      "path": "Percussion/Glock/glock_medium_G5.wav",
+      "source": "VSCO-2-CE",
+      "length": 136217,
+      "note": 91,
+      "cents": 10.26,
+      "lead": 4,
+      "start": 34967694
+    },
+    {
+      "section": "bell",
+      "path": "Percussion/Glock/glock_medium_G6.wav",
+      "source": "VSCO-2-CE",
+      "length": 120317,
+      "note": 103,
+      "cents": 13.68,
+      "lead": 8,
+      "start": 35106311
+    },
+    {
+      "section": "chimes",
+      "path": "Idiophones/Struck Idiophones/Tubular Bells 1/chimes_A#3_pp_rr1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 70,
+      "cents": 5.4,
+      "lead": 4,
+      "start": 35229028
+    },
+    {
+      "section": "chimes",
+      "path": "Idiophones/Struck Idiophones/Tubular Bells 1/chimes_C3_pp_rr2.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 60,
+      "cents": 19.0,
+      "lead": 4,
+      "start": 35373028
+    },
+    {
+      "section": "chimes",
+      "path": "Idiophones/Struck Idiophones/Tubular Bells 1/chimes_E3_pp_rr1.wav",
+      "source": "VCSL",
+      "length": 141600,
+      "note": 64,
+      "cents": -7.41,
+      "lead": 4,
+      "start": 35517028
+    }
+  ]
+}

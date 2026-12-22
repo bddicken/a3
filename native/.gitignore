@@ -1,0 +1,15 @@
+/Library/
+/Temp/
+/Build*/
+/Logs/
+/obj/
+/UserSettings/
+/Assets/Resources/Baked*
+/Assets/Generated*
+/Assets/Scenes*
+*.csproj
+*.sln*
+*.user
+.DS_Store
+/Assets/Plugins/macOS/AcreInterface.bundle/
+/Assets/StreamingAssets/Interface/

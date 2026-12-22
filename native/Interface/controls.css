@@ -1,0 +1,113 @@
+html,body,#game { background: transparent; }
+#game { pointer-events:none; }
+#lens { position:absolute; left:var(--gap); top:calc(var(--top-h,40px) + 20px);
+  display:flex; align-items:center; gap:5px; padding:6px 14px; z-index:3; }
+#lens button { width:28px; height:27px; padding:0; font: bold 20px/1 Georgia,serif; }
+#lens input { width:85px; accent-color:var(--gold,#e1af55); }
+body.menu #lens, body:has(#victory:not([hidden])) #lens { display:none; }
+body:has(#goals:not([hidden])) #lens { top:calc(var(--goals-end,150px) + 8px); }
+/* Keep the full objective beside live progress, including three-digit
+   counts. Give a long name a second line before the camera controls. */
+#goals { min-width:262px; }
+#goals .head small { width:32px; height:26px; font-size:11px; letter-spacing:-.45px; }
+#goals li { min-height:26px; height:auto; }
+#goals .nm { flex-basis:auto; white-space:normal; }
+/* In Follow, a dive puts the rider where the mission verse normally hangs.
+   Keep the news under the objectives, clear of both ends of the flame. */
+body:has(#bt-orders.flying [data-order=follow].on) #notes {
+  top:calc(var(--goals-end,220px) + 64px); left:var(--gap); transform:none;
+  width:348px; justify-items:start;
+}
+body:has(#bt-orders.flying [data-order=follow].on) #notes .brief {
+  padding:9px 17px; font-size:13.5px; line-height:1.32;
+}
+#drops { z-index:6; }
+#gallery { position:absolute; left:12px; top:12px; bottom:12px; width:260px; padding:16px 20px; overflow:auto; z-index:6; }
+#gallery h2 { font: bold 21px Georgia,serif; margin:8px 0; color:var(--on-wood-strong); }
+#gallery button { display:flex; align-items:center; justify-content:flex-start; gap:7px; width:100%; margin:5px 0; padding:4px 8px; min-height:42px; }
+#gallery button.on { filter:brightness(1.3); }
+body.gallery :is(#menu,#hud,#goals,#victory,#lens) {display:none!important}
+/* The inspection board scrolls below the fixed camera controls. Preserve
+   the space between them as the stock and objectives change height. */
+body.inspecting #info { max-height:calc(100vh - var(--lift) - var(--top-h,40px) - 67px); }
+body.inspecting:has(#goals:not([hidden])) #info {
+  max-height:calc(100vh - var(--lift) - var(--goals-end,260px) - 60px);
+}
+/* WebKit can render larger glyphs at fractional Retina zoom. Leave room
+   for the full unit name, equipment, combat figures and available count. */
+#info:has(.act.soldier, .trade, p.note) { width:368px; }
+#info .act.soldier .nm > :first-child { white-space:normal; }
+#info .act.soldier .stats { flex-wrap:wrap; row-gap:4px; }
+#info .trade { grid-template-columns:83px 28px 1fr; }
+/* The mission names are engraved into the stone before the action tags
+   are painted. Let the lettering wrap clear of the longer Continue tag. */
+@media (min-width:1041px) {
+  #menu .hang { width:min(1190px, calc(100vw - 48px)); }
+}
+#menu .levels .begin small { width:36px; height:34px; font-size:12px; letter-spacing:-.45px; }
+#menu .levels .begin span { white-space:normal; text-wrap:balance; line-height:1.14; }
+#menu #gfx label { grid-template-columns:146px minmax(74px,1fr) 66px; }
+#bt-aim { pointer-events:none; }
+#bt-orders .fit { width:100px; white-space:nowrap; }
+#bt-orders .bt-btn:not([data-order="narrower"],[data-order="wider"]) { width:68px; }
+#bt-orders .bt-hint { min-height:40px; }
+/* WebKit rounds small text differently at fractional Retina scales. Let
+   the longest label set the width within each pair of flight orders. */
+#bt-orders.flying .row { display:grid; grid-template-columns:repeat(2,1fr); }
+#bt-orders.flying .bt-btn[data-order] { width:auto; min-width:74px; padding-inline:7px; }
+#bt-orders.flying .bt-btn span { white-space:nowrap; }
+
+/* The display turntable occupies the same centre line as its two boards. */
+#gallery { display:flex; flex-direction:column; overflow:hidden; }
+#gallery #back { justify-content:center; }
+#gallery [hidden] { display:none!important; }
+#setting { padding:4px 4px 10px 1px; border-bottom:1px solid #dbb3637a; flex:none; color:var(--on-wood); }
+#setting [role=group] { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+#setting button { min-height:32px; justify-content:center; font-size:14px; padding-inline:2px; }
+#setting label { display:flex; gap:7px; align-items:center; height:26px; font:700 14px var(--serif,Georgia,serif); }
+#setting output { margin-left:auto; color:var(--on-wood-gilt); }
+#setting input { accent-color:#e8b955; margin:0; }
+#sundial { width:100%; }
+#setting #figure { width:17px; height:17px; }
+#setting #parcel { height:36px; justify-content:space-between; }
+#setting #cargo {
+  width:164px; padding:3px 6px; border:1px solid #bc9360; border-radius:4px;
+  font:700 14px var(--serif); background:#382213; color:var(--on-wood-strong);
+}
+#setting #seek {
+  width:100%; margin-top:9px; padding:6px 9px; background:rgba(32,15,2,.68); border-radius:3px;
+  border:1px solid #d1a56399; font:600 14px var(--sans,system-ui); color:var(--on-wood-strong);
+  box-shadow:inset 0 2px 4px #1d0d05; user-select:text; -webkit-user-select:text;
+}
+#setting #seek::placeholder { color:var(--on-wood-soft); }
+#setting #seek:focus { outline:1px solid #ffd987; }
+#gallery #noMatch { margin:12px 0; color:var(--on-wood-soft); }
+#setting [aria-pressed=true], #repertoire [aria-pressed=true] {
+  outline:2px solid #eac060; outline-offset:-3px; filter:brightness(1.28);
+}
+#register { overflow-y:auto; padding:0 4px 0 1px; margin-top:5px; }
+#gallery #register button { gap:5px; padding:4px 6px; white-space:normal; line-height:1.13; font-size:14px; }
+#register img { flex:none; object-fit:contain; filter:drop-shadow(0 2px 2px #160b03a8); }
+#register span { text-align:left; flex:1; }
+#register small, #legend small { font:700 12px var(--serif,Georgia,serif); font-variant-numeric:tabular-nums; white-space:nowrap; }
+#register small { color:#412c1a; font-weight:800; text-shadow:0 1px 1px #ffecc7; }
+#legend small { font-size:18px; color:var(--on-wood-gilt); }
+#repertoire, #legend {
+  position:absolute; left:calc(50% + 130px); transform:translateX(-50%); z-index:6;
+  display:flex; align-items:center; justify-content:center; gap:9px;
+  padding:10px 19px; white-space:nowrap;
+}
+#legend { top:14px; }
+#legend strong { font:700 24px/1.2 var(--serif); padding-inline:8px; color:var(--on-wood-strong); }
+#legend span { width:91px; text-align:center; font-weight:bold; }
+#legend button, #repertoire button { min-width:35px; min-height:33px; padding:5px 11px; }
+#legend button, #repertoire [data-lens] {font:bold 23px/1 Georgia,serif; }
+#repertoire { flex-direction:column; width:max-content; max-width:min(878px, 100vw - 314px); bottom:14px; }
+#repertoire .row, #poses { display:flex; gap:5px; align-items:center; justify-content:center; }
+#repertoire #freeze { min-width:81px; }
+#repertoire span { margin-left:12px; }
+@media (max-width:1130px) {
+  #repertoire .row { flex-wrap:wrap; }
+  #repertoire span { margin:0; width:100%; text-align:center; font-size:13px; }
+}
+#poses { flex-wrap:wrap; }

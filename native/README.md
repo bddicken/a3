@@ -1,0 +1,113 @@
+# Axe & Acre for Apple Silicon
+
+This Unity 6 HDRP desktop version shares the browser game's world, campaign, pathfinding, production, combat and save code. Unity runs the camera, animation, audio and 3D rendering. Apple’s JavaScriptCore executes the same simulation code as the browser game. The shipped Mac player uses the original HTML, CSS and UI scripts in a transparent WebKit layer over Unity’s Metal view. Everything runs offline in one window. The Unity editor retains a simpler debugging HUD.
+
+## Playing
+
+Open the local build from the repository root.
+
+```sh
+open "native/Build/Axe & Acre.app"
+```
+
+The title opens on the last campaign mission played, or The First Hearth on first launch. All fourteen missions are available from the start. Mission XIV, **The Ember Strait**, starts with a dragon rider and a farm where you can raise another. Choose **Village** to explore a developed settlement, **Battle** for a field battle or **Siege** for siege combat. These three sandboxes do not save progress.
+
+| Input | Action |
+| --- | --- |
+| M, or the gear followed by Menu | Open the campaign and settings menu |
+| Drag, WASD or arrows | Pan |
+| Pinch or scroll with two fingers over the map, mouse wheel, or + / − | Zoom between close details and a map overview |
+| + / − and the slider below the chest or objectives | Change zoom without a gesture |
+| House button, Home or 0 | Return to the map's initial camera |
+| Q / E, right drag | Rotate, or tilt by dragging vertically |
+| Space or the speed buttons | Pause, resume, or play at 1×, 2× or 4× |
+| Select a building in the toolbar, then click the ground | Place it. Hold Shift to keep placing |
+| R, then drag | Plan a road. Hold Shift to remove roads |
+| V, then drag | Plan stone walls where available. Hold Shift to remove walls |
+| Click a building | Inspect, train, recruit, trade, order goods or demolish where applicable |
+| Shift while changing an order | Change the order by five |
+| Click a squad, then click a destination, enemy or fortification | March, attack or raze |
+| Shift-click | Add or remove a friendly squad, or storm an enemy |
+| 1–9, Tab, F | Choose a squad, cycle squads or select the army |
+| H, C, X, L, [ and ] | Halt, storm, split, link or change ranks |
+| Y while a dragon squad is selected | Follow the rider. Pan or press Y again to leave Follow |
+| G while a dragon squad is selected | Recall the rider to the roost |
+| Esc | Cancel a tool or selection, leave Models, or go back from Settings to the mission board |
+| F1 | Hide or restore the HUD. On open maps this also allows a lower tilt and full-circle orbit. The second press restores the previous viewing angles |
+
+The gold rings show your selection. Point at an open tile to preview a destination, or an enemy to highlight the target in red. A shrinking ring confirms a click even while paused. Select a rider and a ground squad together to send them to the same point. The troops keep their relative formation and the rider flies directly to the mark.
+
+Open **Settings** on the title board or the gear during play to adjust sound, resolution, terrain detail, lighting and anti-aliasing. **Auto** starts each map at full detail, lowers resolution first under sustained load and brings detail back as performance recovers. It keeps grass and wildflowers even on its lowest setting. Choose **Low** terrain manually to hide them.
+
+The sandboxes also have time and character size sliders.
+
+### Models
+
+Choose **Models** on the mission board. Search by name, use the arrow keys to browse, or click a model in the list. Drag to turn the model and stop automatic rotation. **Turntable** restarts it. Pinch, scroll or use + / − to zoom. Home or 0 resets zoom. Space pauses and resumes the pose.
+
+Try **Grass** for a field outside the castle or **Grey** for a plain studio. **Hall** brings back the brass compass and banners. The light slider changes the time of day in the viewer only. **Builder for scale** places a builder beside a building at the current character scale. Use the arrows beside the title to switch looks and the buttons below to play an action. Escape or **Back to game** leaves Models.
+
+Launch directly into a map with `open "native/Build/Axe & Acre.app" --args -acreMap level7`. Other names are `level1` through `level14`, `town`, `battle`, and `siege`.
+
+Campaign saves are separate from browser storage. Each mission has a JSON file under Unity's `Application.persistentDataPath`, normally `~/Library/Application Support/Axe and Acre/Axe & Acre/`. The player saves the camera and completed goals with the world every ten seconds, when changing maps, on loss of focus and on exit. Losing clears the current attempt. A separate completion marker survives a restart. Clearing campaign saves from the menu requires a second click and removes both the attempts and the completion markers. The native menu and controls are adapted for desktop. The tests cover representative play and do not establish equivalence for every possible playthrough.
+
+## Building from source
+
+Use macOS on Apple Silicon, an activated Unity editor matching [ProjectVersion.txt](ProjectSettings/ProjectVersion.txt) with Mac build support, Blender 5.3, Xcode Command Line Tools and Node.js with npm. The current project was built with Node 26. The script looks for Unity Hub editors and Blender under both `~/Applications` and `/Applications`. Set `UNITY` and `BLENDER` to absolute executable paths for other installations. Close this Unity project in the editor before running the batch build.
+
+```sh
+npm ci
+native/build.sh
+native/verify.sh
+```
+
+The first command installs the repository's locked dependencies. The build compiles the models, uses Blender in background mode, generates the HDRP shader against the installed editor, renders the score and sound banks using macOS audio tools, renders model thumbnails and bundles the rules. It runs the comparison tests and Unity integration checks before producing the app. The generated resources, Unity caches and player are excluded from Git. A first shader import can take several minutes.
+
+| Command | Use |
+| --- | --- |
+| `native/build.sh bake` | Refresh resources before opening the project in Unity and playing the Kingsbridge scene |
+| `native/build.sh player` | Rebundle gameplay, run the checks and rebuild after changing C# or simulation code |
+| `native/build.sh test` | Rebundle and run native comparison and Unity integration checks |
+| `npm test` | Run the original game tests |
+| `native/verify.sh preview/run1` | Launch the built player, capture representative views, load every map, check errors, benchmark and exit |
+
+The verification player opens a visible window with saves disabled. It visits all fourteen missions, changes and restores volume from the title board, checks the market, model viewer, flight controls and dragon farm, and issues march and attack orders while paused. It captures the actual WebKit interface over matching Metal frames. Its gesture tests send synthetic scroll, pinch and wheel samples through the macOS input handlers. Check a physical trackpad separately.
+
+Three 120-frame samples measure the town in high detail, the town in performance mode and an automated 4× field battle. All include the HUD and use display sync. See the player log for frame-time percentiles. The average includes frame pacing and any stalls. Set `WIDTH` and `HEIGHT` to override 1440 × 900. The player log and screenshots go to the supplied directory. Unity batch logs go to `native/Logs`.
+
+Set `ACRE_TIMINGS=1` for per-frame timings in milliseconds, including the simulation, map, buildings, people, effects, sound and interface. The `Other` column includes presentation, engine work and waiting for the display. It is not a GPU timer. The `gc` column counts managed collections.
+
+Run `ACRE_VERIFY_SOUND=1 native/verify.sh preview/sound` to exercise the mixer at a fixed simulation step of 1/60 second. Audio renders in memory with no speaker output. The default check skips audio.
+
+Use `ACRE_VERIFY_WIND=1 native/verify.sh preview/wind` to check wind and moving shade. The second run holds the camera and daylight steady in Battle and The First Hearth, with a third view just above the grass. It measures changes in brightness across 168 patches, each 32 pixels square. In the close view it also checks that the blades still move. The fixed 1440 × 900 captures take about 230 MB. Both verification flags can be used together.
+
+## Recording a scene
+
+[Film.cs](Assets/Scripts/Film.cs) accepts a JSON list of camera takes with the HUD hidden. Use both flags to protect campaign saves. The player captures PNG frames and, when requested, a stereo WAV per take. Here is a five-second orbit of the keep.
+
+```sh
+mkdir -p preview/keep
+cat > preview/keep.json <<'JSON'
+{"fps":30,"audio":true,"warmup":20,"takes":[
+  {"map":"town","name":"keep","x":33.5,"z":14,"lift":3.4,"dist":21,
+   "pitch":0.32,"yaw":0.24,"turn":0.47,"day":0.39,"rate":1,"frames":150}
+]}
+JSON
+"native/Build/Axe & Acre.app/Contents/MacOS/Axe _ Acre" \
+  -screen-fullscreen 0 -screen-width 1440 -screen-height 900 \
+  -acreShots "$PWD/preview/keep" -acreFilm "$PWD/preview/keep.json"
+```
+
+Give each take a unique name. Position and distance use map tiles, angles use radians and `day` is a fraction of a full cycle. `advance` runs the simulation for a number of seconds before the shot. Set `rate` to 1 for live action or 0 to hold the simulation. Use `every` at the top level to keep every nth frame and `dry` to omit music from a sound recording. Keep `fps` between 24 and 60.
+
+## Where to work
+
+- [Pipeline/interface.mjs](Pipeline/interface.mjs) bundles the browser game's interface. [controller.js](Interface/controller.js) updates those panels from [Desktop.cs](Assets/Scripts/Desktop.cs). [Interface.m](Mac/Interface.m) hosts them, routes map gestures and handles Retina scaling.
+- [Pipeline/simulation.js](Pipeline/simulation.js) exposes the original simulation to [Simulation.cs](Assets/Scripts/Simulation.cs) using commands and snapshots. Change shared rules in the original sources.
+- [Tests/rules.test.mjs](Tests/rules.test.mjs) compares the bundle with direct game calls. [Check.cs](Assets/Editor/Check.cs) exercises the compiled C# bridge and JavaScriptCore.
+- [Pipeline/models.mjs](Pipeline/models.mjs) bakes the meshes and rigs. [regalia.mjs](Pipeline/regalia.mjs), [curtain.mjs](Pipeline/curtain.mjs) and [guild.mjs](Pipeline/guild.mjs) dress the castles and workshops. [costume.mjs](Pipeline/costume.mjs) and [performance.mjs](Pipeline/performance.mjs) dress and animate the townspeople and soldiers. [drake.mjs](Pipeline/drake.mjs) uses the shared dragon model and poses.
+- [workshop.py](Pipeline/workshop.py) builds the Blender assets. [surfaces.mjs](Pipeline/surfaces.mjs) extends the installed HDRP Lit passes with wind, terrain and sea shading. The [game credits](../README.md#credits) cover the source textures.
+- [audio.mjs](Pipeline/audio.mjs) renders four synchronized arrangements, the victory and loss cues and effects. [Music.cs](Assets/Scripts/Music.cs) follows the shore, daylight and battles. The [recording credits and licences](Pipeline/Orchestra/README.md) include links to Versilian Studios' two CC0 sample libraries.
+- [Village.cs](Assets/Scripts/Village.cs) owns the game loop, camera, input and save lifecycle. [Actors.cs](Assets/Scripts/Actors.cs), [Landscape.cs](Assets/Scripts/Landscape.cs) and [Atmosphere.cs](Assets/Scripts/Atmosphere.cs) render the world.
+
+The macOS player is a local development build. A port to another operating system needs a compatible simulation host, a replacement for the AppKit control layer and changes to the macOS asset conversion tools.

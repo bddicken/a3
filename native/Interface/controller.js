@@ -1,9 +1,9 @@
 import '../../src/ui-tex.js';
+import {drawCursor,HOTSPOTS} from '../../src/cursors.js';
 import {initUI} from '../../src/ui.js';
 import {initBattleUI} from '../../src/battle-ui.js';
 import {initCampaign,LEVELS} from '../../src/campaign.js';
-import {BUILDINGS,RES_NAMES,STATIONS} from '../../src/world.js';
-import {bIconHtml,uIconHtml,rIconHtml} from './icons.js';
+import {BUILDINGS,STATIONS} from '../../src/world.js';
 
 const $=id=>document.getElementById(id);
 const post=(op,args={})=>window.webkit.messageHandlers.acre.postMessage({op,...args});
@@ -111,6 +111,55 @@ function regions(){
 }
 window.addEventListener('resize',regions);
 document.addEventListener('click',()=>requestAnimationFrame(regions));
+function checkInspection(){
+  const board=$('info');
+  if(board.hidden||!board.getClientRects().length)return;
+  const lens=$('lens').getBoundingClientRect();
+  if(lens.width&&board.getBoundingClientRect().top<lens.bottom-1)
+    throw Error('The inspection board covers the camera controls');
+  for(const row of board.querySelectorAll('.act.soldier')){
+    const name=row.querySelector('.nm > :first-child');
+    if(name.scrollWidth>name.clientWidth+1)throw Error('Unit name cut short '+row.dataset.arg);
+    const count=row.querySelector('.can');
+    if(!count)continue;
+    const right=count.getBoundingClientRect().left;
+    for(const stat of row.querySelectorAll('.stat')){
+      if(stat.getBoundingClientRect().right>right-1)
+        throw Error('Combat figures overlap the available count '+row.dataset.arg);
+    }
+  }
+}
+function checkMissionNames(){
+  const ink=document.createRange();
+  for(const name of document.querySelectorAll('#menu .front:not([inert]) .levels .begin span')){
+    ink.selectNodeContents(name);
+    const tag=name.nextElementSibling.getBoundingClientRect();
+    if(name.scrollWidth>name.clientWidth+1||ink.getBoundingClientRect().right>tag.left-2)
+      throw Error('Mission name runs under the action '+name.textContent);
+    const number=name.previousElementSibling;
+    ink.selectNodeContents(number);
+    if(ink.getBoundingClientRect().right>name.getBoundingClientRect().left-2)
+      throw Error('Mission number runs into the name '+number.textContent);
+  }
+}
+function browseModels(direction){
+  const choices=[...document.querySelectorAll('#register [data-model]:not([hidden])')];
+  if(!choices.length)return;
+  const at=choices.findIndex(button=>button.classList.contains('on'));
+  const from=at<0&&direction<0?0:at;
+  choices[(from+direction%choices.length+choices.length)%choices.length].click();
+}
+function updateGallery(model){
+  $('spin').setAttribute('aria-pressed',String(model.spin));
+  $('freeze').textContent=model.frozen?'Play':'Pause';
+  $('figure').checked=model.figure;
+  if(!$('sundial').matches(':active'))$('sundial').value=model.sundial*100;
+  const light=model.sundial;
+  $('hour').textContent=light<.08?'Dawn':light<.19?'Morning':light<.32?'Noon':
+    light<.435?'Afternoon':light<.49?'Sunset':light<.54?'Dusk':light<.94?'Night':'Dawn';
+  for(const b of document.querySelectorAll('#setting [data-stage]'))
+    b.setAttribute('aria-pressed',String(+b.dataset.stage===model.backdrop));
+}
 function gallery(){
   if(viewer)return;
   viewer=true;
@@ -120,60 +169,125 @@ function gallery(){
     return node;
   };
   const host=panel('gallery'),label=panel('legend'),acts=panel('repertoire');
-  const row=(type,k,name,icon='')=>`<button class="btn-stone" data-model="${type}:${k}" data-title="${name}">${icon}${name}</button>`;
+  const row=({id,key,title,look,icon})=>`<button class="btn-stone" data-model="${key}" data-code="${id}" data-title="${title}" data-variant="${look}">
+    <img alt="" width="36" height="36" src="Icons/${icon}.png"><span>${title}</span><small>${id}</small></button>`;
   const title=k=>k[0].toUpperCase()+k.slice(1);
-  host.innerHTML='<button class="btn-stone" id="back">Back to game</button><div id="register"><h2>Buildings</h2>'+
-    Object.keys(BUILDINGS).map(k=>row('building',k,BUILDINGS[k].name,bIconHtml(k))).join('')+
-    '<h2>People</h2>'+Object.keys(PERFORMANCES).map(k=>row('person',k,title(k),uIconHtml(k))).join('')+
-    '<h2>Dragons</h2>'+row('other','egg','Egg')+row('other','hatchling','Hatchling')+row('other','dragon','Dragon rider')+
-    '<h2>Ships and arms</h2>'+['ship','boat','ram','catapult'].map(k=>row('other',k,title(k))).join('')+
-    '<h2>Goods</h2>'+Object.entries(RES_NAMES).map(([k,v])=>row('goods',k,v,rIconHtml(k))).join('')+'</div>';
+  host.innerHTML=`<button class="btn-stone" id="back">Back to game</button>
+    <div id="setting">
+      <div role="group" aria-label="Background">
+        <button class="btn-stone" data-stage="0">Hall</button>
+        <button class="btn-stone" data-stage="1">Grass</button>
+        <button class="btn-stone" data-stage="2">Grey</button>
+      </div>
+      <label for="sundial">Light <output for="sundial" id="hour"></output></label>
+      <input id="sundial" type="range" min="4" max="96" step="1" title="Time of day">
+      <label id="reference"><input type="checkbox" id="figure"> Builder for scale</label>
+      <label id="parcel" hidden>Carry <select id="cargo">
+        <option value="">Nothing</option>${REGISTER.flatMap(g=>g.items).filter(r=>r.key.startsWith('goods:'))
+          .map(r=>`<option value="${r.key.slice(6)}">${r.title}</option>`).join('')}
+      </select></label>
+      <input id="seek" type="search" placeholder="Find a name or ID" aria-label="Search models" autocomplete="off" spellcheck="false">
+    </div>
+    <div id="register">`+REGISTER.map(group=>`<h2>${group.name}</h2>`+group.items.map(row).join('')).join('')+
+    '<p id="noMatch" hidden>No matches</p></div>';
   document.body.classList.add('gallery');
-  let button,look=0,pose='idle',paused=false;
+  $('sundial').oninput=e=>post('sundial',{x:e.target.valueAsNumber/100});
+  $('figure').onchange=e=>post('figure',{amount:+e.target.checked});
+  const search=$('seek'),register=$('register');
+  search.onfocus=()=>post('editing',{amount:1});
+  search.onblur=()=>post('editing',{amount:0});
+  search.oninput=()=>{
+    const q=search.value.trim().toLowerCase();
+    let title,matches=0;
+    for(const item of register.children){
+      if(item.tagName==='H2'){title=item;title.hidden=true;continue;}
+      if(!item.dataset.model)continue;
+      item.hidden=!(item.dataset.code+' '+item.dataset.title+' '+item.dataset.model).toLowerCase().includes(q);
+      if(!item.hidden){title.hidden=false;matches++;}
+    }
+    $('noMatch').hidden=matches>0;
+    register.scrollTop=0;
+    if(!q)button?.scrollIntoView({block:'nearest'});
+  };
+  search.onkeydown=e=>{
+    if(e.key==='Enter'){
+      register.querySelector('[data-model]:not([hidden])')?.click();
+      search.blur();
+    }else if(e.key==='Escape'){
+      search.value='';search.oninput();search.blur();
+    }else if(e.key==='ArrowDown'||e.key==='ArrowUp')browseModels(e.key==='ArrowDown'?1:-1);
+    else return;
+    e.preventDefault();e.stopPropagation();
+  };
+  let button,look=0,pose='idle';
+  const loads=$('cargo'),loaded=new Set(['idle','walk','take','putdown']);
+  const grips=new Set(['sack','tote','haul','lift','restLog','restSack','restLoad','takeTimber','setTimber','takeSack','setSack']);
+  loads.onchange=()=>{
+    if(!loads.value&&(pose==='take'||pose==='putdown'))perform('idle');
+    else perform(loaded.has(pose)?pose:'walk');
+  };
   const verbs={idle:'Rest',fight:'Attack',cut:'Slash',charge:'Charge',die:'Fall',cheer:'Cheer',dejected:'Defeat',flourish:'Celebrate',
     work:'Work',restLoad:'Hold',restSack:'Rest with grain',restLog:'Rest with log',lift:'Carry stone',haul:'Haul logs',
     sack:'Carry grain',tote:'Deliver',bind:'Bind',pickup:'Lift',putdown:'Set down',flinch:'Hit',scatter:'Feed',take:'Collect'};
   function perform(key){
     pose=key;
+    if(!loaded.has(pose))loads.value=key==='pickup'?'log':'';
+    if((key==='take'||key==='putdown')&&!loads.value)loads.value='bread';
     const type=button.dataset.model.split(':')[1];
     const bench=Object.entries(STATIONS).find(([id,s])=>s.anim===pose&&BUILDINGS[id].worker===type)?.[1];
-    post('perform',{key,other:bench?.kind||'',x:bench?.off||0});
+    post('perform',{key,other:bench?.kind||'',x:bench?.off||0,item:loads.value});
     for(const b of acts.querySelectorAll('[data-pose]'))b.classList.toggle('on',b.dataset.pose===pose);
   }
   function display(){
     const key=button.dataset.model,[type,kind]=key.split(':');
-    const clips=type==='person'?PERFORMANCES[kind]:[];
+    $('reference').hidden=type!=='building'&&!/^T-/.test(button.dataset.code);
+    const clips=type==='person'?PERFORMANCES[kind].filter(k=>!grips.has(k)):[];
+    $('parcel').hidden=!clips.includes('pickup');
     const count=clips.length?4:COLOURS.includes(kind)?2:1;
-    look=(look+count)%count;paused=false;
-    label.innerHTML=`<strong>${button.dataset.title}</strong>`+(count===1?'':
+    look=(look+count)%count;
+    label.innerHTML=`<small>${button.dataset.code}</small><strong>${button.dataset.title}</strong>`+(count===1?'':
       `<button class="btn-stone" data-look="-1" aria-label="Previous appearance">‹</button>`+
       `<span>${count===2?(look?'Crimson':'Azure'):'Look '+(look+1)+' / '+count}</span>`+
       `<button class="btn-stone" data-look="1" aria-label="Next appearance">›</button>`);
     acts.innerHTML='<div class="row"><button class="btn-stone" data-lens="-.25" title="Zoom out">−</button>'+
       '<button class="btn-stone" data-lens=".25" title="Zoom in">+</button>'+
-      '<button class="btn-stone" id="freeze">Pause</button><span>Drag to turn · Pinch to zoom</span></div>'+
+      '<button class="btn-stone" id="recenter" title="Recenter (Home)" aria-label="Recenter">⌂</button>'+
+      '<button class="btn-stone" id="freeze" title="Space">Pause</button>'+
+      '<button class="btn-stone" id="spin">Turntable</button><span>← → models · Drag to turn · Right-drag to pan · Pinch to zoom</span></div>'+
       (clips.length?'<div id="poses">'+clips.map(k=>`<button class="btn-stone ${k===pose?'on':''}" data-pose="${k}">${verbs[k]||title(k)}</button>`).join('')+'</div>':'');
     post('model',{key,amount:look});
-    if(pose!=='idle')perform(pose);
+    updateGallery(current);
+    if(pose!=='idle'||loads.value)perform(pose);
     requestAnimationFrame(regions);
   }
   host.onclick=e=>{
+    if(e.target.dataset.stage!=null){post('backdrop',{amount:+e.target.dataset.stage});return;}
     const chosen=e.target.closest('[data-model]');
     if(!chosen)return;
     button?.classList.remove('on');button=chosen;button.classList.add('on');
     button.scrollIntoView({block:'nearest'});
-    look=0;pose='idle';display();
+    look=+button.dataset.variant;pose='idle';loads.value='';display();
   };
-  label.onclick=e=>{if(e.target.dataset.look){look+=+e.target.dataset.look;display();}};
+  label.onclick=e=>{
+    if(!e.target.dataset.look)return;
+    if(button.dataset.model==='other:dragon'){
+      const next=register.querySelector('[data-model="other:dragon"][data-variant="'+(1-look)+'"]');
+      if(next.hidden){search.value='';search.oninput();}
+      next.click();
+    }else{look+=+e.target.dataset.look;display();}
+  };
   acts.onclick=e=>{
     const t=e.target;
     if(t.dataset.pose)perform(t.dataset.pose);
     if(t.dataset.lens)post('lens',{x:+t.dataset.lens});
+    if(t.id==='recenter')post('recenter');
+    if(t.id==='spin')post('spin',{amount:+!current.spin});
     if(t.id==='freeze'){
-      paused=!paused;post('freeze',{amount:+paused});t.textContent=paused?'Play':'Pause';
+      post('freeze',{amount:+!current.frozen});
     }
   };
   $('back').onclick=()=>{
+    search.blur();
     viewer=false;
     for(const node of [host,acts,label])node.remove();
     document.body.classList.remove('gallery');post('model',{key:''});
@@ -210,9 +324,19 @@ window.addEventListener('unhandledrejection',e=>post('fault',{key:String(e.reaso
 window.paintAcre=packet=>{
   try{
     const {state,model:m}=packet;
+    const browse=m.browse-current.browse;
+    const back=m.menu&&current.menu&&version===m.version&&m.menuBack!==current.menuBack;
     Object.assign(current,m);
     if(m.version!==version||m.menu!==oldMenu)start(packet);else applyState(state);
     oldMenu=m.menu;
+    if(viewer){
+      if(browse)browseModels(browse);
+      updateGallery(m);
+    }
+    if(back){
+      if(document.querySelector('#menu .front').inert)$('setback').click();
+      else post('resume');
+    }
     if(!m.menu){
       if(tool!==m.tool){tool=m.tool;ui.setTool(tool||null);}
       ui.setSpeed(m.speed);ui.setPlan(m.planned,m.erase);
@@ -242,8 +366,10 @@ window.paintAcre=packet=>{
     if(!$('zoom').matches(':active'))$('zoom').value=100*Math.log(90/m.distance)/Math.log(90/4);
     if(!document.querySelector('#gfx input:active'))ui.setGraphics(m,m.custom?'':['','Low','Medium','High','Best'][m.terrain],m.custom||m.terrain<4||m.res<5);
     regions();
-    if(m.probe&&m.probe!==window.lastProbe){
-      window.lastProbe=m.probe;
+    if(m.testing&&!m.menu)checkInspection();
+    if(m.testing&&m.menu&&!viewer)checkMissionNames();
+    if(m.probe&&m.probeId!==window.lastProbe){
+      window.lastProbe=m.probeId;
       const btn=document.querySelector(m.probe);
       if(!btn)throw Error('Control missing '+m.probe);
       if(!btn.getClientRects().length||btn.closest('[inert]')||getComputedStyle(btn).visibility!=='visible')
@@ -258,11 +384,23 @@ window.paintAcre=packet=>{
           if(ink.left<box.left+2||ink.right>box.right-2)throw Error('Flight order text overflow '+key.dataset.order);
         }
       }
-      if(btn.type==='range'){
+      if(btn.tagName==='SELECT'){
+        btn.value=m.probeText||'';
+        if(btn.value!==m.probeText)throw Error('Missing option '+m.probeText);
+        btn.dispatchEvent(new Event('change',{bubbles:true}));
+      }else if(btn.type==='search'){
+        btn.value=m.probeText||'';
+        btn.dispatchEvent(new Event('input',{bubbles:true}));
+      }else if(btn.type==='range'){
         btn.value=m.probeValue;
         btn.dispatchEvent(new Event('input',{bubbles:true}));
       }else btn.click();
-      post('probe',{key:m.probe});
+      if(btn.dataset.code){
+        const thumbnail=btn.querySelector('img');
+        if(!thumbnail.naturalWidth)throw Error('Missing miniature '+btn.dataset.code);
+        post('probe',{amount:m.probeId,key:btn.dataset.code,other:btn.dataset.model,
+          target:+btn.dataset.variant,id:btn.parentElement.querySelectorAll('[data-code]').length});
+      }else post('probe',{key:m.probe,amount:m.probeId});
     }
     if(m.menu&&!window.checkedSign&&m.testing){
       window.checkedSign=true;
@@ -275,3 +413,9 @@ window.paintAcre=packet=>{
   }
 };
 post('ready');
+// WebKit only owns the HUD. Give AppKit the same artwork and original
+// click positions for the transparent area over the map.
+for(const [key,[x,y]] of Object.entries(HOTSPOTS)){
+  const data=drawCursor(key,2).toDataURL('image/png').split(',')[1];
+  post('pointer',{key,x,y,data});
+}

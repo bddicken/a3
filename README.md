@@ -11,6 +11,8 @@ npm install
 npm run dev     # http://localhost:5183
 ```
 
+A [native Apple Silicon version](native/README.md) uses Unity HDRP and the same simulation.
+
 ## The game
 
 - **Economy.** Fell trees, quarry stone, lay roads, and chain farm to mill to bakery. Carriers haul every good by hand.

@@ -1,0 +1,275 @@
+{
+  "sources": {
+    "VSCO-2-CE": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "VCSL": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e"
+  },
+  "rate": 48000,
+  "samples": [
+    {
+      "section": "iron",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Anvil/Anvil_Hit1_v2_rr1_Mid.wav",
+      "start": 9600,
+      "length": 43041
+    },
+    {
+      "section": "iron",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Anvil/Anvil_Hit1_v3_rr1_Mid.wav",
+      "start": 55041,
+      "length": 41256
+    },
+    {
+      "section": "iron",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Anvil/Anvil_Hit2_v2_rr1_Mid.wav",
+      "start": 98697,
+      "length": 40506
+    },
+    {
+      "section": "iron",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Anvil/Anvil_Hit2_v3_rr1_Mid.wav",
+      "start": 141603,
+      "length": 35207
+    },
+    {
+      "section": "iron",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Anvil/Anvil_Hit3_v2_rr1_Mid.wav",
+      "start": 179210,
+      "length": 22197
+    },
+    {
+      "section": "iron",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Anvil/Anvil_Hit3_v3_rr1_Mid.wav",
+      "start": 203807,
+      "length": 24543
+    },
+    {
+      "section": "shield",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Brake Drum/BrakeDrum1_Hammer_v2_rr1_Mid.wav",
+      "start": 230750,
+      "length": 30579
+    },
+    {
+      "section": "shield",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Brake Drum/BrakeDrum1_Hammer_v3_rr1_Mid.wav",
+      "start": 263729,
+      "length": 24385
+    },
+    {
+      "section": "shield",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Brake Drum/BrakeDrum2_Hammer1_v2_rr1_Mid.wav",
+      "start": 290514,
+      "length": 29029
+    },
+    {
+      "section": "shield",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Brake Drum/BrakeDrum2_Hammer3_v2_rr1_Mid.wav",
+      "start": 321943,
+      "length": 34952
+    },
+    {
+      "section": "shield",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Brake Drum/BrakeDrum2_Hammer3_v3_rr1_Mid.wav",
+      "start": 359295,
+      "length": 27213
+    },
+    {
+      "section": "crank",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Ratchet/Ratchet1_Crank_rr1_Mid.wav",
+      "start": 388908,
+      "length": 22013
+    },
+    {
+      "section": "crank",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Ratchet/Ratchet1_Crank_rr3_Mid.wav",
+      "start": 413321,
+      "length": 21732
+    },
+    {
+      "section": "crank",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Ratchet/Ratchet2_Crank_v1_rr1_Mid.wav",
+      "start": 437453,
+      "length": 22365
+    },
+    {
+      "section": "crank",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Ratchet/Ratchet2_Crank_v1_rr2_Mid.wav",
+      "start": 462218,
+      "length": 24583
+    },
+    {
+      "section": "chain",
+      "source": "VSCO-2-CE",
+      "path": "VSCO 1 Percussion/varMetal/various/cabasa_1.wav",
+      "start": 489201,
+      "length": 23469
+    },
+    {
+      "section": "chain",
+      "source": "VSCO-2-CE",
+      "path": "VSCO 1 Percussion/varMetal/various/cabasa_2.wav",
+      "start": 515070,
+      "length": 27227
+    },
+    {
+      "section": "chain",
+      "source": "VSCO-2-CE",
+      "path": "VSCO 1 Percussion/varMetal/various/cabasa_3.wav",
+      "start": 544697,
+      "length": 26594
+    },
+    {
+      "section": "chain",
+      "source": "VSCO-2-CE",
+      "path": "VSCO 1 Percussion/varMetal/various/cabasa_4.wav",
+      "start": 573691,
+      "length": 28312
+    },
+    {
+      "section": "jingle",
+      "source": "VSCO-2-CE",
+      "path": "VSCO 1 Percussion/varMetal/various/sleighbell1_hit_1.wav",
+      "start": 604403,
+      "length": 43728
+    },
+    {
+      "section": "jingle",
+      "source": "VSCO-2-CE",
+      "path": "VSCO 1 Percussion/varMetal/various/sleighbell1_hit_2.wav",
+      "start": 650531,
+      "length": 43728
+    },
+    {
+      "section": "jingle",
+      "source": "VSCO-2-CE",
+      "path": "VSCO 1 Percussion/varMetal/various/sleighbell2_hit_1.wav",
+      "start": 696659,
+      "length": 43728
+    },
+    {
+      "section": "jingle",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Sleigh Bells/sleighbell2_hit_2.wav",
+      "start": 742787,
+      "length": 43728
+    },
+    {
+      "section": "snap",
+      "source": "VSCO-2-CE",
+      "path": "VSCO 1 Percussion/varWood/slapstick1.wav",
+      "start": 788915,
+      "length": 16092
+    },
+    {
+      "section": "snap",
+      "source": "VSCO-2-CE",
+      "path": "VSCO 1 Percussion/varWood/slapstick2.wav",
+      "start": 807407,
+      "length": 13391
+    },
+    {
+      "section": "snap",
+      "source": "VSCO-2-CE",
+      "path": "VSCO 1 Percussion/varWood/slapstick3.wav",
+      "start": 823198,
+      "length": 15371
+    },
+    {
+      "section": "bark",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Woodblock/wood_click2_mp.wav",
+      "start": 840969,
+      "length": 16047
+    },
+    {
+      "section": "bark",
+      "source": "VSCO-2-CE",
+      "path": "VSCO 1 Percussion/varWood/wood_click3.wav",
+      "start": 859416,
+      "length": 17771
+    },
+    {
+      "section": "bark",
+      "source": "VSCO-2-CE",
+      "path": "VSCO 1 Percussion/varWood/wood_click_f2.wav",
+      "start": 879587,
+      "length": 16103
+    },
+    {
+      "section": "bark",
+      "source": "VSCO-2-CE",
+      "path": "VSCO 1 Percussion/varWood/wood_click_ff_2.wav",
+      "start": 898090,
+      "length": 17293
+    },
+    {
+      "section": "wood",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Claves/Legacy/claves_mf.wav",
+      "start": 917783,
+      "length": 15244
+    },
+    {
+      "section": "wood",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Claves/Legacy/claves_mf_2.wav",
+      "start": 935427,
+      "length": 17421
+    },
+    {
+      "section": "wood",
+      "source": "VCSL",
+      "path": "Idiophones/Struck Idiophones/Claves/Legacy/claves_mf_3.wav",
+      "start": 955248,
+      "length": 16088
+    },
+    {
+      "section": "grit",
+      "source": "VSCO-2-CE",
+      "path": "VSCO 1 Percussion/varWood/maraca1.wav",
+      "start": 973736,
+      "length": 23774
+    },
+    {
+      "section": "grit",
+      "source": "VSCO-2-CE",
+      "path": "VSCO 1 Percussion/varWood/maraca2.wav",
+      "start": 999910,
+      "length": 17269
+    },
+    {
+      "section": "grit",
+      "source": "VSCO-2-CE",
+      "path": "VSCO 1 Percussion/varWood/maraca3.wav",
+      "start": 1019579,
+      "length": 15452
+    },
+    {
+      "section": "scrape",
+      "source": "VSCO-2-CE",
+      "path": "VSCO 1 Percussion/varMetal/Cymbals/susp/susp_FX_scrape_1.wav",
+      "start": 1037431,
+      "length": 73920
+    },
+    {
+      "section": "scrape",
+      "source": "VSCO-2-CE",
+      "path": "VSCO 1 Percussion/varMetal/Cymbals/susp/susp_FX_scrape_2.wav",
+      "start": 1113751,
+      "length": 73920
+    }
+  ]
+}

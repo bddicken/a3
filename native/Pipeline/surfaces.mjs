@@ -2,6 +2,7 @@
 // passes stay in sync with the editor. Keep Unity package sources out of git.
 import fs from 'node:fs';
 import {spectrum} from './spectrum.mjs';
+import {spume} from './spume.mjs';
 import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../Assets/Resources/Baked/',import.meta.url));
 const input=process.argv[2]+'/Resources/PackageManager/BuiltInPackages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/';
@@ -21,6 +22,8 @@ data=replace(data,sample,sample+`
     #endif`);
 fs.writeFileSync(root+'Enamel.shader',shader);
 fs.writeFileSync(root+'Billows.bytes',spectrum());
+fs.writeFileSync(root+'Spume.bytes',spume());
+fs.copyFileSync(new URL('./breaker.hlsl',import.meta.url),root+'Breaker.hlsl');
 const src=fileURLToPath(new URL('../../public/textures/',import.meta.url));
 for(const file of fs.readdirSync(src)) if(file.endsWith('.jpg')&&!file.includes('_arm_')) fs.copyFileSync(src+file,root+file);
 // Alpha is a material tag in these opaque meshes. Grey-green foliage and
@@ -36,7 +39,15 @@ const wind=replace(fs.readFileSync(input+modify,'utf8'),'#if defined(_VERTEX_DIS
         float lap=SAMPLE_TEXTURE2D_LOD(_AcreWaves,sampler_LinearRepeat,AcreRoll(p,t),0).a-.5;
         float2 offshore=abs(p-float2(112,-112));
         float live=1-smoothstep(147,227,max(offshore.x,offshore.y));
-        positionRWS.y+=(.506*swell+.186*lap)*live*lerp(.173,1.0,input.color.r)*lerp(.39,1.0,saturate(1.39*(1-input.color.g)));
+        float sea=input.color.r,d=input.color.b*16-4;
+        float freeWater=(.506*swell+.186*lap)*live*lerp(.173,1.0,sea)*lerp(.39,1.0,saturate(1.39*(1-input.color.g)));
+        // Miniature lake in Models has its own UVs and no coastline survey.
+        if(input.color.a>.105 && d<11.66)
+        {
+            AcreBreaker breaker=AcreBreak(p,t,d,sea);
+            freeWater+=breaker.rise*(1-smoothstep(6.21,11.66,d));
+        }
+        positionRWS.y+=freeWater;
     }
     if(input.color.a>.532 && input.color.a<.548)
     {
@@ -118,7 +129,7 @@ data=replace(data,'surfaceData.baseColor *= input.color.rgb;',`surfaceData.baseC
         float3 absolute=GetAbsolutePositionWS(posInput.positionWS);
         if(input.color.a < .24)
         {
-            AcreWater(absolute, input.color.r, input.color.g, input.texCoord0.xy, V, _TimeParameters.x,
+            AcreWater(absolute, input.color.r, input.color.g, input.color.a>.105?input.texCoord0.xy:float2(12,0), V, _TimeParameters.x,
                  surfaceData.baseColor,tideNormal,surfaceData.perceptualSmoothness,tideGlow);
         }
         else if(input.color.a > .26 && input.color.a < .45)
@@ -216,7 +227,15 @@ data=replace(data,'surfaceData.baseColor *= input.color.rgb;',`surfaceData.baseC
             float lichen=smoothstep(.5,.752,moss+.064*grain)*saturate(up*.923-.24)*saturate(1-terrain.g);
             float3 shade=lerp(surfaceData.baseColor,float3(.081,.124,.041),lichen);
             surfaceData.baseColor=lerp(shade,float3(.668,.748,.819)*(.842+.101*moss+.115*grain),cap);
-            surfaceData.perceptualSmoothness=.263;
+            float soaked=0;
+            if(absolute.y<1.63){
+                float4 coast=AcreCoastAt(absolute.xz);
+                float wet=1-smoothstep(.177,1.176,absolute.y+.34*(grain-.5)+.217*(moss-.5));
+                float spray=AcreBreak(absolute.xz,_TimeParameters.x,16*coast.r-4,coast.a).wash;
+                soaked=wet*(.684+.316*spray)*(1-smoothstep(2.73,3.95,4-16*coast.r));
+                surfaceData.baseColor*=lerp(float3(1,1,1),float3(.416,.521,.556),soaked);
+            }
+            surfaceData.perceptualSmoothness=.263+.518*soaked;
         }
         else if(input.color.a > .84 && input.color.a < .91)
         {
@@ -255,6 +274,7 @@ data=`
 float4 _AcreSky;  // daylight, honey light, lantern strength, scene luminance
 float4 _AcreSun;  // direction to key light, climate
 float4 _AcreKey;
+${fs.readFileSync(new URL('./breaker.hlsl',import.meta.url),'utf8')}
 ${fs.readFileSync(new URL('./tide.hlsl',import.meta.url),'utf8')}
 ${fs.readFileSync(new URL('./country.hlsl',import.meta.url),'utf8')}
 #endif

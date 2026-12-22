@@ -1,0 +1,8 @@
+{
+  "fps": 30, "warmup": 18, "every": 4,
+  "takes": [
+    {"map":"battle", "name":"field", "frames":163, "x":32, "z":33.5, "dist":46, "pitch":0.67, "yaw":0.3, "day":0.325},
+    {"map":"battle", "name":"blades", "frames":91, "x":31, "z":33, "dist":5.9, "pitch":0.36, "yaw":0.15, "lift":0.25, "day":0.325},
+    {"map":"level1", "name":"starter", "frames":91, "x":33, "z":36, "dist":27, "pitch":0.613, "yaw":0.33, "day":0.3}
+  ]
+}

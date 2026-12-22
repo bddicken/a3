@@ -57,9 +57,55 @@ namespace Acre.Editor
             Require(pixels[row+32].a>=145&&pixels[row+32].a>pixels[row+35].a&&pixels[row+40].a==0,
                 "small revealed clues remain visible");
         }
+        static void CheckAutoQuality(){
+            var detail=new AutoQuality();
+            int Play(int seconds,int fps){
+                int changes=0;
+                for(int i=0;i<seconds*fps;i++){
+                    if(detail.Advance(1f/fps))changes++;
+                    Require(detail.Current.terrain>=2,"Auto keeps meadow cover");
+                }
+                return changes;
+            }
+            Require(Play(5,60)==0&&!detail.Advance(2),"startup and switching apps");
+            Require(Play(1,24)==0&&Play(6,60)==0,"brief hitch preserves detail");
+            Require(Play(5,24)==1&&detail.Current==(4,4,4,3),"lower resolution first");
+            Require(Play(25,50)==0,"stable frame times hold current settings");
+            Require(Play(40,24)==5&&detail.Current==(1,2,2,2),"sustained battle load");
+            Require(Play(12,60)==1&&detail.Current==(2,2,3,3),"restore lighting and smoothing");
+            Require(Play(65,60)==5&&detail.Current==(5,4,4,3),"full detail after recovery");
+            Play(32,25);
+            detail.Reset();
+            Require(detail.Current==(5,4,4,3)&&Play(3,24)==0,"fresh mission starts at full detail");
+        }
+        static void CheckSurf(){
+            var left=new Vector3(-1,-1,0);var right=new Vector3(1,-1,0);var summit=new Vector3(0,1,0);
+            Require(Reef.Cut(left,summit,right,out var p,out var q)&&Mathf.Abs(p.y-.051f)<.00001f&&
+                Mathf.Abs(p.x+q.x)<.00001f&&p.x<-.47f,"rock profile across sea level");
+            Require(!Reef.Cut(left,right,Vector3.down,out _,out _),"submerged rock face");
+            var field=new SurfField();
+            float D(float x,float z)=>field.Distance[SurfField.Index(x,z)];
+            field.Survey((x,z)=>(x+z-61.125f)*.15f);
+            for(int i=-9;i<=7;i++){
+                float x=30+.25f*i,z=31+.25f*i;
+                float expected=(61.125f-x-z)*3.5f/Mathf.Sqrt(2);
+                Require(Mathf.Abs(D(x,z)-Mathf.Max(-4,expected))<.0001f,"diagonal intertidal contour");
+            }
+            var atlas=field.Atlas[SurfField.Index(30,31)];
+            Require(atlas.g<54&&atlas.b>201&&atlas.a>171,"incoming swell approaches a diagonal beach");
+            field.Survey((x,z)=>Mathf.Min((x-32)*.2f,((x-37)*(x-37)+(z-36)*(z-36)-11)*.04f));
+            Require(field.Exposure(37,36)==0&&field.Exposure(33.75f,36)==0,"sheltered pond has no ocean breakers");
+            Require(D(37,36)>10&&D(34,31)<-3&&field.Exposure(31.75f,36)>.66f,"sea separated by a narrow bank");
+            field.Survey((x,z)=>-1);
+            Require(D(32,32)==SurfField.SeaLimit&&field.Exposure(32,32)==1,"open sea");
+            field.Survey((x,z)=>1);
+            Require(D(32,32)==-SurfField.SandLimit&&field.Exposure(32,32)==0,"dry ground after terrain change");
+        }
         public static void Run()
         {
             CheckExploration();
+            CheckAutoQuality();
+            CheckSurf();
             using var game=new Simulation();
             var names=new[]{"town","battle","siege"}.Concat(game.Missions);
             foreach(var name in names){

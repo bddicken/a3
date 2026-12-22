@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.HighDefinition;
@@ -24,7 +26,7 @@ namespace Acre
             public Section[] entries;
             public int bones,head,grip,forearm,chest;
             public float height;
-            public float[] smoke;
+            public float[] smoke,plants;
             public Wheel[] spin;
             public Clip[] clips;
             [NonSerialized] public Dictionary<string,Part> parts=new Dictionary<string,Part>();
@@ -40,15 +42,27 @@ namespace Acre
         readonly Dictionary<string,Material> materials=new Dictionary<string,Material>();
         readonly Shader shader=Resources.Load<Shader>("Baked/Enamel");
         public static Color Hex(string hex) {ColorUtility.TryParseHtmlString("#"+hex,out Color c);return c;}
-        Texture2D ocean;
-        void Waves(){
-            var source=Resources.Load<TextAsset>("Baked/Billows");
-            ocean=new Texture2D(512,512,TextureFormat.RGBA32,true,true){
-                name="Swell spectrum",filterMode=FilterMode.Trilinear,wrapMode=TextureWrapMode.Repeat
+        // Use the same variant as the browser, even after the simulation has
+        // removed this tree from its tile and handed it to a woodcutter.
+        public static string TreeName(string kind,int id) {
+            int variants=kind=="poplar"?2:kind=="birch"?3:4;
+            return kind+(id%variants);
+        }
+        Texture2D ocean,froth;
+        static Texture2D MarineMap(string name,string label){
+            var source=Resources.Load<TextAsset>("Baked/"+name);
+            var tex=new Texture2D(512,512,TextureFormat.RGBA32,true,true){
+                name=label,filterMode=FilterMode.Trilinear,wrapMode=TextureWrapMode.Repeat
             };
-            ocean.SetPixelData(source.bytes,0);
-            ocean.Apply(true,true);Resources.UnloadAsset(source);
+            tex.SetPixelData(source.bytes,0);
+            tex.Apply(true,true);Resources.UnloadAsset(source);
+            return tex;
+        }
+        void Waves(){
+            ocean=MarineMap("Billows","Swell spectrum");
+            froth=MarineMap("Spume","Foam cells and bubbles");
             Shader.SetGlobalTexture("_AcreWaves",ocean);
+            Shader.SetGlobalTexture("_AcreSpume",froth);
         }
         public Material Surface(string key)
         {
@@ -115,13 +129,42 @@ namespace Acre
             materials.Add(key,mat);
             return mat;
         }
+        // The bake stores little-endian vertices, indices and clip poses
+        // contiguously. Borrow the asset only while decoding it. No buffer
+        // backed by Unity's TextAsset escapes into the cached model.
+        ref struct ModelData {
+            ReadOnlySpan<byte> unread;
+            public ModelData(TextAsset source)=>unread=source.GetData<byte>().AsReadOnlySpan();
+            public bool Complete=>unread.IsEmpty;
+            public ReadOnlySpan<byte> Take(int size){
+                var result=unread.Slice(0,size);
+                unread=unread.Slice(size);
+                return result;
+            }
+        }
+        static readonly byte[] linearBytes=LinearBytes();
+        static byte[] LinearBytes(){
+            var table=new byte[256];
+            for(int i=0;i<table.Length;i++){
+                Color c=new Color32((byte)i,0,0,255);
+                table[i]=((Color32)c.linear).r;
+            }
+            return table;
+        }
         public Model Read(string name)
         {
             if(models.TryGetValue(name,out var cached))return cached;
             var source=Resources.Load<TextAsset>("Baked/"+name);
             if(!source)throw new FileNotFoundException("Run Pipeline bake. Missing "+name);
-            using var stream=new BinaryReader(new MemoryStream(source.bytes));
-            var model=JsonUtility.FromJson<Model>(Encoding.UTF8.GetString(stream.ReadBytes(stream.ReadInt32())));
+            try {
+                var model=Decode(name,new ModelData(source));
+                models.Add(name,model);
+                return model;
+            } finally { Resources.UnloadAsset(source); }
+        }
+        Model Decode(string name,ModelData data){
+            int header=MemoryMarshal.Read<int>(data.Take(4));
+            var model=JsonUtility.FromJson<Model>(Encoding.UTF8.GetString(data.Take(header)));
             model.parts=new Dictionary<string,Part>();
             foreach(var group in GroupSections(model.entries))
             {
@@ -136,9 +179,9 @@ namespace Acre
                 var mats=new List<Material>();
                 int first=0;
                 foreach(var section in group) {
-                    var bytes=stream.ReadBytes(section.count*(section.skin?44:32));
-                    var floats=new float[bytes.Length/4];
-                    Buffer.BlockCopy(bytes,0,floats,0,bytes.Length);
+                    var bytes=data.Take(section.count*(section.skin?44:32));
+                    var floats=MemoryMarshal.Cast<byte,float>(bytes);
+                    var shorts=MemoryMarshal.Cast<byte,ushort>(bytes);
                     for(int i=0,k=0;i<section.count;++i,k+=section.skin?11:8) {
                         int j=i+first;
                         vertices[j]=new Vector3(floats[k],floats[k+1],floats[k+2]);
@@ -148,35 +191,39 @@ namespace Acre
                         int p=k*4+32;
                         weights[j]=new BoneWeight{
                             boneIndex0=bytes[p],boneIndex1=bytes[p+1],boneIndex2=bytes[p+2],boneIndex3=bytes[p+3],
-                            weight0=BitConverter.ToUInt16(bytes,p+4)/65535f,weight1=BitConverter.ToUInt16(bytes,p+6)/65535f,
-                            weight2=BitConverter.ToUInt16(bytes,p+8)/65535f,weight3=BitConverter.ToUInt16(bytes,p+10)/65535f};
+                            weight0=shorts[p/2+2]/65535f,weight1=shorts[p/2+3]/65535f,
+                            weight2=shorts[p/2+4]/65535f,weight3=shorts[p/2+5]/65535f};
                     }
-                    for(int i=0;i<section.count;i++){
-                        var c=new Color32(stream.ReadByte(),stream.ReadByte(),stream.ReadByte(),stream.ReadByte());
-                        if(courses!=null)courses[first+i]=c.a;
-                        var linear=((Color)c).linear;
-                        linear.a=section.key switch {
+                    // RGB is stored in sRGB. Alpha in the source identifies a
+                    // building course. In the renderer it picks a shader branch.
+                    var rgb=data.Take(section.count*4);
+                    float surface=section.key switch {
                             "blade"=>.28f,"wheat"=>.302f,"leaves"=>.35f,"sprig"=>.391f,"canopy"=>.417f,"sail"=>.54f,"flag"=>.52f,"flame"=>.246f,
-                            "scales"=>.735f,"membrane"=>.761f,
+                            "scales"=>.735f,"membrane"=>.761f,"sea"=>.087f,
                             "glass"=>.61f,"glow"=>.637f,"brass"=>.584f,"glaze"=>.56f,
                             "wool"=>.934f,"fabric"=>.934f,"skin"=>.961f,"leather"=>.979f,
                             "masonry"=>.47f,"rock"=>.483f,"cliff"=>.81f,_=>1f
-                        };
-                        colors[first+i]=linear;
+                    };
+                    byte alpha=((Color32)new Color(0,0,0,surface)).a;
+                    for(int i=0,k=0;i<section.count;i++,k+=4){
+                        if(courses!=null)courses[first+i]=rgb[k+3];
+                        colors[first+i]=new Color32(linearBytes[rgb[k]],linearBytes[rgb[k+1]],linearBytes[rgb[k+2]],alpha);
                     }
-                    var idx=new int[section.indices==0?section.count:section.indices];
-                    for(int i=0;i<idx.Length;i+=3) {
-                        idx[i]=first+(section.indices==0?i:stream.ReadInt32());
-                        idx[i+2]=first+(section.indices==0?i+1:stream.ReadInt32());
-                        idx[i+1]=first+(section.indices==0?i+2:stream.ReadInt32());
-                    }
-                    first+=section.count;
+                    var idx=MemoryMarshal.Cast<byte,int>(data.Take(section.indices*4));
+                    int length=idx.IsEmpty?section.count:idx.Length;
                     // Added ornament commonly uses the same materials as the
                     // shell. Keep one draw per material at each detail level.
                     var material=Surface(section.key);
                     int slot=mats.IndexOf(material);
-                    if(slot<0){slot=mats.Count;mats.Add(material);submeshes.Add(new List<int>(idx.Length));}
-                    submeshes[slot].AddRange(idx);
+                    if(slot<0){slot=mats.Count;mats.Add(material);submeshes.Add(new List<int>(length));}
+                    var triangles=submeshes[slot];
+                    // Reverse the winding to match the reflected Z axis.
+                    for(int i=0;i<length;i+=3){
+                        triangles.Add(first+(idx.IsEmpty?i:idx[i]));
+                        triangles.Add(first+(idx.IsEmpty?i+2:idx[i+2]));
+                        triangles.Add(first+(idx.IsEmpty?i+1:idx[i+1]));
+                    }
+                    first+=section.count;
                 }
                 mesh.vertices=vertices;mesh.normals=normals;mesh.uv=uv;mesh.colors32=colors;
                 mesh.subMeshCount=submeshes.Count;
@@ -189,13 +236,10 @@ namespace Acre
                 model.parts.Add(group[0].label,new Part{mesh=mesh,materials=mats.ToArray(),courses=courses});
             }
             if(model.clips!=null)foreach(var clip in model.clips){
-                clip.poses=new float[clip.frames*model.bones*10];
-                int length=clip.poses.Length*4;
-                Buffer.BlockCopy(stream.ReadBytes(length),0,clip.poses,0,length);
+                int length=clip.frames*model.bones*10;
+                clip.poses=MemoryMarshal.Cast<byte,float>(data.Take(length*4)).ToArray();
             }
-            if(stream.BaseStream.Position!=stream.BaseStream.Length)throw new InvalidDataException(name);
-            models.Add(name,model);
-            Resources.UnloadAsset(source);
+            if(!data.Complete)throw new InvalidDataException(name);
             return model;
         }
         static IEnumerable<List<Section>> GroupSections(Section[] sections) {
@@ -225,6 +269,7 @@ namespace Acre
             }
             if(skyline!=null){Object.Destroy(skyline.mesh);Object.Destroy(skyline.materials[0]);}
             if(ocean)Object.Destroy(ocean);
+            if(froth)Object.Destroy(froth);
             foreach(var m in materials.Values)Object.Destroy(m);
         }
     }

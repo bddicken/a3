@@ -26,7 +26,35 @@ void AcreGround(float3 p,float4 climate,float up,float t,inout float3 albedo,
     float sand=max(1-smoothstep(.048,.636,p.y+fleck),smoothstep(.058,.827,climate.g+fleck));
     float cliff=max(smoothstep(.174,.692,climate.r+fleck),1-smoothstep(.59,.887,up));
     float snow=smoothstep(.135,.723,climate.b+fleck+.252*(broad-.56)+.112*(scatter-.5)-.659*(1-up));
-    float wet=1-smoothstep(.018,.41,p.y+fleck+.037*sin(t+q.x));
+    // At low tide a satin film lingers on the newly exposed beach. Use
+    // the same phase as the approaching crest. Wetness fades more slowly
+    // than the returning water, leaving a scalloped high-water mark.
+    float wet=1-smoothstep(.028,.323,p.y+fleck);
+    float film=0,ripple=0,drain=0;
+    if(p.y<1.23){
+        float4 chart=AcreCoastAt(q);
+        float d=16*chart.r-4;
+        float ocean=chart.a;
+        float seaward=smoothstep(-3.997,-2.61,d);
+        float reach=seaward*ocean;
+        float shelf=1-smoothstep(.356,.977,p.y+.166*(scatter-.5)+fleck);
+        sand=max(sand,shelf*seaward);
+        AcreBreaker wave=AcreBreak(q,t,d,ocean);
+        float lingering=smoothstep(-.431,.709,wave.age)*(1-smoothstep(1.112,3.493,wave.age));
+        float highWater=.037+wave.energy*(.118+.217*lingering)+.023*scatter;
+        film=(1-smoothstep(highWater-.042,highWater+.063,p.y+fleck*.429))*seaward;
+        wet=max(wet,(1-smoothstep(.243,.627,p.y+fleck+.139*(scatter-.5)))*reach);
+        float texel=max(pixel.x,pixel.y);
+        // Broken, wind-sorted beds of sand avoid continuous contour bands.
+        float drift=AcreNoise(q*float2(1.48,1.124)+scatter*.477);
+        float tide=AcreNoise(float2(d*5.926+3.553*drift+dust,dot(q,float2(1.07,.913))+.528*scatter));
+        ripple=(tide-.5)*(1-smoothstep(.039,.167,texel))*.043*reach;
+        float2 normal=chart.gb*2-1;
+        float2 bed=q+normal*.31*scatter;
+        float trail=AcreNoise(bed*float2(4.8,4.5)+dust*.14);
+        drain=smoothstep(.35,.91,trail)*film*(1-smoothstep(.04,.231,texel));
+        slope+=normal*(ripple+.012*drain);
+    }
     // Pigment stays fixed to the terrain. Only geometry moves in the wind.
     float swath=AcreNoise(q*.037+float2(.34,-.21)*broad);
     float meadow=smoothstep(.22,.78,.57*swath+.29*broad+.14*scatter);
@@ -34,7 +62,9 @@ void AcreGround(float3 p,float4 climate,float up,float t,inout float3 albedo,
     grass*=lerp(float3(.697,.863,.946),float3(1.133,1.036,.823),meadow);
     float3 sandBed=lerp(float3(.534,.353,.169),float3(.694,.537,.337),scatter*.43+.57*broad);
     sandBed*=.757+.233*dust+.168*grain;
-    sandBed=lerp(sandBed,sandBed*float3(.541,.615,.688),wet);
+    sandBed*=1+ripple-.092*drain;
+    sandBed=lerp(sandBed,sandBed*float3(.533,.592,.645),wet);
+    sandBed=lerp(sandBed,sandBed*float3(.689,.837,.936),film);
     // Stratified outcrops. Run the bands around each hill in world space,
     // thinning the snow and collecting lichen in water-cut seams.
     float2 stratum=float2(.573*p.x+.417*p.z,p.y*1.7);
@@ -53,7 +83,7 @@ void AcreGround(float3 p,float4 climate,float up,float t,inout float3 albedo,
     float3 drift=lerp(float3(.494,.603,.729),float3(.836,.907,.96),broad);
     drift*=.893+.081*scatter+.044*grain+.06*dust;
     albedo=lerp(lerp(lerp(grass,sandBed,sand),stone,cliff),drift,snow);
-    smoothness=.195+.087*sand+.316*wet+.131*snow;
+    smoothness=min(.899,.195+.087*sand+.341*wet+.231*film+.079*drain+.131*snow);
     slope*=1-.646*snow;
     float4 prints=SAMPLE_TEXTURE2D_LOD(_AcreTracks,sampler_LinearClamp,p.xz*float2(1,-1)/224,0);
     float ash=smoothstep(.016,1,prints.a*(.634+dust))*(1-cliff*.56);
