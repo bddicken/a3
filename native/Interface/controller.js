@@ -4,12 +4,19 @@ import {initUI} from '../../src/ui.js';
 import {initBattleUI} from '../../src/battle-ui.js';
 import {initCampaign,LEVELS} from '../../src/campaign.js';
 import {BUILDINGS,STATIONS} from '../../src/world.js';
-import {briefings,inspectBuilding,setupControls,setupMissions} from './panels.js';
+import {briefings,buildingTip,inspectBuilding,setupControls,setupMissions} from './panels.js';
 
 const $=id=>document.getElementById(id);
 const post=(op,args={})=>window.webkit.messageHandlers.acre.postMessage({op,...args});
 const original=document.body.innerHTML;
 const squadCache=new Map();
+// WebKit's resolution media query reports the display's backing scale.
+// devicePixelRatio also reflects the player's fractional page zoom.
+function fitType(){
+  document.documentElement.classList.toggle('compact',window.devicePixelRatio<.85);
+}
+fitType();
+window.addEventListener('resize',fitType);
 let listeners,world,ui,army,campaign,selection,scenario,version,oldMenu,previous,tool,view,viewer=false;
 const current={};
 function applyState(state){
@@ -65,7 +72,7 @@ function start(packet){
     setVolume(x){this.volume=x;post('volume',{x});}};
   try{localStorage.setItem('hv-stores',model.stores?'1':'0');}catch{}
   const speed=x=>post('speed',{x});
-  ui=initUI({world,audio,inspectBuilding,signal:listeners.signal,onTool:key=>post('tool',{key:key||''}),onSpeed:speed,
+  ui=initUI({world,audio,buildingTip,inspectBuilding,signal:listeners.signal,onTool:key=>post('tool',{key:key||''}),onSpeed:speed,
     onTime:x=>post('time',{x}),onUnitScale:x=>post('size',{x}),
     onGraphics:(key,amount)=>post('graphics',{key,amount}),onGraphicsAuto:()=>post('graphics',{key:'auto'})});
   $('stockbtn').addEventListener('click',()=>post('stores',{amount:+!$('stock').hidden}));
@@ -99,8 +106,14 @@ function regions(){
   const el=$('goals');
   document.body.classList.toggle('inspecting',!$('info').hidden);
   if(el&&!el.hidden)document.documentElement.style.setProperty('--goals-end',el.getBoundingClientRect().bottom+'px');
+  // The same row can fit alongside a small inspector but hit a full set of
+  // orders. Measure the actual tiles, including WebKit's text sizing.
+  const row=document.querySelector('#buildbar .items');
+  const left=document.querySelector('#info:not([hidden]), #bt-orders:not(.none)');
+  document.body.classList.toggle('stacked',!!(row&&left&&row.offsetWidth&&
+    left.getBoundingClientRect().right+10>row.getBoundingClientRect().left));
   const list=[];
-  for(const item of document.querySelectorAll('#menu:not([hidden]), #victory:not([hidden]), #goals, #gallery, #legend, #repertoire, #model-help, #lens, #hud .panel, #stylepanel, #info, #hud .note, #bt-over, #bt-roster, #bt-orders, #bt-tools, #buildbar .items, #buildbar .tabs, #buildbar button, #dock button, #dock a')){
+  for(const item of document.querySelectorAll('#menu:not([hidden]), #victory:not([hidden]), #goals, #gallery, #legend, #repertoire, #model-help, #lens, #hud .panel, #stylepanel, #info, #hud .note, #bt-over, #bt-roster, #bt-orders, #bt-tools, #buildbar .items, #buildbar .tabs, #dock button, #dock a')){
     const r=item.getBoundingClientRect();
     if(r.width&&r.height&&getComputedStyle(item).visibility!=='hidden')
       list.push([r.left,r.top,r.right,r.bottom]);
@@ -109,7 +122,7 @@ function regions(){
   if(encoded!==previous){previous=encoded;post('regions',{rects:list});}
 }
 window.addEventListener('resize',regions);
-document.addEventListener('click',()=>requestAnimationFrame(regions));
+document.addEventListener('click',regions);
 function checkInspection(){
   const board=$('info');
   if(board.hidden||!board.getClientRects().length)return;
@@ -121,6 +134,8 @@ function checkInspection(){
     if(name.scrollWidth>name.clientWidth+1)throw Error('Unit name cut short '+row.dataset.arg);
     const count=row.querySelector('.can');
     if(!count)continue;
+    if(!!row.querySelector('.stats').offsetHeight!==board.classList.contains('comparing'))
+      throw Error('Recruit comparison visibility '+row.dataset.arg);
     const right=count.getBoundingClientRect().left;
     for(const stat of row.querySelectorAll('.stat')){
       if(stat.getBoundingClientRect().right>right-1)
@@ -168,8 +183,8 @@ function gallery(){
     return node;
   };
   const host=panel('gallery'),label=panel('legend'),acts=panel('repertoire');
-  const row=({id,key,title,look,icon})=>`<button class="btn-stone" data-model="${key}" data-code="${id}" data-title="${title}" data-variant="${look}">
-    <img alt="" width="36" height="36" src="Icons/${icon}.png"><span>${title}</span><small>${id}</small></button>`;
+  const row=({id,key,title,look,icon})=>`<button class="btn-stone" data-model="${key}" data-code="${id}" data-title="${title}" data-variant="${look}" title="${id} · ${title}">
+    <img alt="" width="36" height="36" src="Icons/${icon}.png"><span>${title}</span></button>`;
   const title=k=>k[0].toUpperCase()+k.slice(1);
   host.innerHTML=`<button class="btn-stone" id="back" title="Back (Esc)">Back</button>
     <div id="setting">

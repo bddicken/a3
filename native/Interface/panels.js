@@ -34,7 +34,10 @@ export function setupControls(world,menu){
   const walls=tools.includes('wall');
   if(menu||walls)keys.push(['R · V','Road · Wall']);
   else if(tools.length)keys.push(['R','Road']);
-  if(!menu&&tools.length)keys.push(['Shift-drag',walls?'Remove road or wall':'Remove road'],['Shift','Keep placing · Order 5']);
+  if(!menu&&tools.length){
+    const orders=tools.some(k=>['weaponshop','armorshop','weaponsmith','armorsmith'].includes(k));
+    keys.push(['Shift-drag',walls?'Remove road or wall':'Remove road'],['Shift',orders?'Place more · Orders ±5':'Keep placing']);
+  }
   if(!menu&&world.battle){
     const sea=tools.includes('shipyard'),flight=tools.includes('dragonfarm');
     keys.push(['Click','Select, then order'],['Shift-click','Add squad or storm'],
@@ -54,7 +57,7 @@ export function setupControls(world,menu){
   // Close the other drawer before the clicked button toggles its own.
   gear.addEventListener('click',()=>{if(!help.hidden)question.click();},true);
   question.addEventListener('click',()=>{if(!options.hidden)gear.click();},true);
-  options.querySelector('h2.demo-only').textContent='Settings';
+  for(const heading of options.querySelectorAll('h2'))heading.textContent='Settings';
   options.querySelector('.liblink[href*=assets]').textContent='Models';
   options.querySelector('.liblink.battle').textContent='Battle';
   options.querySelector('.liblink.menu').textContent='Menu';
@@ -74,24 +77,48 @@ export function setupMissions(){
   head.addEventListener('click',()=>head.setAttribute('aria-expanded',String(!goals.classList.contains('folded'))));
 }
 
-// These cards already show the recipe, cost, or exchange rate in the
-// controls below. Keep the original description available on the name.
-const summaries={
-  market:'',school:'',barracks:'',dragonfarm:'',shipyard:'',siegeshop:'',quay:'',
-  storehouse:'Home to carriers and builders.',
-  woodcutter:'Cuts and replants nearby trees.',
+// Before placement, give the purpose and any site constraint in one line.
+// Short, specific descriptions such as production yields can stand as-is.
+const guides={
+  storehouse:'Stores goods and houses carriers and builders.',
+  woodcutter:'Cuts logs and replants nearby trees.',
   farm:'Grows grain in the fields out front.',
-  pigfarm:'Supplies the butcher and tannery.',
-  vineyard:'Makes wine from its own grapes.',
-  fishery:'Fishes the nearest shore.',
-  inn:'Serves meals to villagers.',
-  smelter:'',tannery:'',mill:'',butcher:'',stables:'',
-  mint:'Gold pays for training.',
-  weaponshop:'',armorshop:'',weaponsmith:'',armorsmith:'',
-  gate:'Your people can pass. Enemies must break through.',
-  wall:'Joins walls, towers, gates and the keep.',
-  palisade:'Can be reinforced with a stone wall.',
-  walltower:'',bastion:'Stronger than a wall tower.',keep:'Your strongest fortification.',
+  pigfarm:'Turns grain into pigs and hides.',
+  vineyard:'Grows grapes and makes wine.',
+  fishery:'Place near water to catch fish.',
+  inn:'Serves bread, sausages, wine and fish.',
+  mint:'Makes gold for training from ore and coal.',
+  school:'Train a carrier or builder for 1 gold.',
+  barracks:'Equips soldiers with stored arms.',
+  market:'Trade 10 goods for 5 of another kind.',
+  dragonfarm:'Raise a dragon with coal, pigs and leather.',
+  shipyard:'Build, repair and unload ships by the sea.',
+  quay:'Holds island goods for a cog.',
+  gate:'Fits into a wall. Only your people can pass.',
+  wall:'Drag to join walls, towers, gates and keeps.',
+  palisade:'Drag to build. Upgrade with a stone wall.',
+};
+export function buildingTip(key,def){
+  if(def.shoot){
+    const reach=Math.floor(def.shoot.range);
+    if(def.battery)return `Two cannons fire at ships within ${reach} tiles.`;
+    const site={walltower:'Fits into a wall.',bastion:'Stronger wall tower.',keep:'Strongest fortification.'}[key];
+    if(site)return `${site} Archers cover ${reach} tiles.`;
+  }
+  return guides[key]||def.desc;
+}
+
+// Avoid repeating what the inspector's recipe, price or action already says.
+const explainedByControls=new Set([
+  'market','school','barracks','dragonfarm','shipyard','siegeshop','quay',
+  'smelter','tannery','mill','butcher','stables','walltower',
+  'weaponshop','armorshop','weaponsmith','armorsmith',
+]);
+const summaries={
+  storehouse:'Home to carriers and builders.',mint:'Gold pays for training.',
+  pigfarm:'Supplies the butcher and tannery.',inn:'Serves meals to villagers.',
+  wall:'Joins walls, towers, gates and the keep.',palisade:'Can be reinforced with stone.',
+  bastion:'Stronger than a wall tower.',keep:'Your strongest fortification.',
   battery:'Two cannons target ships only.',
 };
 
@@ -109,9 +136,8 @@ export function inspectBuilding(panel,b){
   const name=panel.querySelector('h2'),desc=panel.querySelector('.body > p:first-child');
   name.title=b.def.desc;
   if(b.team||b.state==='site')return;
-  const summary=summaries[b.type];
-  if(summary==='')desc.remove();
-  else if(summary)desc.textContent=summary;
+  if(explainedByControls.has(b.type))desc.remove();
+  else desc.textContent=summaries[b.type]||buildingTip(b.type,b.def);
   if(b.def.recruit){
     const heading=panel.querySelector('h3');
     const stats=document.createElement('button');
@@ -137,12 +163,16 @@ export function inspectBuilding(panel,b){
   }
   const note=panel.querySelector('p.note:last-of-type');
   if(!note)return;
-  if(b.def.nest)note.textContent='Flies over walls. Watch for archers and towers. Press G to return and heal.';
+  if(b.def.nest)note.textContent='Flies over walls. Avoid bows, crossbows and towers. Press G to return and heal.';
   if(b.def.ships)note.textContent='Dock here to unload or repair.';
   if(b.def.quay)note.textContent='Select a cog, then this quay to ferry goods home.';
-  if(panel.querySelector('.orders')){
+  const orders=panel.querySelector('.orders');
+  if(orders){
+    const heading=orders.previousElementSibling;
+    heading.textContent='Priority orders';
+    heading.title=note.textContent;
     const waiting=panel.querySelector('.state + p.note');
-    if(waiting){waiting.textContent='Another order has priority.';note.remove();}
-    else note.textContent='Orders take priority.';
+    if(waiting)waiting.textContent='Another order has priority.';
+    note.remove();
   }
 }

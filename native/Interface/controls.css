@@ -1,8 +1,12 @@
+/* Use the mission stones' typeface for every desktop control. The shared
+   panels use both type tokens, including for small figures and key caps. */
+:root { --sans:var(--serif); }
+button, input, select, option, output, kbd { font-family:var(--serif); }
 html,body,#game { background: transparent; }
 #game { pointer-events:none; }
 #lens { position:absolute; left:var(--gap); top:calc(var(--top-h,40px) + 20px);
   display:flex; align-items:center; gap:5px; padding:6px 14px; z-index:3; }
-#lens button { width:28px; height:27px; padding:0; font: bold 20px/1 Georgia,serif; }
+#lens button { width:28px; height:27px; padding:0; font:bold 20px/1 var(--serif); }
 #lens input { width:85px; accent-color:var(--gold,#e1af55); }
 body.menu #lens, body:has(#victory:not([hidden])) #lens { display:none; }
 body:has(#goals:not([hidden])) #lens { top:calc(var(--goals-end,150px) + 8px); }
@@ -12,7 +16,8 @@ body:has(#goals:not([hidden])) #lens { top:calc(var(--goals-end,150px) + 8px); }
 #goals > .wood { padding:6px 16px 10px; }
 #goals .head { width:auto; gap:5px; }
 #goals .head b { text-wrap:balance; }
-#goals .head small { width:28px; height:26px; font-size:11px; letter-spacing:-.45px; }
+#goals .head small { width:32px; height:32px; font-size:12px; letter-spacing:-.45px; }
+small[class^='n'] { grid-template-columns:minmax(0,1fr); }
 #goals .head::after {
   content:""; width:6px; height:6px; margin:0 4px 3px 1px; flex:none;
   border:solid var(--on-wood-soft); border-width:0 2px 2px 0; transform:rotate(45deg);
@@ -42,6 +47,9 @@ body:has(#bt-orders.flying [data-order=follow].on) #notes .brief {
 #status { padding-inline:17px; }
 #pop .chip { gap:2px; }
 #pop .chip img { width:29px; height:29px; }
+/* Use the inventory's second line before the goods become unrecognisable. */
+#stock .res img { min-width:21px; min-height:21px; }
+#buildbar { min-width:0; max-width:100%; }
 #buildbar .tabs button { text-transform:none; letter-spacing:.02em; font-size:13px; padding-inline:14px 18px; }
 #buildbar .tabs button:not(.on) { font-weight:600; }
 #buildbar .items { padding-inline:16px; justify-content:safe flex-end; }
@@ -51,19 +59,27 @@ body:has(#bt-orders.flying [data-order=follow].on) #notes .brief {
 #buildbar .hint { animation:none; outline:0; }
 #buildbar .hint:not(.on) { box-shadow:inset 0 -3px var(--gilt); color:var(--on-wood-gilt); }
 #buildbar button:not(:hover,:focus-visible) .key { visibility:hidden; }
-#hud #tip { text-wrap:balance; pointer-events:none; }
+/* Stay beside the tabs so long rows don't squeeze a tip into the inspector. */
+#hud #tip {
+  position:absolute; bottom:88px; right:max(158px,10em); max-width:min(464px,100vw - 878px);
+  text-wrap:balance; pointer-events:none; padding:8px 18px;
+}
+body.stacked #info { --lift:calc(var(--gap) + 90px); }
+body.army.stacked #bt-orders { bottom:calc(var(--gap) + 90px); }
 /* Unit prices are on the tiles. Keep the per-tile rates for roads and walls. */
 #tip .cost:last-child { display:none; }
-#paused { padding:0 24px; height:34px; letter-spacing:.08em; }
+#paused { top:calc(var(--top-h,40px) + 22px); padding:0 24px; height:34px; letter-spacing:.08em; }
+body.paused #notes { top:calc(var(--top-h,40px) + 64px); }
 
 /* A single drawer at a time, with matching columns for keys and actions. */
 #drops { z-index:6; }
-#stylepanel { width:344px; }
+#stylepanel { width:max(320px,19em); }
 #stylepanel h2 { margin-bottom:10px; }
-#stylepanel label { grid-template-columns:120px minmax(0,1fr); }
-#stylepanel #gfx label { grid-template-columns:120px minmax(0,1fr) 66px; }
+#stylepanel #settings section:first-child h3 { display:none; }
+#stylepanel label { grid-template-columns:max(110px,7em) minmax(0,1fr); }
+#stylepanel #gfx label { grid-template-columns:max(110px,7em) minmax(0,1fr) max(65px,4.4em); }
 #stylepanel .links { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
-#stylepanel .links > * { justify-content:center; font:700 13px var(--sans); padding:6px; min-height:30px; }
+#stylepanel .links > * { justify-content:center; font:700 13px var(--serif); padding:6px; min-height:30px; }
 #help { gap:6px 22px; padding:14px 20px; overflow-y:auto; }
 #menu .keys { grid-template-columns:repeat(3,1fr); gap:8px 18px; }
 :is(#menu .keys,#help) > div { height:auto; gap:9px; font-weight:500; }
@@ -77,7 +93,9 @@ body.inspecting:has(#goals:not([hidden])) #info {
 }
 /* WebKit can render larger glyphs at fractional Retina zoom. Leave room
    for the full unit name, equipment, combat figures and available count. */
-#info:has(.act.soldier, .trade, p.note) { width:368px; }
+#info:has(.act.soldier, .trade, .orders, p.note, [data-act=train]) { width:368px; }
+#info [data-act=dismiss] { height:auto; padding:4px 5px; white-space:normal; }
+#info [data-act=dismiss] small { white-space:nowrap; }
 #info .act.soldier .nm > :first-child { white-space:normal; }
 #info .act.soldier .stats { flex-wrap:wrap; row-gap:4px; }
 #info .recruit { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
@@ -97,7 +115,10 @@ body.inspecting:has(#goals:not([hidden])) #info {
 #info .trade + small { margin-top:8px; color:var(--on-wood-soft); font-variant-numeric:tabular-nums; }
 #info .act.primary { width:auto; min-width:100px; }
 #info .flow .slot { padding:2px 0; background:none; box-shadow:none; }
+#info .flow .slot:has(.good:nth-child(3)) { flex:1.65; }
+#info .flow .goods { gap:4px 9px; }
 #info .flow .slot + .arrow { margin-inline:4px; }
+#info .ord:not(.on) { background:none; box-shadow:none; }
 
 /* The mission names are engraved into the stone before the action tags
    are painted. Let the lettering wrap clear of the longer Continue tag. */
@@ -119,25 +140,36 @@ body.inspecting:has(#goals:not([hidden])) #info {
   clip-path:polygon(0 0,100% 0,100% 100%,50% 73%,0 100%);
 }
 #menu .levels .mark:not(.won) { display:none; }
-#menu #gfx label { grid-template-columns:146px minmax(74px,1fr) 66px; }
+#menu #gfx label { grid-template-columns:146px minmax(74px,1fr) max(66px,4.4em); }
 #victory .hang { width:min(430px,calc(100vw - 32px)); }
 #victory .begin span { white-space:normal; text-wrap:balance; }
 
 /* Give selections and eligible links the emphasis on the roster. The hint
    below the orders already shows the key when an order is pointed at. */
-#bt-roster { gap:1px; padding:9px 15px; }
+#bt-roster {
+  --clearance:0px;
+  max-height:calc(100vh - var(--top-h,40px) - 24px - 2 * var(--gap) - var(--clearance));
+  gap:1px; padding:9px 15px; overflow-y:auto; scrollbar-width:thin;
+  background:var(--board); mask:var(--board-mask); box-shadow:var(--board-edge);
+}
+body.army:not(.march) #bt-roster { --clearance:var(--build-h,124px); }
+#bt-roster::before { display:none; }
+#bt-roster .bt-squad { flex:none; }
 #bt-roster .bt-squad:not(.sel,.can,:hover) { background:none; box-shadow:none; }
-#bt-roster .bt-squad .key { font-weight:500; }
+#bt-roster .bt-squad .key { font-weight:500; width:max(9px,1.15ch); }
+body.march:has(#bt-tools) #bt-orders { bottom:calc(var(--gap) + 38px); }
 #bt-aim { pointer-events:none; }
-#bt-orders .fit { width:100px; white-space:nowrap; }
+#bt-orders .fit { width:100px; min-width:max-content; white-space:nowrap; }
 #bt-orders .bt-btn:not([data-order="narrower"],[data-order="wider"]) { width:auto; min-width:59px; padding-inline:7px; }
 #bt-orders .bt-btn span { text-transform:none; letter-spacing:0; font-size:12px; }
+#bt-orders .bt-btn[aria-disabled=true] { color:rgba(47,43,36,.63); }
 #bt-orders .bt-btn kbd { display:none; }
 #bt-orders .bt-btn:is([data-order=narrower],[data-order=wider]) { padding-top:0; }
 #bt-orders .btns { gap:6px; padding:6px 16px; }
 #bt-orders .head { min-height:38px; height:auto; padding:3px 18px; }
 #bt-orders .who span { white-space:normal; }
 #bt-orders:not(.none) #bt-hint { white-space:normal; height:auto; min-height:35px; line-height:1.2; overflow:visible; padding:7px 17px; }
+#bt-orders:is(.flying,.afloat,.linking) #bt-hint { min-height:calc(2lh + 14px); }
 /* WebKit rounds small text differently at fractional Retina scales. Let
    the longest label set the width within each pair of flight orders. */
 #bt-orders:is(.flying,.afloat) .row { display:grid; grid-template-columns:repeat(2,1fr); }
@@ -158,7 +190,7 @@ body.gallery :is(#menu,#hud,#goals,#victory,#lens) {display:none!important}
 #setting { padding:4px 4px 10px 1px; border-bottom:1px solid #dbb3637a; flex:none; color:var(--on-wood); }
 #setting [role=group] { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
 #setting button { min-height:32px; justify-content:center; font-size:14px; padding-inline:2px; }
-#setting label { display:flex; gap:7px; align-items:center; height:26px; font:700 14px var(--serif,Georgia,serif); }
+#setting label { display:flex; gap:7px; align-items:center; height:26px; font:700 14px var(--serif); }
 #setting output { margin-left:auto; color:var(--on-wood-gilt); }
 #setting input { accent-color:#e8b955; margin:0; }
 #sundial { width:100%; }
@@ -170,7 +202,7 @@ body.gallery :is(#menu,#hud,#goals,#victory,#lens) {display:none!important}
 }
 #setting #seek {
   width:100%; margin-top:9px; padding:6px 9px; background:rgba(32,15,2,.68); border-radius:3px;
-  border:1px solid #d1a56399; font:600 14px var(--sans,system-ui); color:var(--on-wood-strong);
+  border:1px solid #d1a56399; font:600 14px var(--serif); color:var(--on-wood-strong);
   box-shadow:inset 0 2px 4px #1d0d05; user-select:text; -webkit-user-select:text;
 }
 #setting #seek::placeholder { color:var(--on-wood-soft); }
@@ -182,12 +214,9 @@ body.gallery :is(#menu,#hud,#goals,#victory,#lens) {display:none!important}
 #register button:not(.on,:hover,:focus-visible) {
   background:none; box-shadow:none; color:var(--on-wood); text-shadow:var(--carve); font-weight:500;
 }
-#register button:not(.on,:hover,:focus-visible) small { color:var(--on-wood-soft); text-shadow:inherit; font-weight:500; }
 #register img { flex:none; object-fit:contain; filter:drop-shadow(0 2px 2px #160b03a8); }
-#register span { text-align:left; flex:1; }
-#register small, #legend small { font:700 12px var(--serif,Georgia,serif); font-variant-numeric:tabular-nums; white-space:nowrap; }
-#register small { color:#412c1a; font-weight:800; text-shadow:0 1px 1px #ffecc7; }
-#legend small { font-size:18px; color:var(--on-wood-gilt); }
+#register span { text-align:left; flex:1; overflow-wrap:anywhere; }
+#legend small { font:700 18px var(--serif); font-variant-numeric:tabular-nums; white-space:nowrap; color:var(--on-wood-gilt); }
 #repertoire, #legend {
   position:absolute; left:calc(50% + 130px); transform:translateX(-50%); z-index:6;
   display:flex; align-items:center; justify-content:center; gap:9px;
@@ -197,7 +226,7 @@ body.gallery :is(#menu,#hud,#goals,#victory,#lens) {display:none!important}
 #legend strong { font:700 24px/1.2 var(--serif); padding-inline:8px; color:var(--on-wood-strong); }
 #legend span { width:91px; text-align:center; font-weight:bold; }
 #legend button, #repertoire button { min-width:35px; min-height:33px; padding:5px 11px; }
-#legend button, #repertoire [data-lens] {font:bold 23px/1 Georgia,serif; }
+#legend button, #repertoire [data-lens] { font:bold 23px/1 var(--serif); }
 #repertoire { flex-direction:column; width:max-content; max-width:min(878px, 100vw - 314px); bottom:14px; }
 #repertoire .row, #poses { display:flex; gap:5px; align-items:center; justify-content:center; }
 #repertoire #freeze { min-width:81px; }
@@ -206,6 +235,21 @@ body.gallery :is(#menu,#hud,#goals,#victory,#lens) {display:none!important}
 #model-help[hidden] { display:none; }
 #model-keys[aria-expanded=true] { box-shadow:var(--inlay-gilt); }
 #poses { flex-wrap:wrap; }
+
+/* In very small Retina windows WebKit holds the lettering at a minimum
+   point size. Give long names their room without shrinking the type. */
+.compact #menu .hang { width:min(1200px,calc(100vw - 32px)); }
+.compact #menu .levels .begin em { padding-inline:6px; }
+.compact small.n2 i { transform:scale(.82); }
+.compact small.n3 i { transform:scale(.68); }
+.compact small.n4 i { transform:scale(.58); }
+.compact #buildbar .items { gap:1px; padding-inline:12px; }
+.compact #buildbar .items button { padding-inline:3px; min-width:68px; }
+.compact #buildbar .items .nm { letter-spacing:-.02em; }
+.compact #buildbar .cost { gap:4px; }
+.compact #info:has(.flow) { min-width:316px; }
+.compact #info:has([data-act=recruit]) { width:440px; }
+.compact body.battle #bt-orders:not(.none) { bottom:calc(var(--gap) + 38px); }
 
 /* Six rows of saved missions can wrap to three lines at fractional Retina
    zoom. Centre the whole board, including the taller of the two pages. */

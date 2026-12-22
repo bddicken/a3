@@ -254,6 +254,20 @@ namespace Acre
                         Shot("challenge.png");Click(false);aiming=false;break;
                     case 78:
                         Require(attacked.Count==1&&frame.squads.Any(s=>squads.Contains(s.id)&&attacked.Contains(s.target)),"mark the attack target");
+                        Load("town");speed=0;waitForUI+=.5f;break;
+                    // Exercise the optional details through the same buttons
+                    // as a player. Each selector checks the preceding action.
+                    case 79:selected=frame.buildings.First(b=>b.kind=="barracks").id;break;
+                    case 80:Press("#info:not(.comparing) .recruit button[aria-pressed=false]");break;
+                    case 81:Shot("comparison.png");Press("#info.comparing .recruit button[aria-pressed=true]");break;
+                    case 82:Press("body:has(#info:not(.comparing)) #helpbtn");break;
+                    case 83:Press("body:has(#help:not([hidden])) #workbtn");break;
+                    case 84:Press("body:has(#help[hidden]) #stylepanel a[href*=assets]");break;
+                    case 85:Press("#model-keys[aria-expanded=false]");break;
+                    case 86:Press("body:has(#model-help:not([hidden])) #model-keys[aria-expanded=true]");break;
+                    case 87:Press("body:has(#model-help[hidden]) #back");break;
+                    case 88:
+                        Require(!gallery,"leave model controls");
                         check=100;break;
                     default:CheckFleet(check-1,Require,selector=>Press(selector));break;
                 }

@@ -74,16 +74,20 @@ const bundle=await rolldown({input:'native/Interface/controller.js',plugins:[{
         'drag to pull wall down':'drag to remove',
         'Close by the sea, with deep water for its jetty and its slipway':'Place on a deep-water shore',
         'On open ground, or set into a wall of yours that is already there':'On open ground or in your wall',
-        'Waiting for the groom':'Waiting for groom',
         'All supplies ready':'Supplies ready',
         'Call it off':'Cancel',
+        'Dismiss one <small>of ':'Dismiss <small>1 of ',
         'Its guns reach':'Gun range',
         'Its archers reach':'Archer range',
         'Soldiers mend faster within':'Healing range',
         'Behind closed walls: dues come in twice as fast':'Enclosed · Double dues',
         'Not walled in: close a ring of walls round it to double its dues':'Enclose with walls to double dues',
       });
-      return code.replace('onGraphicsAuto, audio })','onGraphicsAuto, audio, signal, inspectBuilding })')
+      return code.replace('onGraphicsAuto, audio })','onGraphicsAuto, audio, signal, buildingTip, inspectBuilding })')
+        .replace('${d.desc}${d.seam','${buildingTip(key,d)}${d.seam')
+        // The stores share the top edge with the four live population
+        // counters. Measure them after those counters have their final width.
+        .replace(/( +paintStock\(\);)\n( +paintCosts\(\);[\s\S]*?popHtml = pop;)/,'$2\n$1')
         .replace('el.innerHTML = html;', 'el.innerHTML = html; inspectBuilding(el,b);')
         .replace('b.onmouseenter = () => showTip(hover);','b.onfocus = b.onmouseenter = () => showTip(hover);')
         .replace('b.onmouseleave = showToolTip;', 'b.onblur = b.onmouseleave = showToolTip;')
@@ -106,8 +110,9 @@ const bundle=await rolldown({input:'native/Interface/controller.js',plugins:[{
       code=captions(code,{
         'Click a squad, then click where to send it':'Select a squad, then a destination',
         'Auto-battle: the computer commands both armies':'Both armies on auto',
-        '<b>Click</b> to march / attack<br><em><b>Shift-click</b> to multi-select</em>':'<b>Click</b> to march or attack · <b>Shift-click</b> to add',
+        '<b>Click</b> to march / attack<br><em><b>Shift-click</b> to multi-select</em>':'March or attack · <b>Shift-click</b> to add',
         'Guns bear to either side, not ahead':'Guns fire sideways',
+        'Click</b> the sea to sail, or a <b>quay</b> for its goods':'Click</b> water to sail or a <b>quay</b> to load',
         'Click</b> the shore to land them there':'Click</b> shore to land',
         'Click</b> the shipyard to land it, or the sea to sail':'Click</b> shipyard to unload or sea to sail',
         'To take soldiers: choose them, then click her':'Select troops, then the cog to board',

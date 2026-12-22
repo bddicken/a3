@@ -108,13 +108,15 @@ namespace Acre
         }
         void OnGUI(){
             if(meadow!=null||film!=null||frame==null||gallery||hide&&!menu&&!Ended)return;
-            if(text==null){
-                text=new GUIStyle(GUI.skin.label){wordWrap=true,padding=new RectOffset(0,0,0,0)};
-                heading=new GUIStyle(text){font=Font.CreateDynamicFontFromOSFont("Georgia",24),fontStyle=FontStyle.Bold};
-            }
             GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
             if(!menu&&Event.current.type==EventType.Repaint)Markers();
             if(painted||attached)return;
+            if(text==null){
+                // Match the desktop mission board when the native overlay is unavailable.
+                var face=Font.CreateDynamicFontFromOSFont(new[]{"Iowan Old Style","Palatino","Georgia"},24);
+                text=new GUIStyle(GUI.skin.label){font=face,wordWrap=true,padding=new RectOffset(0,0,0,0)};
+                heading=new GUIStyle(text){fontStyle=FontStyle.Bold};
+            }
             if(menu){Menu();return;}
             if(Ended){Result();return;}
             Panel(new Rect(20,18,W-40,51));
