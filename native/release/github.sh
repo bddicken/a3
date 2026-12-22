@@ -30,13 +30,18 @@ get_metadata() {
 case "$action" in
     plan)
         # A signed local draft and a hosted build use the same release checks.
-        check_commit "$(git rev-parse HEAD)"
+        # A manual verification runs today's workflow against an older tagged build.
+        # Compare the tag to that release's recorded source in get_metadata.
+        git merge-base --is-ancestor HEAD origin/main || fail 'Run the workflow from main'
         build=false
         if [[ "${2:-}" == build-draft || "${2:-}" == tag ]]; then
             check_version
             if [[ "$playtest" == false ]]; then require_team; fi
             tags=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
-            if ! grep -Fxq "$tag" <<< "$tags"; then build=true; fi
+            if ! grep -Fxq "$tag" <<< "$tags"; then
+                check_commit "$(git rev-parse HEAD)"
+                build=true
+            fi
         fi
         echo "build=$build"
         echo "playtest=$playtest"
