@@ -38,5 +38,12 @@ AcreBreaker AcreBreak(float2 p,float t,float d,float sea){
     b.rise=b.energy*lerp(.218*bore+.236*b.wash,.255*bore+.201*crest,curl);
     b.rise=lerp(b.rise,.341*b.wash*b.energy,run);
     b.rise-=sea*(.047+.081*trough+.041*run*(1-b.wash));
+    // Break up the last metre of run-up as shallow rivulets meet the
+    // next sheet. Ease them away before the coarser open-water mesh.
+    if(abs(d)<1.84){
+        float lip=sin(dot(p,float2(3.37,1.92))+.892*t+.47*sin(p.y*4.49-t))
+                 +.72*sin(dot(p,float2(-1.628,4.236))-.523*t+.741*sin(p.x*2.14));
+        b.rise+=.024*lip*b.energy*(.521+.479*b.wash)*(1-smoothstep(.497,1.84,abs(d)));
+    }
     return b;
 }

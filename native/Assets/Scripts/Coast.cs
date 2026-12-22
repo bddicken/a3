@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Object=UnityEngine.Object;
 
 namespace Acre
@@ -8,6 +9,7 @@ namespace Acre
     sealed partial class Landscape
     {
         readonly Reef reef=new Reef();
+        public Reef Waterline=>reef;
         readonly SurfField coast=new SurfField();
         readonly Texture2D atlas=new Texture2D(SurfField.Side,SurfField.Side,TextureFormat.RGBA32,false,true){
             name="Distance, seaward normal and fetch",filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp
@@ -27,8 +29,11 @@ namespace Acre
         readonly List<Vector2> waveBand=new List<Vector2>(Capacity);
         readonly List<Color32> currents=new List<Color32>(Capacity);
         readonly List<int> seaFaces=new List<int>(Count*4);
+        readonly List<(int first,int count,Bounds bounds)> reaches=new List<(int,int,Bounds)>();
+        readonly Material seaMaterial;
         readonly float[] bottom=new float[Count];
         readonly int[] middle=new int[Count*2];
+        readonly Dictionary<(int,int),int> quarters=new Dictionary<(int,int),int>();
         Vector3[] waveNormals;
         Vector4[] waveTangents;
 
@@ -58,9 +63,35 @@ namespace Acre
         void Triangle(int a,int b,int c){
             seaFaces.Add(a);seaFaces.Add(b);seaFaces.Add(c);
         }
+        // One more subdivision only where the moving sheet actually
+        // meets sand. Reuse the midpoint even across draw boundaries.
+        int Quarter(int a,int b){
+            if(Mathf.Abs(waveBand[a].x+waveBand[b].x)>3.71f)return -1;
+            var key=a<b?(a,b):(b,a);
+            if(!quarters.TryGetValue(key,out int at))quarters[key]=at=Between(a,b);
+            return at;
+        }
+        void Wash(int a,int b,int c){
+            int ab=Quarter(a,b),bc=Quarter(b,c),ca=Quarter(c,a);
+            if(ab<0&&bc<0&&ca<0){Triangle(a,b,c);return;}
+            if(ab>=0&&bc>=0&&ca>=0){
+                Triangle(a,ab,ca);Triangle(b,bc,ab);Triangle(c,ca,bc);Triangle(ab,bc,ca);
+                return;
+            }
+            // Rotate the triangle so AB is always split. The other two
+            // edges can face a less detailed patch of sea.
+            if(ab<0){
+                if(bc>=0)(a,b,c,ab,bc,ca)=(b,c,a,bc,ca,ab);
+                else (a,b,c,ab,bc,ca)=(c,a,b,ca,ab,bc);
+            }
+            if(ca<0)Triangle(a,ab,c);
+            else{Triangle(a,ab,ca);Triangle(ca,ab,c);}
+            if(bc<0)Triangle(ab,b,c);
+            else{Triangle(ab,b,bc);Triangle(ab,bc,c);}
+        }
         void Fan(int a,int b,int mid,int hub){
             if(mid<0)Triangle(a,b,hub);
-            else{Triangle(a,mid,hub);Triangle(mid,b,hub);}
+            else{Wash(a,mid,hub);Wash(mid,b,hub);}
         }
         void Patch(int a){
             int b=a+1,c=b+Width,d=a+Width;
@@ -99,8 +130,11 @@ namespace Acre
                 byte openness=surveyed?coast.Atlas[at].a:(byte)255;
                 float d=surveyed?coast.Distance[at]:SurfField.SeaLimit;
                 waveBand.Add(new Vector2(d,0));
-                float depth=Mathf.Clamp01(-1.27f*h);
-                currents.Add(new Color32(openness,(byte)Mathf.RoundToInt(255*(1-.72f*depth)),
+                // Keep the signed height up the beach as well as below
+                // the water. The pixel shader can measure the last few
+                // centimetres of a moving sheet, even above mean tide.
+                int bed=Mathf.Clamp(Mathf.RoundToInt(192*(1+1.27f*h)),0,255);
+                currents.Add(new Color32(openness,(byte)bed,
                     surveyed?coast.Atlas[at].r:(byte)255,31));
             }
             for(int j=0;j<Width;j++)for(int i=0;i<Width;i++){
@@ -110,7 +144,23 @@ namespace Acre
                     waveBand[k]=new Vector2(waveBand[k].x,Smooth(.096f,.39f,dx*dx+dz*dz));
                 }
             }
-            for(int j=0;j<Width-1;j++)for(int i=0;i<Width-1;i++)Patch(j*Width+i);
+            // Share the original vertices across draw boundaries, including
+            // the half-edges of breakers. Only submit the visible reaches.
+            // Each interior reach covers twelve tiles on a side.
+            const int span=12*SurfField.Samples;
+            reaches.Clear();quarters.Clear();
+            for(int z=0;z<Width-1;z+=span)for(int x=0;x<Width-1;x+=span){
+                int endX=Math.Min(x+span,Width-1),endZ=Math.Min(z+span,Width-1);
+                int first=seaFaces.Count;
+                for(int j=z;j<endZ;j++)for(int i=x;i<endX;i++)Patch(j*Width+i);
+                if(seaFaces.Count==first)continue;
+                var near=root.TransformPoint(seaSurface[z*Width+x]);
+                var far=root.TransformPoint(seaSurface[endZ*Width+endX]);
+                var box=new Bounds(near,Vector3.zero);
+                box.Encapsulate(far);
+                box.Expand(new Vector3(.44f,3,.44f));
+                reaches.Add((first,seaFaces.Count-first,box));
+            }
             water.Clear();
             water.SetVertices(seaSurface);water.SetUVs(0,waveBand);water.SetColors(currents);
             if(waveNormals==null||waveNormals.Length<seaSurface.Count){
@@ -120,9 +170,22 @@ namespace Acre
             }
             water.SetNormals(waveNormals,0,seaSurface.Count);
             water.SetTangents(waveTangents,0,seaSurface.Count);
-            water.SetTriangles(seaFaces,0);
+            water.subMeshCount=reaches.Count;
+            for(int i=0;i<reaches.Count;i++)
+                water.SetTriangles(seaFaces,reaches[i].first,reaches[i].count,i,false);
+            water.RecalculateBounds();
             water.bounds=new Bounds(water.bounds.center,water.bounds.size+Vector3.up);
         }
-        void ReleaseCoast(){ReleaseSpray();reef.Dispose();Object.Destroy(atlas);}
+        void DrawSea(){
+            var matrix=root.localToWorldMatrix;
+            var rp=new RenderParams(seaMaterial){shadowCastingMode=ShadowCastingMode.Off,receiveShadows=true};
+            for(int i=0;i<reaches.Count;i++){
+                var bounds=reaches[i].bounds;
+                if(!GeometryUtility.TestPlanesAABB(frustum,bounds))continue;
+                rp.worldBounds=bounds;
+                Graphics.RenderMesh(rp,water,i,matrix);
+            }
+        }
+        void ReleaseCoast(){ReleasePrints();ReleaseSpray();reef.Dispose();Object.Destroy(atlas);}
     }
 }

@@ -1,7 +1,6 @@
 // Run on a fixed daylight view, with gameplay paused and shader time live.
 // Compare change inside a large patch to movement at a grass blade's scale.
-#import <Cocoa/Cocoa.h>
-#include <math.h>
+#include "Frame.h"
 
 enum { columns=24, rows=7, side=32, count=columns*rows };
 typedef struct { double mean, m2; } Sample;
@@ -19,27 +18,18 @@ static bool check(NSString *directory, NSDictionary *take, int every) {
     Sample patch[count]={0},pixel[count]={0};
     int n=0, frames=[take[@"frames"] intValue];
     for(int i=0;i<frames;i+=every) @autoreleasepool {
-        NSString *file=[NSString stringWithFormat:@"%@/%@%04d.png",directory,name,i];
-        NSBitmapImageRep *img=(NSBitmapImageRep *)[NSBitmapImageRep imageRepWithContentsOfFile:file];
-        if(!img||img.pixelsWide!=1440||img.pixelsHigh!=900){
-            NSLog(@"Missing or incorrectly sized frame %@",file);return false;
-        }
-        int w=(int)img.pixelsWide,h=(int)img.pixelsHigh;
-        CGColorSpaceRef space=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-        CGContextRef ctx=CGBitmapContextCreate(NULL,w,h,8,4*w,space,kCGImageAlphaNoneSkipLast|kCGBitmapByteOrder32Big);
-        CGColorSpaceRelease(space);
+        CGContextRef ctx=readFrame(directory,name,i);
         if(!ctx)return false;
-        CGContextDrawImage(ctx,CGRectMake(0,0,w,h),img.CGImage);
         const unsigned char *data=CGBitmapContextGetData(ctx);
         n++;
         for(int j=0;j<count;j++){
-            int cx=w/2+side*(j%columns-columns/2)+side/2;
-            int cy=h/2+side*(j/columns-rows/2);
+            int cx=width/2+side*(j%columns-columns/2)+side/2;
+            int cy=height/2+side*(j/columns-rows/2);
             double sum=0;
             for(int y=cy-side/2;y<cy+side/2;y++)
-                for(int x=cx-side/2;x<cx+side/2;x++)sum+=luma(data+4*(y*w+x));
+                for(int x=cx-side/2;x<cx+side/2;x++)sum+=luma(data+4*(y*width+x));
             add(&patch[j],sum/(side*side),n);
-            add(&pixel[j],luma(data+4*(cy*w+cx)),n);
+            add(&pixel[j],luma(data+4*(cy*width+cx)),n);
         }
         CGContextRelease(ctx);
     }
@@ -59,12 +49,9 @@ int main(int argc,const char **argv) {
     if(argc!=3)return 2;
     @autoreleasepool {
         NSString *directory=[NSString stringWithUTF8String:argv[1]];
-        NSString *path=[NSString stringWithUTF8String:argv[2]];
-        NSData *data=[NSData dataWithContentsOfFile:path];
-        if(!data)return 2;
-        NSDictionary *script=[NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        NSDictionary *script=readTakes(argv[2]);
+        if(!script)return 2;
         int every=[script[@"every"] intValue];
-        if(every<1||[script[@"takes"] count]!=3)return 2;
         bool ok=true;
         for(NSDictionary *take in script[@"takes"])ok=check(directory,take,every)&&ok;
         if(!ok)fprintf(stderr,"Meadow motion check failed\n");

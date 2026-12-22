@@ -30,12 +30,14 @@ namespace Acre
         }
 #pragma warning restore CS0649
         Film film;
+        bool timeTakes;
         int takeIndex,filmTick,followId,sailId,workId;
         bool FilmStart(){
             var path=Option("-acreFilm");
             if(capture==null||path==null)return false;
             film=JsonUtility.FromJson<Film>(File.ReadAllText(path));
             if(film.takes==null||film.takes.Length==0)throw new InvalidDataException("No camera takes");
+            timeTakes=Array.IndexOf(Environment.GetCommandLineArgs(),"-acreTimings")>=0;
             Time.captureFramerate=Mathf.Clamp(film.fps,24,60);
             if(film.audio){
                 soundTake=new FilmSound();
@@ -109,6 +111,18 @@ namespace Acre
             bool keep=filmTick>=0&&filmTick<Math.Max(1,t.frames);
             if(filmTick==t.frames-1)Debug.Log($"Acre cut {t.name} at {frame.time:F3}, result {Winner}");
             soundTake?.Mix(keep);
+            // A sparse take can measure the same camera path in two builds.
+            // Let the first still finish writing before the 120-frame sample.
+            if(timeTakes&&t.frames>=133&&film.every>132){
+                if(filmTick==12)study=new FrameStudy();
+                else if(study!=null){
+                    study.Next();
+                    if(filmTick==132){
+                        study.Report();study=null;
+                        Debug.Log($"Acre scenery {t.name}: {world.Submitted} of {world.Placed} scattered instances");
+                    }
+                }
+            }
             if(keep&&filmTick%Math.Max(film.every,1)==0){
                 var file=t.frames<2?t.name:t.name+filmTick.ToString("D4");
                 ScreenCapture.CaptureScreenshot(Path.Combine(capture,file+".png"));

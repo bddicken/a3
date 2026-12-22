@@ -41,6 +41,15 @@ function tip(m,c,frame,point){
   const scale=new Vector3().fromArray(c.values,off+7);
   return new Vector3(...point).multiply(scale).applyQuaternion(rotation).add(joint).multiplyScalar(1.8);
 }
+test('the beach birds have separate feet, heads and matched wing pivots',()=>{
+  for(const name of ['sandpiper','sandpiperGrey']){
+    const {entries}=model(name);
+    assert.deepEqual(entries.map(p=>p.label),['main','head','foot','left','right']);
+    assert.ok(entries.every(p=>p.indices>0&&p.count>0&&!p.skin));
+    assert.equal(entries[3].indices,entries[4].indices);
+  }
+});
+
 test('all four builds of every role have complete poses, valid joints and three mesh resolutions',()=>{
   let total=0;
   for(const kind of VILLAGER_KINDS)for(let vi=0;vi<4;vi++){

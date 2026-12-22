@@ -1,98 +1,127 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 144">
-  <!-- The emblem of Axe & Acre: a heater shield of red enamel in a raised gilt rim, an axe and an ear of
-       wheat crossed on it (the axe and the acre). The gold is modelled (its edges are rounded off and lit from the upper left, like the rest of the
-       interface); the enamel is a little domed, glossy, and darker where the rim shades it. One file, so the
-       loading screen, the menu and the asset library all show the same thing from the first moment. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-28 -12 312 312" role="img" aria-labelledby="title">
+  <title id="title">Axe &amp; Acre — crossed axe and wheat</title>
   <defs>
-    <!-- the shield: its whole outline, the field inside the rim, and the rim alone (the one minus the other) -->
-    <path id="outer" d="M8 8H120V66C120 104 95 126 64 138C33 126 8 104 8 66Z"/>
-    <path id="field" d="M19 19H109V66C109 97 89 115.500 64 126C39 115.500 19 97 19 66Z"/>
-    <path id="rim" fill-rule="evenodd" d="M8 8H120V66C120 104 95 126 64 138C33 126 8 104 8 66ZM19 19H109V66C109 97 89 115.500 64 126C39 115.500 19 97 19 66Z"/>
-    <clipPath id="in"><use href="#field"/></clipPath>
-
-    <!-- the device: a felling axe and an ear of wheat, crossed -->
-    <g id="wheat" transform="translate(64 75) rotate(-30)">
-      <rect x="-1.700" y="-14" width="3.400" height="51" rx="1.700"/>
-      <ellipse cx="0" cy="-46.500" rx="3.600" ry="7"/>
-      <ellipse cx="-5" cy="-37" rx="3.600" ry="6.800" transform="rotate(-24 -5 -37)"/>
-      <ellipse cx="5" cy="-37" rx="3.600" ry="6.800" transform="rotate(24 5 -37)"/>
-      <ellipse cx="-5.200" cy="-27" rx="3.600" ry="6.800" transform="rotate(-24 -5.200 -27)"/>
-      <ellipse cx="5.200" cy="-27" rx="3.600" ry="6.800" transform="rotate(24 5.200 -27)"/>
-      <ellipse cx="-5" cy="-17" rx="3.600" ry="6.800" transform="rotate(-24 -5 -17)"/>
-      <ellipse cx="5" cy="-17" rx="3.600" ry="6.800" transform="rotate(24 5 -17)"/>
-    </g>
-    <g id="haft" transform="translate(64 75) rotate(30)">
-      <path d="M-2.600 -46H2.600L3.300 34C3.300 38-3.300 38-3.300 34Z"/>
-    </g>
-    <g id="head" transform="translate(64 75) rotate(30)">
-      <path d="M-6.500 -39H4C9 -40 13 -42 16 -46C20.500 -37 20.500 -23 16 -14C13 -18 9 -20 4 -21H-6.500Z"/>
-    </g>
-    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#f4f6f8"/><stop offset=".5" stop-color="#b9c0c8"/><stop offset="1" stop-color="#6f7882"/>
+    <!-- The two slopes of the gilt rim catch different parts of the sky. -->
+    <linearGradient id="gilt" x1="0" y1="0" x2=".65" y2="1">
+      <stop stop-color="#fff2ad"/><stop offset=".16" stop-color="#ffdc70"/>
+      <stop offset=".32" stop-color="#bd691f"/><stop offset=".5" stop-color="#ffe898"/>
+      <stop offset=".61" stop-color="#ffc653"/><stop offset=".82" stop-color="#9f4e16"/>
+      <stop offset="1" stop-color="#ffe274"/>
     </linearGradient>
-    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffe9a2"/><stop offset=".45" stop-color="#e9b440"/><stop offset="1" stop-color="#a9741a"/>
+    <linearGradient id="edge" x1="0" y1=".2" x2=".9" y2=".85">
+      <stop stop-color="#fffae0"/><stop offset=".3" stop-color="#fff39c"/>
+      <stop offset=".52" stop-color="#bd6d23"/><stop offset=".83" stop-color="#71300d"/>
+      <stop offset="1" stop-color="#ffc249"/>
     </linearGradient>
-    <radialGradient id="enamel" cx=".42" cy=".3" r=".85">
-      <stop offset="0" stop-color="#d9442c"/><stop offset=".55" stop-color="#b62d1c"/><stop offset="1" stop-color="#7c1a10"/>
+    <linearGradient id="inner" x1="0" y1="0" x2=".45" y2="1">
+      <stop stop-color="#652407"/><stop offset=".49" stop-color="#ae5014"/>
+      <stop offset=".7" stop-color="#ffd776"/><stop offset="1" stop-color="#fff2ba"/>
+    </linearGradient>
+    <radialGradient id="red" cx=".37" cy=".32" r=".69">
+      <stop stop-color="#eb4224"/><stop offset=".55" stop-color="#bb1c18"/>
+      <stop offset=".86" stop-color="#870d19"/><stop offset="1" stop-color="#530918"/>
     </radialGradient>
-    <linearGradient id="gloss" x1="0" y1="0" x2=".55" y2="1">
-      <stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".4" stop-color="#fff" stop-opacity=".1"/><stop offset=".7" stop-color="#fff" stop-opacity="0"/>
+    <linearGradient id="grain" x1=".18" y1="0" x2=".83" y2="1">
+      <stop stop-color="#fff9c2"/><stop offset=".46" stop-color="#ffdc61"/>
+      <stop offset=".81" stop-color="#e89224"/><stop offset="1" stop-color="#b4550c"/>
+    </linearGradient>
+    <linearGradient id="shaft">
+      <stop stop-color="#a9530e"/><stop offset=".18" stop-color="#ffe375"/>
+      <stop offset=".4" stop-color="#fff1a0"/><stop offset=".55" stop-color="#f5b135"/>
+      <stop offset="1" stop-color="#b05a18"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2=".95" y2=".6">
+      <stop stop-color="#364563"/><stop offset=".24" stop-color="#778ba4"/>
+      <stop offset=".48" stop-color="#e4f5ff"/><stop offset=".63" stop-color="#b9d0df"/>
+      <stop offset=".88" stop-color="#728399"/><stop offset="1" stop-color="#34435d"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2=".7" y2="1">
+      <stop stop-color="#acc3dc"/><stop offset=".27" stop-color="#fff"/>
+      <stop offset=".55" stop-color="#c3d5e5"/><stop offset=".77" stop-color="#fff"/>
+      <stop offset="1" stop-color="#9bb4d1"/>
     </linearGradient>
 
-    <!-- raised metal: round the edges of the shape off, then light it from the upper left -->
-    <filter id="raised" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="1.7" result="form"/>
-      <feDiffuseLighting in="form" surfaceScale="5.5" diffuseConstant="1.32" lighting-color="#fff" result="shade"><feDistantLight azimuth="232" elevation="50"/></feDiffuseLighting>
-      <feComposite in="SourceGraphic" in2="shade" operator="arithmetic" k1="1" result="lit"/>
-      <feSpecularLighting in="form" surfaceScale="5.5" specularConstant=".75" specularExponent="26" lighting-color="#fff4c8" result="glint"><feDistantLight azimuth="232" elevation="50"/></feSpecularLighting>
-      <feComposite in="glint" in2="lit" operator="arithmetic" k2="1" k3="1" result="metal"/>
-      <feComposite in="metal" in2="SourceAlpha" operator="in"/>
-    </filter>
-    <!-- the same, for the finer work of the device -->
-    <filter id="chased" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="1.25" result="form"/>
-      <feDiffuseLighting in="form" surfaceScale="4.5" diffuseConstant="1.32" lighting-color="#fff" result="shade"><feDistantLight azimuth="232" elevation="50"/></feDiffuseLighting>
-      <feComposite in="SourceGraphic" in2="shade" operator="arithmetic" k1="1" result="lit"/>
-      <feSpecularLighting in="form" surfaceScale="4.5" specularConstant=".7" specularExponent="24" lighting-color="#fff4c8" result="glint"><feDistantLight azimuth="232" elevation="50"/></feSpecularLighting>
-      <feComposite in="glint" in2="lit" operator="arithmetic" k2="1" k3="1" result="metal"/>
-      <feComposite in="metal" in2="SourceAlpha" operator="in"/>
-    </filter>
-    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.4"/></filter>
-    <filter id="softer" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.3"/></filter>
-    <!-- the surface is not new: faint mottling over everything -->
-    <filter id="worn" x="0" y="0" width="100%" height="100%">
-      <feTurbulence type="fractalNoise" baseFrequency=".16" numOctaves="3" seed="4" result="n"/>
-      <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  .9 0 0 0 -.32"/>
-      <feComposite in2="SourceAlpha" operator="in"/>
-    </filter>
-  </defs>
-
-  <!-- the back plate, a dark line round the whole -->
-  <use href="#outer" fill="#3c2408" stroke="#2a1806" stroke-width="3" stroke-linejoin="round"/>
-
-  <!-- the enamel -->
-  <use href="#field" fill="url(#enamel)"/>
-  <g clip-path="url(#in)">
-    <!-- the rim's shadow lying on it, deepest under the upper and left edges -->
-    <use href="#rim" fill="#2a0600" opacity=".75" filter="url(#soft)" transform="translate(2.600 3.200)"/>
-    <!-- the device's own shadow -->
-    <g fill="#2a0600" opacity=".62" filter="url(#softer)" transform="translate(1.900 2.500)">
-      <use href="#wheat"/><use href="#haft"/><use href="#head"/>
+    <path id="shield" d="M128 6Q178 35 249 16L245 109C243 183 201 240 128 279C55 240 13 183 11 109L7 16Q78 35 128 6Z"/>
+    <path id="field" d="M128 27Q170 48 231 38L227 109C224 176 188 222 128 258C68 222 32 176 29 109L25 38Q86 48 128 27Z"/>
+    <g id="stud">
+      <path d="M0-10 8 0 0 10-8 0Z" fill="#6c2c0a" stroke="#ffda76" stroke-width="1.5"/>
+      <path d="M0-7 5 0 0 7-5 0Z" fill="#e99931"/>
+      <path d="M0-7 5 0H-5Z" fill="#fff7be"/>
+      <path d="M0-7V7L-5 0Z" fill="#ffcf56"/>
     </g>
-    <!-- gloss: the light of the sky on a domed, polished surface -->
-    <path d="M19 19H109V40C80 42 44 56 19 84Z" fill="url(#gloss)"/>
-    <use href="#field" fill="#000" opacity=".32" filter="url(#worn)"/>
+    <g id="kernel">
+      <path d="M1 0Q-3-21 27-38C23-10 17-4 1 0Z" fill="url(#grain)"/>
+      <path d="M2-5Q1-19 24-34Q15-21 2-5Z" fill="#fff4aa" stroke="none"/>
+      <path d="M4-2Q20-11 25-30Q21-6 4-2Z" fill="#ac5010" stroke="none"/>
+    </g>
+    <g id="ear">
+      <use href="#kernel" transform="translate(0 -85) scale(.86 1)"/>
+      <use href="#kernel" y="-62"/>
+      <use href="#kernel" transform="translate(0 -39) scale(1.06 1)"/>
+      <use href="#kernel" transform="translate(0 -17) scale(.98 1)"/>
+    </g>
+    <g id="wheat" stroke="#59210c" stroke-width="3.5" stroke-linejoin="round">
+      <path d="M-4-101H4L5 71L0 80L-5 71Z" fill="url(#shaft)"/>
+      <path d="M0-102Q-21-120 0-157Q21-120 0-102Z" fill="url(#grain)"/>
+      <path d="M-1-109Q-15-126 0-153Z" stroke="none" fill="#fff4ac"/>
+      <use href="#ear"/><use href="#ear" transform="scale(-1 1)"/>
+      <path d="M-3-9C-16-35-40-22-63-49Q-52-13-3-9Z" fill="url(#grain)"/>
+    </g>
+
+    <path id="haft" d="M-9-139H9L10 61Q10 67 14 72L10 80H-10L-14 72Q-10 67-10 61Z"/>
+    <path id="bit" d="M-21-121H7Q27-122 42-143Q68-90 35-43Q33-79 10-81H-21Z"/>
+    <g id="axe" stroke-linejoin="round">
+      <use href="#haft" fill="url(#shaft)" stroke="#421808" stroke-width="5"/>
+      <path d="M-10-68H10V-48H-10ZM-11 26H11V62H-11Z" fill="#672911" stroke="#421808" stroke-width="3"/>
+      <path d="M-9-64 9-59M-9-56 9-51M-9 31 9 36M-9 41 9 46M-9 51 9 56" fill="none" stroke="#c67831" stroke-width="4"/>
+      <path d="M-12-73H12V-65H-12ZM-11-52H11V-45H-11ZM-12 21H12V29H-12ZM-12 59H12V67H-12Z" fill="url(#shaft)" stroke="#552109" stroke-width="2.5"/>
+      <path d="M-11 71Q0 77 11 71L9 79H-9Z" fill="#a65314"/>
+      <use href="#bit" fill="url(#steel)" stroke="#171829" stroke-width="6"/>
+      <path d="M-19-118 8-119Q25-119 41-139L34-121Q25-111 11-110H-14Z" fill="#f6fdff"/>
+      <path d="M-19-83H10Q32-82 35-51L42-68Q32-92 12-92H-14Z" fill="#435069"/>
+      <path d="M-19-118-13-111V-92L-19-83Z" fill="#8ea2b9"/>
+      <path d="M42-143Q32-126 30-123Q48-93 33-62L35-43Q68-90 42-143Z" fill="url(#blade)" stroke="#495470" stroke-width="2"/>
+      <path d="M42-141Q67-91 35-45Q60-91 42-141Z" fill="#fff"/>
+      <path d="M-10-122 0-127 11-122V-82L0-76-10-82Z" fill="url(#shaft)" stroke="#59250c" stroke-width="3"/>
+      <use href="#stud" y="-102"/>
+    </g>
+    <g id="device">
+      <use href="#wheat" transform="translate(129 153) rotate(-38) scale(.84)"/>
+      <use href="#axe" transform="translate(125 152) rotate(34) scale(.84)"/>
+    </g>
+    <mask id="silhouette" mask-type="alpha"><use href="#device"/></mask>
+    <!-- Only the wide title has room for the sprays of wheat. The square
+         app icon and library stamp use the shield on its own. -->
+    <path id="grains" d="M-102 70Q-53 80-39 126Q-79 116-102 70ZM-171 88Q-122 88-86 127Q-133 125-171 88ZM-236 109Q-190 102-142 130Q-197 131-236 109Z"/>
+    <g id="spray" fill="url(#gilt)" stroke="#461a08" stroke-width="3" stroke-linejoin="round">
+      <path stroke-width="1.5" d="M-438 144 -69 137 -36 144 -69 151Z"/>
+      <path d="M-470 144 -441 130 -412 144 -441 158ZM-365 144 -345 134 -325 144 -345 154Z"/>
+      <use href="#grains"/><use href="#grains" transform="translate(0 288) scale(1 -1)"/>
+    </g>
+  </defs>
+  <style>@media (min-aspect-ratio: 39/10) { #sheaves { display: inline; } }</style>
+  <g id="sheaves" display="none">
+    <use href="#spray"/><use href="#spray" transform="translate(256) scale(-1 1)"/>
   </g>
 
-  <!-- the gilt rim -->
-  <use href="#rim" fill="url(#gold)" filter="url(#raised)"/>
+  <use href="#shield" fill="#6c2c0c" transform="translate(0 4)" stroke="#251007" stroke-width="8" stroke-linejoin="round"/>
+  <use href="#shield" fill="url(#gilt)" stroke="#351708" stroke-width="6" stroke-linejoin="round"/>
 
-  <!-- the device: the wheat lies under the axe; gilt, with the axe's head in steel -->
-  <use href="#wheat" fill="url(#gold)" filter="url(#chased)"/>
-  <use href="#haft" fill="#1c0a02" opacity=".5" filter="url(#softer)" transform="translate(1.200 1.600)"/>
-  <use href="#head" fill="#1c0a02" opacity=".5" filter="url(#softer)" transform="translate(1.200 1.600)"/>
-  <use href="#haft" fill="url(#gold)" filter="url(#chased)"/>
-  <use href="#head" fill="url(#steel)" filter="url(#chased)"/>
-  <use href="#rim" fill="#3a2000" opacity=".22" filter="url(#worn)"/>
+  <path d="M7 16 25 38 29 109C32 176 68 222 128 258V279C55 240 13 183 11 109Z" fill="#fff8b6" opacity=".21"/>
+  <path d="M128 27V6Q178 35 249 16L231 38Q170 48 128 27Z" fill="#863d09" opacity=".28"/>
+  <use href="#shield" fill="none" stroke="url(#edge)" stroke-width="3"/>
+  <path d="M16 27Q76 42 128 16Q180 42 240 27" fill="none" stroke="#612207" stroke-width="2"/>
+  <path d="M16 29Q76 44 128 18Q180 44 240 29" fill="none" stroke="#fff397" stroke-width="1.5"/>
+  <use href="#field" fill="#400714" stroke="url(#inner)" stroke-width="10"/>
+  <use href="#field" fill="url(#red)" stroke="#44120c" stroke-width="3"/>
+  <path d="M128 28Q170 49 230 39L226 109C223 175 187 221 128 257Z" fill="#470021" opacity=".24"/>
+  <use href="#stud" x="128" y="18"/>
+  <use href="#stud" x="128" y="268"/>
+  <use href="#stud" transform="translate(16 27) rotate(-43) scale(.77)"/>
+  <use href="#stud" transform="translate(240 27) rotate(43) scale(.77)"/>
+  <path d="M112 55 122 62 128 49 134 62 144 55 139 71H117ZM117 74H139V78H117Z" fill="url(#grain)" stroke="#72170b" stroke-width="1.25"/>
+  <path d="M128 193 136 209 128 226 120 209Z" fill="url(#grain)" stroke="#7a1006" stroke-width="1.5"/>
+  <path d="M128 194 128 224 121 209Z" fill="#fff2ab"/>
+  <rect width="256" height="288" fill="#320006" opacity=".6" transform="translate(1 5)" mask="url(#silhouette)"/>
+  <use href="#device"/>
 </svg>

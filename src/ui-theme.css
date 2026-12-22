@@ -90,6 +90,11 @@ html { cursor: var(--cur-point, default); }
 a, button, select, summary, label, [role='button'] { cursor: var(--cur-hand, pointer); }
 button:disabled, [aria-disabled='true'] { cursor: var(--cur-point, default); }
 
+/* The wide viewport shows the sprays of wheat outside the square shield. */
+.game-logo { display: grid; justify-items: center; filter: drop-shadow(0 3px 3px rgba(6, 2, 0, 0.7)); }
+.game-logo .crest { width: 92%; height: auto; aspect-ratio: 4; margin-block: -1%; }
+.game-logo .wordmark { width: 100%; height: auto; }
+
 /* --------------------------------------------------------- loading screen ---- */
 
 /* In front of everything from the first moment until the page is whole (loading.js): the crest, the name, and a
@@ -99,9 +104,7 @@ button:disabled, [aria-disabled='true'] { cursor: var(--cur-point, default); }
   background: radial-gradient(ellipse at 50% 42%, #40291a, #1d120b 78%); transition: opacity 0.4s ease-out;
 }
 #loading.done { opacity: 0; pointer-events: none; }
-#loading .crest { width: 58px; height: 66px; filter: drop-shadow(0 3px 3px rgba(6, 2, 0, 0.7)); }
-#loading b { font: 700 46px/1 var(--serif); letter-spacing: 0.01em; color: #ffe2a0; white-space: nowrap; text-shadow: 0 -1px 1px rgba(6, 2, 0, 0.9), 0 2px 3px rgba(6, 2, 0, 0.8); }
-#loading b i { font-weight: 400; font-size: 0.82em; color: #e9c98a; margin: 0 0.04em; }
+#loading .game-logo { width: min(88vw, 425px); gap: 8px; }
 #loading .bar { width: 230px; height: 6px; margin-top: 10px; background: rgba(6, 2, 0, 0.6); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 220, 160, 0.14); }
 #loading .bar i { display: block; height: 100%; width: calc(var(--p, 0) * 100%); background: linear-gradient(180deg, #fff3c4, var(--gilt) 55%, var(--gilt-d)); transition: width 0.25s ease-out; }
 

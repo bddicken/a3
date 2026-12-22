@@ -51,7 +51,7 @@ namespace Acre
             int variants=kind=="poplar"?2:kind=="birch"?3:4;
             return kind+(id%variants);
         }
-        Texture2D ocean,froth;
+        Texture2D ocean,froth,shingle;
         static Texture2D MarineMap(string name,string label){
             var source=Resources.Load<TextAsset>("Baked/"+name);
             var tex=new Texture2D(512,512,TextureFormat.RGBA32,true,true){
@@ -64,8 +64,10 @@ namespace Acre
         void Waves(){
             ocean=MarineMap("Billows","Swell spectrum");
             froth=MarineMap("Spume","Foam cells and bubbles");
+            shingle=MarineMap("Shingle","Sand, mica and shingle");
             Shader.SetGlobalTexture("_AcreWaves",ocean);
             Shader.SetGlobalTexture("_AcreSpume",froth);
+            Shader.SetGlobalTexture("_AcreShingle",shingle);
         }
         public Material Surface(string key)
         {
@@ -76,6 +78,7 @@ namespace Acre
                 case "wood": texture="rough_wood";brightness=4.7f;break;
                 case "planks": texture="weathered_brown_planks";brightness=3;break;
                 case "cliff":texture="rock_boulder_dry";brightness=2.65f;break;
+                case "flint":texture="rock_boulder_dry";brightness=3.43f;break;
                 case "rock": texture="rock_boulder_dry";brightness=2.06f;break;
                 case "masonry": texture="stone_wall";brightness=1.76f;break;
                 case "plaster": texture="white_rough_plaster";brightness=1.51f;break;
@@ -117,7 +120,7 @@ namespace Acre
             if(texture!=null) {
                 mat.SetTexture("_BaseColorMap",Resources.Load<Texture2D>("Baked/"+texture+"_diff_1k"));
                 mat.SetTexture("_NormalMap",Resources.Load<Texture2D>("Baked/"+texture+"_nor_gl_1k"));
-                mat.SetFloat("_NormalScale",.78f);
+                mat.SetFloat("_NormalScale",key=="flint"?.262f:.78f);
             }
             mat.SetColor("_BaseColor",new Color(color.r*Mathf.Pow(brightness,.455f),color.g*Mathf.Pow(brightness,.455f),color.b*Mathf.Pow(brightness,.455f)));
             mat.SetFloat("_Metallic",metallic);mat.SetFloat("_Smoothness",smoothness);
@@ -205,7 +208,7 @@ namespace Acre
                             "scales"=>.735f,"membrane"=>.761f,"sea"=>.087f,
                             "glass"=>.61f,"glow"=>.637f,"brass"=>.584f,"glaze"=>.56f,
                             "wool"=>.934f,"fabric"=>.934f,"skin"=>.961f,"leather"=>.979f,
-                            "masonry"=>.47f,"rock"=>.483f,"cliff"=>.81f,_=>1f
+                            "masonry"=>.47f,"rock"=>.483f,"cliff"=>.81f,"flint"=>.81f,_=>1f
                     };
                     byte alpha=((Color32)new Color(0,0,0,surface)).a;
                     for(int i=0,k=0;i<section.count;i++,k+=4){
@@ -273,6 +276,7 @@ namespace Acre
             if(skyline!=null){Object.Destroy(skyline.mesh);Object.Destroy(skyline.materials[0]);}
             if(ocean)Object.Destroy(ocean);
             if(froth)Object.Destroy(froth);
+            if(shingle)Object.Destroy(shingle);
             foreach(var m in materials.Values)Object.Destroy(m);
         }
     }

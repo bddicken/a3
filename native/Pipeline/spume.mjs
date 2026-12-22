@@ -53,3 +53,48 @@ export function spume(size=512){
   }
   return pixels;
 }
+
+// A few metres of beach. Small chips of quartz, shell, rust and slate
+// collect in patches on a bed of very fine sand. R and G store surface
+// slope, B the light or dark grains, A the mineral tint. Generate periodic
+// detail once and let texture mips filter it on the way out to the map.
+export function sand(size=512){
+  const rng=mulberry32(270811),patch=lattice(7,rng),ridge=lattice(27,rng),pore=lattice(154,rng);
+  const height=new Float32Array(size*size);
+  const pixels=Buffer.alloc(size*size*4);
+  const index=(x,y)=>((y+size)%size)*size+(x+size)%size;
+  for(let y=0,k=0;y<size;y++)for(let x=0;x<size;x++,k++){
+    const u=x/size,v=y/size;
+    const line=ridge(u,v)-.5,fine=pore(u,v)-.5;
+    const grit=(rng()+rng()-1)*.177+.135*fine+.048*line;
+    height[k]=grit+.394*line;
+    pixels[4*k+2]=Math.round(255*clamp(.5+grit+.072*(rng()-.5)));
+    pixels[4*k+3]=Math.round(255*clamp(.5+.23*line+.16*fine));
+  }
+  for(let i=0;i<13900;i++){
+    const x=rng()*size,y=rng()*size;
+    const amount=patch(x/size,y/size);
+    if(rng()>.143+.918*amount)continue;
+    const a=rng()*Math.PI,c=Math.cos(a),s=Math.sin(a);
+    const r=.69+(.613+amount)*3.73*rng()**6;
+    const narrow=.309+.677*rng(),col=rng();
+    const tint=col<.19?.975:col<.422?.086:.5;
+    const value=col<.284?.082:col<.602?.87:.201+.604*rng();
+    const bump=r*(.19+.43*rng());
+    for(let j=Math.floor(y-r);j<=y+r;j++)for(let l=Math.floor(x-r);l<=x+r;l++){
+      const dx=l-x,dy=j-y,u=(dx*c+dy*s)/r,v=(dy*c-dx*s)/(r*narrow);
+      const d=u*u+v*v;
+      if(d>1)continue;
+      const k=index(l,j),cover=fade(clamp((1-d)*2.8));
+      height[k]+=bump*(1-d);
+      pixels[4*k+2]+=(value*255-pixels[4*k+2])*cover;
+      pixels[4*k+3]+=(tint*255-pixels[4*k+3])*cover;
+    }
+  }
+  const slope=(u,v)=>Math.round(255*clamp(.5+.57*(height[u]-height[v])));
+  for(let y=0,k=0;y<size;y++)for(let x=0;x<size;x++,k+=4){
+    pixels[k]=slope(index(x-1,y),index(x+1,y));
+    pixels[k+1]=slope(index(x,y-1),index(x,y+1));
+  }
+  return pixels;
+}

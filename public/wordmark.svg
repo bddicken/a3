@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 964 164" role="img" aria-labelledby="title">
+  <title id="title">Axe &amp; Acre</title>
+  <defs>
+    <linearGradient id="light" gradientUnits="userSpaceOnUse" x1="0" y1="48" x2="0" y2="132">
+      <stop stop-color="#fffde4"/><stop offset=".7" stop-color="#ffed9e"/><stop offset="1" stop-color="#fffacb"/>
+    </linearGradient>
+    <linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="0" y1="5" x2="0" y2="147">
+      <stop stop-color="#d08831"/><stop offset=".46" stop-color="#b86e20"/><stop offset=".72" stop-color="#8f430f"/><stop offset="1" stop-color="#d58a35"/>
+    </linearGradient>
+    <linearGradient id="face" gradientUnits="userSpaceOnUse" x1="0" y1="5" x2="0" y2="145">
+      <stop stop-color="#fff2bc"/><stop offset=".29" stop-color="#ffe998"/>
+      <stop offset=".52" stop-color="#ffda76"/><stop offset=".55" stop-color="#efad44"/>
+      <stop offset=".84" stop-color="#f4c571"/><stop offset="1" stop-color="#ffe799"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2=".1" y2="1">
+      <stop stop-color="#fffce2"/><stop offset=".45" stop-color="#ffe99d"/>
+      <stop offset=".58" stop-color="#de8021"/><stop offset="1" stop-color="#99520e"/>
+    </linearGradient>
+    <linearGradient id="bronze" x1="0" y1=".2" x2="1" y2=".3">
+      <stop stop-color="#63330e"/><stop offset=".24" stop-color="#cc7826"/>
+      <stop offset=".48" stop-color="#79330a"/><stop offset=".82" stop-color="#c6781f"/>
+      <stop offset="1" stop-color="#89451b"/>
+    </linearGradient>
+
+    <!-- The two tall initials share the same spur across the left stroke. -->
+    <path id="a" fill-rule="evenodd" d="M7 134Q19 127 26 113L35 93 19 82H40L64 26 59 16 75 6 119 112Q124 124 136 129V132H86V129Q98 125 94 114L85 93H49L40 115Q36 127 49 130V133Q29 133 7 138ZM53 82H81L67 48Z"/>
+    <path id="x" d="M1 33H52V36Q41 39 47 48L62 70 76 49Q82 41 72 36V33H110V36Q99 39 91 49L69 79 96 115Q113 138 164 144Q105 154 82 134Q75 128 55 96L40 116Q36 123 47 126V129H9V126Q21 123 28 113L48 87 20 49Q13 39 1 36Z"/>
+    <path id="e" d="M0 33H67L83 30 84 60H81Q74 44 58 44H34V75H51Q63 75 67 63H70V98H67Q63 86 51 86H34V118H59Q76 118 88 99H91L84 129H0V126Q11 124 11 114V91L5 81 11 71V48Q11 39 0 36Z"/>
+    <path id="c" d="M94 32V66H91Q81 41 57 41C35 41 26 59 26 80C26 106 41 120 61 120Q83 120 96 99H99L94 124Q77 132 56 132C20 132 0 111 0 81C0 50 25 30 57 30C73 30 81 36 94 32Z"/>
+    <path id="r" fill-rule="evenodd" d="M0 33H51C79 33 91 44 91 60Q91 79 69 86L90 115Q109 139 161 144Q98 154 76 133Q69 126 49 92H35V114Q35 124 48 126V129H0V126Q11 124 11 114V48Q11 39 0 36ZM35 44V81H47Q67 81 67 62Q67 44 48 44Z"/>
+    <path id="amp" fill-rule="evenodd" d="M30 73C9 50 28 24 56 24C84 24 88 50 71 59Q65 62 56 62C73 51 66 33 54 33C36 33 30 57 51 72L50 76C15 81 10 122 45 122Q72 122 73 92C61 94 50 94 44 106C43 90 55 78 75 78C100 78 106 69 93 57C122 60 115 90 85 92C83 118 64 133 39 133C-7 133-9 86 30 73Z"/>
+    <g id="name">
+      <use href="#a"/>
+      <use href="#x" x="141"/>
+      <use href="#e" x="266"/>
+      <use href="#amp" x="382"/>
+      <use href="#a" x="498"/>
+      <use href="#c" x="637"/>
+      <use href="#r" x="750"/>
+      <use href="#e" x="863"/>
+    </g>
+    <!-- Chiselled edges. Light falls across the tops and left of the strokes. -->
+    <g id="a-cuts">
+      <path fill="url(#light)" d="M59 16 75 6 72 19 67 23ZM64 26 67 23 43 86 40 82ZM19 82H40L43 86H33ZM35 93 39 90 29 115Q23 126 12 132Q21 124 26 113ZM67 48 68 33 87 86 81 82ZM85 93 91 90 99 112Q103 126 88 128Q98 125 94 114Z"/>
+      <path fill="url(#shade)" d="M75 6 119 112Q124 124 136 129L114 123 72 19ZM68 33 67 48 53 82 47 86ZM19 82 33 86H87L91 90 85 93H49L39 90 35 93ZM49 93 40 115Q36 127 49 130L34 125 44 94ZM7 138 18 131 39 128 49 133ZM86 132 101 126 117 126 136 132Z"/>
+    </g>
+    <g id="x-cuts">
+      <path fill="url(#light)" d="M1 33H52L38 38H19ZM20 49 22 43 54 87 48 87ZM72 33H110L92 38H83ZM76 49 88 40 63 78 62 70ZM48 87H54L30 118 10 126Q21 123 28 113ZM69 79 94 112Q110 138 164 144Q115 143 92 117L65 79Z"/>
+      <path fill="url(#shade)" d="M52 36Q41 39 47 48L62 70 63 78 38 38ZM110 36Q99 39 91 49L69 79H65L94 40ZM55 96 54 87 81 124Q96 145 145 145Q98 149 82 134Q75 128 55 96ZM55 96 40 116Q36 123 47 126L33 122 54 87ZM9 129 24 124H34L47 129Z"/>
+    </g>
+    <g id="e-cuts">
+      <path fill="url(#light)" d="M0 33H67L83 30 77 39H15ZM11 48 16 41V74L5 81 11 71ZM5 81 16 88V121L0 126Q11 124 11 114V91ZM34 75H51Q63 75 67 63L62 79H28ZM34 118H59Q76 118 88 99L78 123H28Z"/>
+      <path fill="url(#shade)" d="M83 30 84 60 76 39ZM77 39 81 60Q74 44 58 44H34L28 39ZM28 39 34 44V75L28 79ZM28 83H62L67 98Q63 86 51 86H34V118L28 123ZM70 63V98L65 80ZM91 99 84 129 78 123ZM0 129 16 123H78L84 129Z"/>
+    </g>
+    <g id="c-cuts">
+      <path fill="url(#light)" d="M94 32 88 39C77 40 73 35 57 35C28 35 6 52 6 81Q6 109 26 125Q0 113 0 81C0 50 25 30 57 30C73 30 81 36 94 32ZM26 80C26 106 41 120 61 120Q83 120 96 99Q86 126 61 125C37 125 21 109 26 80Z"/>
+      <path fill="url(#shade)" d="M94 32V66L88 39ZM91 66Q81 41 57 41C35 41 26 59 26 80L21 84C17 49 37 36 57 36Q83 36 91 66ZM99 99 94 124Q77 132 56 132Q31 132 15 116Q31 128 56 127Q76 127 89 120Z"/>
+    </g>
+    <g id="r-cuts">
+      <path fill="url(#light)" d="M0 33H51Q85 33 90 52Q79 37 51 38H16ZM11 48 16 40V122L0 126Q11 124 11 114ZM35 81H47Q67 81 67 62L72 57Q75 86 48 86H29ZM69 86 90 115Q109 139 161 144Q111 143 87 119L63 85Z"/>
+      <path fill="url(#shade)" d="M29 38H48Q70 38 72 57L67 62Q67 44 48 44H35V81L29 86ZM91 60Q91 79 69 86L63 85Q87 75 85 52ZM29 86H51L49 92H35V114Q35 124 48 126L29 122ZM0 129 16 123H30L48 129ZM51 86 77 124Q92 143 139 145Q95 150 76 133Q69 126 49 92Z"/>
+    </g>
+    <g id="amp-cuts">
+      <path fill="url(#light)" d="M30 73C9 50 28 24 56 24Q73 24 80 38C58 14 9 40 36 74Q1 89 12 119C-5 104 7 81 30 73ZM19 102Q27 124 45 122Q72 122 73 92L77 88Q77 126 45 126Q21 126 19 102ZM44 106C43 90 55 78 75 78C100 78 106 69 93 57C117 71 98 82 75 82Q52 82 44 106Z"/>
+      <path fill="url(#shade)" d="M56 62Q79 54 79 37Q84 60 56 62ZM50 76C15 81 10 122 45 122C9 126 7 83 44 73ZM39 133C70 130 79 112 81 88Q105 86 111 73Q110 89 85 92C83 118 64 133 39 133ZM44 106Q53 88 77 88L73 92Q52 94 44 106Z"/>
+    </g>
+    <g id="facets">
+      <use href="#a-cuts"/>
+      <use href="#x-cuts" x="141"/>
+      <use href="#e-cuts" x="266"/>
+      <use href="#amp-cuts" x="382"/>
+      <use href="#a-cuts" x="498"/>
+      <use href="#c-cuts" x="637"/>
+      <use href="#r-cuts" x="750"/>
+      <use href="#e-cuts" x="863"/>
+    </g>
+  </defs>
+
+  <g stroke-miterlimit="2">
+    <use href="#name" transform="translate(0 4)" fill="#2c1006" stroke="#2c1006" stroke-width="9"/>
+    <use href="#name" fill="#44200c" stroke="#44200c" stroke-width="7"/>
+    <use href="#name" transform="translate(0 3)" fill="url(#bronze)" stroke="#6d3007" stroke-width="2.5"/>
+    <use href="#name" fill="url(#face)" stroke="url(#edge)" stroke-width="2.5"/>
+    <use href="#facets"/>
+  </g>
+</svg>

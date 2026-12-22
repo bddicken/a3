@@ -11,7 +11,6 @@ import { LEVELS, goalState } from './level-list.js';
 export { LEVELS };
 
 const TICK = '<svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.6l3.3 3.3L13 4.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const CREST = `<img class="crest" src="${import.meta.env.BASE_URL}emblem.svg" alt="">`; // the game's emblem (public/emblem.svg)
 // two sprays of leaves curving up round a star
 const LAUREL = '<svg class="laurel" viewBox="0 0 64 46" aria-hidden="true"><g fill="#f0c45a" stroke="#8a5a12" stroke-width=".7">' +
   [0, 1, 2, 3, 4, 5].map((i) => {
@@ -53,8 +52,10 @@ export function initCampaign({ world, level, menu, audio, onBegin, onKeepPlaying
     <div class="hang">
     <div class="chains" aria-hidden="true"><i></i><i></i></div>
     <div class="sign wood">
-      ${CREST}
-      <h1>Axe <i>&amp;</i> Acre</h1>
+      <h1 class="game-logo">
+        <img class="crest" src="${import.meta.env.BASE_URL}emblem.svg" width="1248" height="312" alt="">
+        <img class="wordmark" src="${import.meta.env.BASE_URL}wordmark.svg" width="964" height="164" alt="Axe &amp; Acre">
+      </h1>
       <div class="pages">
       <div class="page front">
       <div class="levels">${stones}</div>

@@ -2,7 +2,7 @@
 // passes stay in sync with the editor. Keep Unity package sources out of git.
 import fs from 'node:fs';
 import {spectrum} from './spectrum.mjs';
-import {spume} from './spume.mjs';
+import {spume,sand} from './spume.mjs';
 import {breakerScript} from './breaker.mjs';
 import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../Assets/Resources/Baked/',import.meta.url));
@@ -24,6 +24,7 @@ data=replace(data,sample,sample+`
 fs.writeFileSync(root+'Enamel.shader',shader);
 fs.writeFileSync(root+'Billows.bytes',spectrum());
 fs.writeFileSync(root+'Spume.bytes',spume());
+fs.writeFileSync(root+'Shingle.bytes',sand());
 fs.copyFileSync(new URL('./breaker.hlsl',import.meta.url),root+'Breaker.hlsl');
 fs.writeFileSync(new URL('../Assets/Scripts/Breaker.cs',import.meta.url),breakerScript());
 const src=fileURLToPath(new URL('../../public/textures/',import.meta.url));
@@ -42,7 +43,7 @@ const wind=replace(fs.readFileSync(input+modify,'utf8'),'#if defined(_VERTEX_DIS
         float2 offshore=abs(p-float2(112,-112));
         float live=1-smoothstep(147,227,max(offshore.x,offshore.y));
         float sea=input.color.r,d=input.color.b*16-4;
-        float freeWater=(.506*swell+.186*lap)*live*lerp(.173,1.0,sea)*lerp(.39,1.0,saturate(1.39*(1-input.color.g)));
+        float freeWater=(.506*swell+.186*lap)*live*lerp(.173,1.0,sea)*lerp(.39,1.0,saturate(AcreDepth(input.color)));
         // Miniature lake in Models has its own UVs and no coastline survey.
         if(input.color.a>.105 && d<11.66)
         {
@@ -131,7 +132,7 @@ data=replace(data,'surfaceData.baseColor *= input.color.rgb;',`surfaceData.baseC
         float3 absolute=GetAbsolutePositionWS(posInput.positionWS);
         if(input.color.a < .24)
         {
-            AcreWater(absolute, input.color.r, input.color.g, input.color.a>.105?input.texCoord0.xy:float2(12,0), V, _TimeParameters.x,
+            AcreWater(absolute, input.color.r, AcreDepth(input.color), input.color.a>.105?input.texCoord0.xy:float2(12,0), V, _TimeParameters.x,
                  surfaceData.baseColor,tideNormal,surfaceData.perceptualSmoothness,tideGlow);
         }
         else if(input.color.a > .26 && input.color.a < .45)
@@ -230,12 +231,32 @@ data=replace(data,'surfaceData.baseColor *= input.color.rgb;',`surfaceData.baseC
             float3 shade=lerp(surfaceData.baseColor,float3(.081,.124,.041),lichen);
             surfaceData.baseColor=lerp(shade,float3(.668,.748,.819)*(.842+.101*moss+.115*grain),cap);
             float soaked=0;
-            if(absolute.y<1.63){
+            if(absolute.y<2.92){
                 float4 coast=AcreCoastAt(absolute.xz);
                 float wet=1-smoothstep(.177,1.176,absolute.y+.34*(grain-.5)+.217*(moss-.5));
-                float spray=AcreBreak(absolute.xz,_TimeParameters.x,16*coast.r-4,coast.a).wash;
-                soaked=wet*(.684+.316*spray)*(1-smoothstep(2.73,3.95,4-16*coast.r));
+                AcreBreaker wave=AcreBreak(absolute.xz,_TimeParameters.x,16*coast.r-4,coast.a);
+                soaked=wet*(.684+.316*wave.wash)*(1-smoothstep(2.73,3.95,4-16*coast.r));
+                float contact=SAMPLE_TEXTURE2D_LOD(_AcreReef,sampler_LinearClamp,absolute.xz*float2(1,-1)/224,0).r;
+                // A streak of water climbs the stone with the thrown sheet.
+                // Draining channels catch light briefly, then leave wet rock.
+                float drain=0;
+                if(contact>.021 && wave.energy>.293){
+                    float groove=AcreNoise(absolute.xz*5.221+.116*absolute.y+.083*grain);
+                    float a=wave.age+.262*(groove-.5);
+                    float height=(1.27+.764*moss+.69*groove)*smoothstep(.293,.962,wave.energy);
+                    float climb=smoothstep(.039,.528,a);
+                    float fall=smoothstep(.437,1.674,a);
+                    float wall=smoothstep(.04,.617,contact)*(1-.744*up);
+                    float rim=height*climb*(1-fall);
+                    float sheen=climb*(1-smoothstep(1.157,3.3,a));
+                    soaked=max(soaked,wall*sheen*(1-smoothstep(height-.26,height+.231,absolute.y)));
+                    float stream=1-smoothstep(rim-.08,rim+.171,absolute.y);
+                    float slide=AcreNoise(absolute.xz*4.757+(.573*absolute.y-.337*rim+.489*fall));
+                    float streak=smoothstep(.29,.912,.53*slide+.539*groove+.171*grain);
+                    drain=wall*stream*streak*climb*(1-fall)*smoothstep(.293,.928,wave.energy);
+                }
                 surfaceData.baseColor*=lerp(float3(1,1,1),float3(.416,.521,.556),soaked);
+                surfaceData.baseColor=lerp(surfaceData.baseColor,float3(.55,.714,.709),.675*drain);
             }
             surfaceData.perceptualSmoothness=.263+.518*soaked;
         }

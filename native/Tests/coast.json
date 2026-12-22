@@ -1,0 +1,12 @@
+{
+  "fps": 60, "warmup": 15, "every": 133,
+  "takes": [
+    {"map":"town","name":"market","x":31,"z":31,"dist":33,"pitch":0.84,"yaw":0.13,"day":0.364,"zoom":4.5,"turn":0.118,"frames":134,"rate":1},
+    {"map":"town","name":"headland","x":57.1,"z":9.6,"dist":9.5,"pitch":0.46,"yaw":1.93,"day":0.364,"turn":0.21,"frames":134,"rate":1},
+    {"name":"wharf","map":"level7","x":25.66,"z":43.268,"dist":16.83,"pitch":0.59,"yaw":-0.32,"day":0.382,"lift":0.432,"rate":1,"turn":0.207,"dx":-1.15,"dz":-0.43,"zoom":-1.48,"tilt":-0.094,"frames":134},
+    {"name":"strand","map":"level7","x":13.67,"z":34.6,"dist":8.41,"pitch":1.383,"yaw":-0.479,"day":0.338,"lift":-0.16,"rate":1,"dx":0.611,"dz":0.125,"turn":0.094,"zoom":-0.62,"tilt":-0.164,"frames":134},
+    {"name":"breakers","map":"level14","x":42.931,"z":32.912,"dist":5.641,"yaw":1.104,"day":0.413,"lift":-0.108,"pitch":0.234,"frames":134,"rate":1,"turn":0.192,"dx":-0.049,"dz":-0.484,"zoom":-0.281},
+    {"name":"strait","map":"level14","x":34.205,"z":31.02,"dist":31,"pitch":0.778,"yaw":0.592,"day":0.433,"lift":0.3,"rate":1,"turn":0.32,"dx":0.486,"dz":0.751,"zoom":-5.5,"tilt":-0.041,"frames":134},
+    {"name":"channel","map":"level16","x":1.05,"z":-0.175,"dist":16.488,"pitch":0.554,"yaw":2.76,"day":0.376,"lift":1.279,"rate":1,"turn":-0.344,"tilt":-0.077,"zoom":1.713,"follow":"cutter","orders":[{"op":"move","ids":[14],"id":-1,"target":-1,"x":38,"z":31.5}],"frames":134}
+  ]
+}

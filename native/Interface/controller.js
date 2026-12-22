@@ -4,6 +4,7 @@ import {initUI} from '../../src/ui.js';
 import {initBattleUI} from '../../src/battle-ui.js';
 import {initCampaign,LEVELS} from '../../src/campaign.js';
 import {BUILDINGS,STATIONS} from '../../src/world.js';
+import {briefings,inspectBuilding,setupControls,setupMissions} from './panels.js';
 
 const $=id=>document.getElementById(id);
 const post=(op,args={})=>window.webkit.messageHandlers.acre.postMessage({op,...args});
@@ -64,21 +65,19 @@ function start(packet){
     setVolume(x){this.volume=x;post('volume',{x});}};
   try{localStorage.setItem('hv-stores',model.stores?'1':'0');}catch{}
   const speed=x=>post('speed',{x});
-  ui=initUI({world,audio,signal:listeners.signal,onTool:key=>post('tool',{key:key||''}),onSpeed:speed,
+  ui=initUI({world,audio,inspectBuilding,signal:listeners.signal,onTool:key=>post('tool',{key:key||''}),onSpeed:speed,
     onTime:x=>post('time',{x}),onUnitScale:x=>post('size',{x}),
     onGraphics:(key,amount)=>post('graphics',{key,amount}),onGraphicsAuto:()=>post('graphics',{key:'auto'})});
   $('stockbtn').addEventListener('click',()=>post('stores',{amount:+!$('stock').hidden}));
   $('time').value=model.day;$('uscale').value=model.size;
   if(world.battle)army=initBattleUI({world,view,audio,setSpeed:speed,level:scenario!=='battle',auto:scenario==='siege'});
-  const help=$('help');
-  const scroll=[...help.children].find(c=>/zoom/.test(c.textContent));
-  if(scroll)scroll.innerHTML='<kbd>Pinch</kbd> or two-finger scroll to zoom';
-  help.insertAdjacentHTML('beforeend','<div><kbd>+</kbd><kbd>−</kbd> zoom · <kbd>Home</kbd> reset</div><div><kbd>M</kbd> menu · <kbd>F1</kbd> hide UI</div>');
+  setupControls(world,model.menu);
   if(level||model.menu){
-    campaign=initCampaign({world,level:level||{...LEVELS[1]},menu:model.menu,audio,resumed:model.resumed,signal:listeners.signal,
+    campaign=initCampaign({world,level:level||{...LEVELS[1]},briefing:briefings[scenario],menu:model.menu,audio,resumed:model.resumed,signal:listeners.signal,
       saved:{...state.campaign,won:model.continued},status:L=>({won:model.wins.includes(L.id),saved:model.saves.includes(L.id)}),
       onBegin:()=>{body.remove('menu');post('resume');},onReset:()=>post('clear'),
       onRetry:()=>post('restart'),onKeepPlaying:()=>post('continue'),onGoto:(x,z)=>post('goto',{x,z})});
+    setupMissions();
     // WebKit freezes transitions at the first frame in an occluded window.
     // Let background screenshot runs reach the selected settings page.
     if(model.testing&&document.hidden)
@@ -88,12 +87,12 @@ function start(packet){
   $('in').onclick=()=>post('zoom',{x:.29});
   $('out').onclick=()=>post('zoom',{x:-.29});
   $('home').onclick=()=>post('home');
-  $('stylepanel').querySelector('.links').insertAdjacentHTML('afterbegin','<button class="btn-stone" id="restart">Restart map</button>');
+  $('stylepanel').querySelector('.links').insertAdjacentHTML('afterbegin','<button class="btn-stone" id="restart">Restart</button>');
   $('restart').onclick=()=>{
     const b=$('restart');
     if(b.armed)return post('restart');
-    b.armed=true;b.textContent='Confirm restart';
-    setTimeout(()=>{b.armed=false;b.textContent='Restart map';},3500);
+    b.armed=true;b.textContent='Restart map?';
+    setTimeout(()=>{b.armed=false;b.textContent='Restart';},3500);
   };
 }
 function regions(){
@@ -101,7 +100,7 @@ function regions(){
   document.body.classList.toggle('inspecting',!$('info').hidden);
   if(el&&!el.hidden)document.documentElement.style.setProperty('--goals-end',el.getBoundingClientRect().bottom+'px');
   const list=[];
-  for(const item of document.querySelectorAll('#menu:not([hidden]), #victory:not([hidden]), #goals, #gallery, #legend, #repertoire, #lens, #hud .panel, #stylepanel, #info, #hud .note, #bt-over, #bt-roster, #bt-orders, #bt-tools, #buildbar .items, #buildbar .tabs, #buildbar button, #dock button, #dock a')){
+  for(const item of document.querySelectorAll('#menu:not([hidden]), #victory:not([hidden]), #goals, #gallery, #legend, #repertoire, #model-help, #lens, #hud .panel, #stylepanel, #info, #hud .note, #bt-over, #bt-roster, #bt-orders, #bt-tools, #buildbar .items, #buildbar .tabs, #buildbar button, #dock button, #dock a')){
     const r=item.getBoundingClientRect();
     if(r.width&&r.height&&getComputedStyle(item).visibility!=='hidden')
       list.push([r.left,r.top,r.right,r.bottom]);
@@ -172,7 +171,7 @@ function gallery(){
   const row=({id,key,title,look,icon})=>`<button class="btn-stone" data-model="${key}" data-code="${id}" data-title="${title}" data-variant="${look}">
     <img alt="" width="36" height="36" src="Icons/${icon}.png"><span>${title}</span><small>${id}</small></button>`;
   const title=k=>k[0].toUpperCase()+k.slice(1);
-  host.innerHTML=`<button class="btn-stone" id="back">Back to game</button>
+  host.innerHTML=`<button class="btn-stone" id="back" title="Back (Esc)">Back</button>
     <div id="setting">
       <div role="group" aria-label="Background">
         <button class="btn-stone" data-stage="0">Hall</button>
@@ -186,7 +185,7 @@ function gallery(){
         <option value="">Nothing</option>${REGISTER.flatMap(g=>g.items).filter(r=>r.key.startsWith('goods:'))
           .map(r=>`<option value="${r.key.slice(6)}">${r.title}</option>`).join('')}
       </select></label>
-      <input id="seek" type="search" placeholder="Find a name or ID" aria-label="Search models" autocomplete="off" spellcheck="false">
+      <input id="seek" type="search" placeholder="Name or ID" aria-label="Search models" autocomplete="off" spellcheck="false">
     </div>
     <div id="register">`+REGISTER.map(group=>`<h2>${group.name}</h2>`+group.items.map(row).join('')).join('')+
     '<p id="noMatch" hidden>No matches</p></div>';
@@ -219,7 +218,7 @@ function gallery(){
     else return;
     e.preventDefault();e.stopPropagation();
   };
-  let button,look=0,pose='idle';
+  let button,look=0,pose='idle',helpOpen=false;
   const loads=$('cargo'),loaded=new Set(['idle','walk','take','putdown']);
   const grips=new Set(['sack','tote','haul','lift','restLog','restSack','restLoad','takeTimber','setTimber','takeSack','setSack']);
   loads.onchange=()=>{
@@ -253,7 +252,9 @@ function gallery(){
       '<button class="btn-stone" data-lens=".25" title="Zoom in">+</button>'+
       '<button class="btn-stone" id="recenter" title="Recenter (Home)" aria-label="Recenter">⌂</button>'+
       '<button class="btn-stone" id="freeze" title="Space">Pause</button>'+
-      '<button class="btn-stone" id="spin">Turntable</button><span>← → models · Drag to turn · Right-drag to pan · Pinch to zoom</span></div>'+
+      '<button class="btn-stone" id="spin">Turntable</button>'+
+      `<button class="btn-stone" id="model-keys" title="Controls" aria-label="Controls" aria-controls="model-help" aria-expanded="${helpOpen}">?</button></div>`+
+      `<div class="panel" id="model-help" ${helpOpen?'':'hidden'}>← → browse · Drag to turn · Right-drag to pan · Pinch to zoom</div>`+
       (clips.length?'<div id="poses">'+clips.map(k=>`<button class="btn-stone ${k===pose?'on':''}" data-pose="${k}">${verbs[k]||title(k)}</button>`).join('')+'</div>':'');
     post('model',{key,amount:look});
     updateGallery(current);
@@ -281,6 +282,11 @@ function gallery(){
     if(t.dataset.pose)perform(t.dataset.pose);
     if(t.dataset.lens)post('lens',{x:+t.dataset.lens});
     if(t.id==='recenter')post('recenter');
+    if(t.id==='model-keys'){
+      helpOpen=!helpOpen;
+      $('model-help').hidden=!helpOpen;
+      t.setAttribute('aria-expanded',String(helpOpen));
+    }
     if(t.id==='spin')post('spin',{amount:+!current.spin});
     if(t.id==='freeze'){
       post('freeze',{amount:+!current.frozen});

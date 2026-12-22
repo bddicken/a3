@@ -68,7 +68,63 @@ function hen(fur){
   });
   return {main:body,head,ear,foot};
 }
+// A little shore runner. Separate folded primaries can flick apart for
+// balance, and the black-tipped bill can reach the sand between its toes.
+function sandpiper(cap,mantle){
+  const breast='#fff4d8',white='#fff9ee',wingtip='#302839',bill='#241b1e';
+  const main=piece(cap,(g,ball)=>{
+    ball(breast,0,-.002,0,.062,{seg:16,rings:11,sz:1.68,sy:.963,rx:.153});
+    ball(mantle,0,.019,-.031,.055,{seg:13,rings:8,sz:1.878,sy:.777,rx:.142});
+    ball(breast,0,.028,.062,.046,{sy:1.361,sz:.939,rx:.332});
+    for(let i=-2;i<=2;i++){
+      const end=V(i*.016,.043-Math.abs(i)*.005,-.176+Math.abs(i)*.008);
+      g.mat('fur',Math.abs(i)===2?white:wingtip).rod(V(i*.009,.016,-.043),end,.017,.006,{seg:6});
+    }
+    for(const s of [-1,1]){
+      for(let i=0;i<6;i++)ball(i%3?mantle:cap,s*(.012+i*.005),-.007+i*.006,.098-i*.0029,.0038,
+        {sz:.645,sy:1.94,rz:-s*(.12+.061*i),rings:4,seg:6});
+    }
+  });
+  const head=piece(cap,(g,ball)=>{
+    ball(breast,0,0,.009,.048,{seg:14,rings:9,sz:1.126});
+    ball(cap,0,.017,.005,.0456,{seg:14,rings:8,sz:1.14,sy:.822});
+    for(const s of [-1,1]){
+      ball(wingtip,s*.036,.009,.015,.014,{sy:.738,sz:2.85,ry:-s*.16,rx:-.153});
+      ball(white,s*.033,.021,.018,.011,{sy:.614,sz:3.15,ry:-s*.212,rx:-.066});
+      ball('#e59a46',s*.044,.011,.026,.012);
+      ball('#101426',s*.048,.011,.027,.0111);
+      ball(white,s*.057,.016,.031,.0037,{rings:4,seg:6});
+      for(let j=0;j<3;j++)ball(j===2?butter:mantle,s*(.012+.007*j),.05-.002*j,-.011,.0038,
+        {sy:.936,sz:3.139,ry:s*(.13+.041*j),rx:-.29,seg:5,rings:4});
+    }
+    g.mat('fur','#cb6a31').rod(V(0,.004,.041),V(0,-.001,.08),.012,.006,{seg:7});
+    g.mat('fur',bill).rod(V(0,.001,.062),V(0,-.015,.125),.009,.0027,{seg:7});
+    g.mat('fur',wingtip).rod(V(0,-.005,.052),V(0,-.014,.119),.006,.002,{seg:6});
+  });
+  const wing=s=>piece(cap,(g,ball)=>{
+    ball(mantle,s*.006,0,-.031,.041,{sx:.526,sy:1.026,sz:2.091,rx:.081,ry:s*.17});
+    for(let j=0;j<5;j++){
+      const feather=(color,x,y,z,r,length)=>ball(color,s*x,y,z,r,
+        {sy:1.17,sx:.533,sz:length,rx:-.224+.113*j,ry:s*.278});
+      feather(j===0?white:j%2?'#2e2c3f':'#46414c',.009,.012*j-.023,-.085,.0127,4.81-.247*j);
+      feather(j===4?cap:butter,.017,.012*j-.022,-.037,.0145,2.811-.167*j);
+      feather(j%2?mantle:cap,.021,.012*j-.021,-.022,.0133,2.617-.141*j);
+      feather(butter,.026,.012*j-.022,-.029,.0046,1.47);
+      feather(j%2?'#ab6837':mantle,.024,.012*j-.022,-.003,.008,1.344);
+    }
+  });
+  const foot=piece(cap,(g,ball)=>{
+    const heel=V(0,-.087,.008);
+    g.mat('fur',oak).rod(V(0,0,0),V(0,-.034,-.012),.008,.0046,{seg:6});
+    g.mat('fur','#e88836').rod(V(0,-.034,-.012),heel,.0048,.0036,{seg:6});
+    ball(copper,0,-.034,-.012,.006);
+    for(let j=-1;j<=1;j++)g.mat('fur','#e58c39').rod(heel,V(j*.018,-.089,.033-Math.abs(j)*.005),.004,.0016,{seg:4});
+  });
+  return {main,head,foot,left:wing(-1),right:wing(1)};
+}
 export function animals(pack){
   pack('hare',hare(brown));pack('snowshoe',hare('#efdcb6'));
   pack('hen',hen('#fbdfa4'));pack('russet',hen('#b44722'));
+  pack('sandpiper',sandpiper('#b5572d','#795238'));
+  pack('sandpiperGrey',sandpiper('#aa896a','#625e63'));
 }

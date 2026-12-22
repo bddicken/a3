@@ -70,9 +70,11 @@ namespace Acre
             foreach(var e in sounds.Values)e.last=-100;
             lastSpeech=-100;duck=0;
         }
-        public void Enter(CameraStart camera,string scenario){
+        public void Enter(CameraStart camera,string scenario,Landscape shorelines){
             Silence();
             ear=camera;
+            surf=shorelines.Breakers;coastMap=shorelines.Coast;
+            listenAt=breakAt=time;openWater=0;
             buildings.Clear();fieldAt=time;birdAt=time+.84f;talkAt=time+1.377f;
             violence=0;standDown=0;outcome=-2;engaged=false;
             voyage=scenario is "level14" or "level15" or "level16";
@@ -123,6 +125,7 @@ namespace Acre
             "cannon"=>.327f, "splinter"=>.283f, "plume"=>.194f, "launch"=>.318f, "founder"=>.346f, "timbers"=>.117f, "canvas"=>.156f,
             "skirmish"=>.181f, "cheers"=>.231f, "roar"=>.368f, "hatch"=>.358f, "breath"=>.427f,
             "voice.yes"=>.208f, "fanfare"=>.198f, "bell"=>.178f, "click"=>.119f,
+            "rockbreak"=>.187f, "beachbreak"=>.169f,
             "crickets"=>.063f, "chirp"=>.133f, "gull"=>.121f, "owl"=>.139f,
             "toast"=>.149f, "haggling"=>.147f, "door"=>.091f, "anvil"=>.141f, "saw"=>.111f, "chatter"=>.172f, _=>.172f
         };

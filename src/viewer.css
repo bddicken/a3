@@ -25,8 +25,9 @@ kbd + kbd { margin-left: 2px; }
   mask: var(--mask-end-r) right 0 / 26px 256px repeat-y, linear-gradient(#000, #000) left / calc(100% - 25px) 100% no-repeat;
 }
 #side header { display: flex; align-items: center; gap: 10px; padding: 12px 18px 10px 14px; box-shadow: 0 1px 0 rgba(6, 2, 0, 0.55), 0 2px 0 rgba(255, 226, 170, 0.1); }
-.crest { width: 30px; height: 34px; flex: none; filter: drop-shadow(0 1px 1px rgba(6, 2, 0, 0.7)); }
-.brand { flex: 1; font: 700 19px/1.1 var(--display); color: var(--on-wood-strong); }
+#side .crest { width: 44px; height: auto; flex: none; margin: -2px -4px; filter: drop-shadow(0 1px 1px rgba(6, 2, 0, 0.7)); }
+.brand { flex: 1; }
+.brand img { display: block; width: 150px; }
 .brand span { display: block; font: 700 9.5px var(--ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--on-wood-soft); margin-top: 3px; }
 /* the way back: a stone */
 .back {

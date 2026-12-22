@@ -3,14 +3,12 @@
 import {fileURLToPath} from 'node:url';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {crc32,deflateSync} from 'node:zlib';
-import {execFileSync} from 'node:child_process';
 import {Euler,Quaternion,Vector3} from 'three';
 import {BUILDINGS,RES,SOLDIERS} from '../../src/world.js';
 import {HULLS} from '../../src/hulls.js';
 import {catalogue} from './register.mjs';
 const dir=fileURLToPath(new URL('../Assets/Resources/Baked/',import.meta.url));
 mkdirSync(dir+'Icons',{recursive:true});
-execFileSync('sips',['-s','format','png','-Z','256',fileURLToPath(new URL('../../public/emblem.svg',import.meta.url)),'--out',dir+'Icons/crest.png']);
 function png(name,size,rgba){
   function word(i){const b=Buffer.alloc(4);b.writeUInt32BE(i);return b;}
   function chunk(id,bytes){

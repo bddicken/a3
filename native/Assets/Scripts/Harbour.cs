@@ -19,6 +19,7 @@ namespace Acre
         }
         sealed class Baulk {
             public Transform t;
+            public Mesh wet;
             public Vector3 rest;
             public float due,start=-1;
             public bool down;
@@ -53,7 +54,8 @@ namespace Acre
                 var t=kit.Decor("dock_"+part,h.t,new Vector3(p.x0+w.sn*o,y,-p.z0-w.cs*o)-h.t.localPosition);
                 t.localRotation=turn;
                 t.gameObject.SetActive(false);
-                w.timbers.Add(new Baulk{t=t,rest=t.localPosition,due=due});
+                w.timbers.Add(new Baulk{t=t,rest=t.localPosition,due=due,
+                    wet=part=="piles"?t.GetComponent<MeshFilter>().sharedMesh:null});
                 return t;
             }
             int n=Mathf.CeilToInt(w.len);
@@ -72,9 +74,19 @@ namespace Acre
                 var slip=kit.Decor("dock_slipway",h.t,new Vector3(p.sx,w.ways+.05f,-p.sz)-h.t.localPosition);
                 slip.localRotation=turn;slip.localScale=new Vector3(1,w.ways+.47f,1);
                 slip.gameObject.SetActive(false);
-                w.timbers.Add(new Baulk{t=slip,rest=slip.localPosition,due=.6f});
+                w.timbers.Add(new Baulk{t=slip,rest=slip.localPosition,due=.6f,wet=slip.GetComponent<MeshFilter>().sharedMesh});
             }
             return w;
+        }
+        // Wait until the joiner has driven each pair of piles. Tracing the
+        // mesh also catches the angled braces and the slipway's lower rails.
+        public void ChartWharves(Reef reef){
+            foreach(var h in houses.Values){
+                if(h.wharf==null)continue;
+                foreach(var p in h.wharf.timbers)
+                    if(p.wet&&p.start<0&&p.t.gameObject.activeSelf)reef.Pile(p.wet,p.t.localToWorldMatrix);
+            }
+            reef.PublishTimbers();
         }
         void Waterside(House h,Entity e){
             h.aim=e.aim;

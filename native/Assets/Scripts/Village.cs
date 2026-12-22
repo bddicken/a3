@@ -151,7 +151,7 @@ namespace Acre
             valley=Workshop.Node(name,transform,Vector3.zero);valley.localScale=Vector3.one*Unit;
             sky.Climate(map,day);world=new Landscape(kit,valley,map);actors=new Actors(kit,valley,map){Size=desk.size,Sound=audioBus.Local};chalk=new Chalk(valley,map);
             cam=map.cam;goal=JsonUtility.FromJson<CameraStart>(JsonUtility.ToJson(cam));
-            audioBus.Enter(cam,scenario);
+            audioBus.Enter(cam,scenario,world);
             focusLift=0;frame=null;group=0;speed=1;elapsed=0;menu=stash=reset=continued=false;Cancel();
             saveAt=Time.unscaledTime+10;
             Step(0);
@@ -171,6 +171,7 @@ namespace Acre
             world.Tend(frame);
             study?.Mark(FrameStudy.Pass.Map);
             actors.Apply(frame,study);
+            actors.ChartWharves(world.Waterline);
             if(splitting){
                 foreach(var s in frame.squads)if(!old.squads.Any(o=>o.id==s.id))squads.Add(s.id);
                 splitting=false;

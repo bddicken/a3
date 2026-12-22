@@ -46,6 +46,13 @@ namespace Acre
             b.rise=b.energy*lerp(.218f*bore+.236f*b.wash,.255f*bore+.201f*crest,curl);
             b.rise=lerp(b.rise,.341f*b.wash*b.energy,run);
             b.rise-=sea*(.047f+.081f*trough+.041f*run*(1-b.wash));
+            // Break up the last metre of run-up as shallow rivulets meet the
+            // next sheet. Ease them away before the coarser open-water mesh.
+            if(abs(d)<1.84f){
+                float lip=sin(dot(p,float2(3.37f,1.92f))+.892f*t+.47f*sin(p.y*4.49f-t))
+                         +.72f*sin(dot(p,float2(-1.628f,4.236f))-.523f*t+.741f*sin(p.x*2.14f));
+                b.rise+=.024f*lip*b.energy*(.521f+.479f*b.wash)*(1-smoothstep(.497f,1.84f,abs(d)));
+            }
             return b;
         }
     }

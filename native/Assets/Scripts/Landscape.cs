@@ -39,6 +39,7 @@ namespace Acre
             public Workshop.Part p,far;
             public bool casts,hedge;
             public Matrix4x4[] poses;
+            public Bounds[] bounds;
             public Vector3 center;
         }
         public Landscape(Workshop kit, Transform parent,Map map) {
@@ -49,7 +50,7 @@ namespace Acre
 
             terrain=land.gameObject.AddComponent<MeshCollider>();terrain.sharedMesh=ground;
             Display(roads,"road","plan","soil","unknown");
-            Display(water,"sea").shadowCastingMode=ShadowCastingMode.Off;
+            seaMaterial=kit.Surface("sea");
             Sea();
             Shader.SetGlobalVector(Ship,Vector4.zero);
             for(int n=0;n<butterflies.GetLength(0);n++){
@@ -103,6 +104,24 @@ namespace Acre
             for(int i=0;i<3;i++)ground.SetTriangles(tris[i],i);
             ground.RecalculateNormals();ground.RecalculateTangents();
         }
+        // Discovery at sea must not remesh the streets and fields of
+        // a distant town. Also invalidate for changed adjacent road tiles,
+        // since even their hidden edges determine the paving directions.
+        readonly int[] paving=new int[4096],surveyed=new int[4096];
+        bool Repave(Land land){
+            Array.Clear(surveyed,0,surveyed.Length);
+            foreach(var f in land.fields){
+                int i=(int)f.z*64+(int)f.x;
+                if(land.Known(i))surveyed[i]=-1;
+            }
+            for(int i=0;i<surveyed.Length;i++)
+                if(land.road[i]!=0&&land.Known(i))surveyed[i]=land.road[i];
+            if(road!=null&&land.heights?.Length!=4225&&!Different(road,land.road)&&!Different(paving,surveyed))
+                return false;
+            Array.Copy(surveyed,paving,paving.Length);
+            road=land.road;
+            return true;
+        }
         void Paving(Land land) {
             var verts=new List<Vector3>();var uvs=new List<Vector2>();var colors=new List<Color32>();
             var faces=new List<int>[4];
@@ -121,22 +140,21 @@ namespace Acre
                     colors.Add(new Color(m,m,m,mat==0?.88f:1f));
                     if(a==3||b==3)continue;
                     int k=start+b*4+a;
-                    faces[mat].AddRange(new[]{k,k+1,k+4,k+1,k+5,k+4});
+                    var face=faces[mat];
+                    face.Add(k);face.Add(k+1);face.Add(k+4);
+                    face.Add(k+1);face.Add(k+5);face.Add(k+4);
                 }
             }
-            var fields=new HashSet<int>();
-            foreach(var f in land.fields) fields.Add((int)f.z*64+(int)f.x);
-            for(int i=0;i<4096;i++){
+            for(int i=0;i<paving.Length;i++){
+                if(paving[i]==0)continue;
                 int x=i%64,z=i/64;
-                if(!land.Known(i))continue;
-                if(land.road[i]!=0)Patch(x,z,land.road[i]==1?1:0,.019f,land.road[i]==1?.07f:.002f);
-                else if(fields.Contains(i))Patch(x,z,2,.018f,.005f);
-
+                if(paving[i]==-1)Patch(x,z,2,.018f,.005f);
+                else if(paving[i]==1)Patch(x,z,1,.019f,.07f);
+                else Patch(x,z,0,.019f,.002f);
             }
             roads.Clear();roads.SetVertices(verts);roads.SetUVs(0,uvs);roads.SetColors(colors);roads.subMeshCount=faces.Length;
             for(int i=0;i<faces.Length;i++)roads.SetTriangles(faces[i],i);
             if(verts.Count>0){roads.RecalculateNormals();roads.RecalculateTangents();}
-            road=land.road;
         }
         static bool Different(int[] a,int[] b) {
             if(a==null||a.Length!=b.Length)return true;
@@ -151,14 +169,17 @@ namespace Acre
                 else exploration.Discover(land.seen);
                 known=land.seen;
             }
-            bool changed=discovered||Different(road,land.road)||lastCount!=buildings.Length||lastFields!=land.fields.Length||lastRubble!=land.rubble.Length;
             if(land.heights?.Length==4225&&road!=null) {
                 bool regrade=ChangesCoast(land.heights);
                 map.heights=land.heights;
+                Array.Clear(pastures,0,pastures.Length);
                 Ground();if(regrade)Sea();
-                terrain.sharedMesh=ground;changed=true;
+                terrain.sharedMesh=ground;
             }
-            if(changed){Paving(land);lastCount=buildings.Length;lastFields=land.fields.Length;lastRubble=land.rubble.Length;}
+            bool repave=Repave(land);
+            if(repave)Paving(land);
+            bool changed=discovered||repave||lastCount!=buildings.Length||lastFields!=land.fields.Length||lastRubble!=land.rubble.Length;
+            lastCount=buildings.Length;lastFields=land.fields.Length;lastRubble=land.rubble.Length;
             bool Visible(float x,float z)=>land.Known(Mathf.Clamp((int)z,0,63)*64+Mathf.Clamp((int)x,0,63));
             alive.Clear();
             foreach(var e in land.trees) {
@@ -242,25 +263,57 @@ namespace Acre
             for(int i=0;i<3;i++){
                 AddBatches("curb"+i,curbs[i]);Hedgerow("shrub"+i,bushes[i]);
             }
-            // Stable scatter per cell, independent of roads laid elsewhere.
-            string[] kinds={"pasture","oats","poppies","clover"};
+            Grass(land,used);
+        }
+
+        // A ship revealing a few new tiles used to re-sow every meadow.
+        // Each 8 by 8 patch needs just one bit per tile to identify the
+        // exact set of clear, explored places. Keep the same seeded order
+        // when reusing it, including the flowers that butterflies visit.
+        sealed class Pasture {
+            public ulong clear;
+            public readonly List<Batch> plants=new List<Batch>(4);
+            public readonly List<Vector3> blooms=new List<Vector3>();
+        }
+        readonly Pasture[] pastures=new Pasture[64];
+        static readonly string[] Grasses={"pasture","oats","poppies","clover"};
+        void Grass(Land land,bool[] used){
+            var transform=root.localToWorldMatrix;
             for(int z=0;z<64;z+=8)for(int x=0;x<64;x+=8){
+                int slot=z+x/8;
+                ulong clear=0;
+                for(int dz=0;dz<8;dz++)for(int dx=0;dx<8;dx++){
+                    int cell=(z+dz)*64+x+dx;
+                    if(!used[cell]&&land.Known(cell)&&land.road[cell]==0&&map.ground[cell]<2)
+                        clear|=1ul<<(8*dz+dx);
+                }
+                if(clear==0)continue;
+                var patch=pastures[slot];
+                if(patch!=null&&patch.clear==clear){
+                    batches.AddRange(patch.plants);flowers.AddRange(patch.blooms);
+                    continue;
+                }
+                pastures[slot]=patch=new Pasture{clear=clear};
                 var groups=new List<Matrix4x4>[4];
                 for(int i=0;i<4;i++)groups[i]=new List<Matrix4x4>();
-                random=new System.Random(7331+x+z*73);
+                var random=new System.Random(7331+x+z*73);
+                float Next()=>(float)random.NextDouble();
                 for(int n=0;n<960;n++){
-                    float tx=x+8*Next(),tz=z+8*Next(),seed=Next(),turn=360*Next(),size=Next();
-                    int i=Mathf.Min(63,(int)tz)*64+Mathf.Min(63,(int)tx);
-                    if(used[i]||!land.Known(i)||land.road[i]!=0||map.ground[i]>=2||map.Height(tx,tz)<.04f)continue;
+                    float tx=Mathf.Min(x+7.99999f,x+8*Next()),tz=Mathf.Min(z+7.99999f,z+8*Next());
+                    float seed=Next(),turn=360*Next(),size=Next();
+                    if((clear&(1ul<<(8*((int)tz-z)+(int)tx-x)))==0)continue;
+                    int i=(int)tz*64+(int)tx;
+                    var foot=map.At(tx,tz);
+                    if(foot.y<.04f)continue;
                     // Leave the wave run-up clear. Sheltered banks still
                     // support meadow grass right down to the rushes.
                     float dune=1;
-                    if(map.Height(tx,tz)<.316f){
+                    if(foot.y<.316f){
                         int at=SurfField.Index(tx,tz);
-                        float spray=coast.Exposure(tx,tz);
+                        float spray=coast.Atlas[at].a/255f;
                         float grain=Mathf.PerlinNoise(tx*1.41f,tz*1.41f);
                         float line=.135f+spray*.143f+.112f*(grain-.5f);
-                        dune=Smooth(line-.086f,line+.105f,map.Height(tx,tz));
+                        dune=Smooth(line-.086f,line+.105f,foot.y);
                         dune=Mathf.Max(dune,Smooth(2.56f,3.96f,-coast.Distance[at]));
                         if(dune<.107f+seed*.376f)continue;
                     }
@@ -272,11 +325,12 @@ namespace Acre
                     float height=(.43f+1.13f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.22f,.82f,lush)))*(.72f+.54f*size);
                     height*=.227f+.773f*dune;
                     var scale=new Vector3(.78f+size*.51f,height,.82f+size*.44f);
-                    if(kind>=2)flowers.Add(map.At(tx,tz,height*.29f));
-                    groups[kind].Add(root.localToWorldMatrix*Matrix4x4.TRS(map.At(tx,tz),Quaternion.Euler(0,turn,0),scale));
+                    if(kind>=2)patch.blooms.Add(foot+Vector3.up*(height*.29f));
+                    groups[kind].Add(transform*Matrix4x4.TRS(foot,Quaternion.Euler(0,turn,0),scale));
                 }
-                for(int j=0;j<4;j++)if(groups[j].Count>0)batches.Add(new Batch{center=map.At(x+4,z+4),
-                    p=kit.Read(kinds[j]).parts["main"],far=kit.Read(kinds[j]+"_far").parts["main"],poses=groups[j].ToArray()});
+                for(int j=0;j<4;j++)if(groups[j].Count>0)patch.plants.Add(new Batch{center=map.At(x+4,z+4),
+                    p=kit.Read(Grasses[j]).parts["main"],far=kit.Read(Grasses[j]+"_far").parts["main"],poses=groups[j].ToArray()});
+                batches.AddRange(patch.plants);flowers.AddRange(patch.blooms);
             }
         }
         // Use nearby wildflowers as deterministic landing spots. Avoid putting
@@ -335,8 +389,37 @@ namespace Acre
                 birds[i,2].localRotation=Quaternion.Euler(0,0,stroke);
             }
         }
+        // A single bank of shells can stretch from one end of the island
+        // to the other. Test these scattered props independently and share
+        // one compact buffer across their materials and draw calls.
+        readonly Matrix4x4[] inView=new Matrix4x4[511];
+        public int Placed {get;private set;}
+        public int Submitted {get;private set;}
         void AddBatches(string name,List<Matrix4x4> poses,bool casts=false){
-            for(int i=0;i<poses.Count;i+=512)batches.Add(new Batch{p=kit.Read(name).parts["main"],casts=casts,poses=poses.GetRange(i,Math.Min(512,poses.Count-i)).ToArray()});
+            if(poses.Count==0)return;
+            var part=kit.Read(name).parts["main"];
+            var local=part.mesh.bounds;
+            for(int i=0;i<poses.Count;i+=inView.Length){
+                int n=Math.Min(inView.Length,poses.Count-i);
+                var b=new Batch{p=part,casts=casts,poses=new Matrix4x4[n],bounds=new Bounds[n]};
+                poses.CopyTo(i,b.poses,0,n);
+                for(int k=0;k<n;k++){
+                    b.bounds[k]=SceneryBounds.Place(local,b.poses[k]);
+                    b.bounds[k].Expand(.46f); // wind displacement and screen-edge filter
+                }
+                batches.Add(b);
+            }
+        }
+        int Collect(Batch b,Vector3 shadow){
+            int count=0;
+            for(int i=0;i<b.poses.Length;i++){
+                var box=b.bounds[i];
+                if(b.casts)box=SceneryBounds.IncludeShadow(box,shadow);
+                if(GeometryUtility.TestPlanesAABB(frustum,box))inView[count++]=b.poses[i];
+            }
+            Placed+=b.poses.Length;
+            Submitted+=count;
+            return count;
         }
         // Keep leaf veins and folded petals for the streets near the camera.
         // Group the taller hedges separately from the meadow so reducing grass
@@ -358,12 +441,13 @@ namespace Acre
         }
         public void Draw(Vector3 eye,float time,Camera view,bool rich,int detail,float focus) {
             GeometryUtility.CalculateFrustumPlanes(view,frustum);
-            DrawCountry(view,detail);LampLight();
+            DrawSea();DrawCountry(view,detail);LampLight();
             if(particles)particles.enabled=detail>=3;
-            if(sprayRenderer)sprayRenderer.enabled=detail>=2;
+            DrawSpray(view,detail);
             Reap(eye,rich);
             Pollinators(eye,time,detail,view.transform.forward);
             Critters(eye,time,detail);
+            Waders(eye,detail);
             Gulls(time);
             foreach(var p in props){
                 var e=map.props[p.Key];
@@ -376,6 +460,10 @@ namespace Acre
                     Shader.SetGlobalVector(Ship,new Vector4(pos.x,pos.z,Mathf.Cos(e.rot),Mathf.Sin(e.rot)));
                 }
             }
+            var light=RenderSettings.sun;
+            var shadow=light&&light.shadows!=LightShadows.None?light.transform.forward:Vector3.zero;
+            shadow/=Mathf.Max(.1f,-shadow.y);
+            Placed=Submitted=0;
             foreach(var b in batches) {
                 if(b.center!=Vector3.zero){
                     if((eye-b.center).sqrMagnitude>12544)continue;
@@ -387,10 +475,17 @@ namespace Acre
                 float amount=b.far==null?1:Mathf.Lerp(rich?1:.7f,rich?.43f:.24f,Mathf.InverseLerp(1156,5500,distance));
                 if(b.hedge)amount=1;
                 else if(b.far!=null){if(detail==1)continue;amount*=detail==2?.43f:detail==3?.65f:1;}
+                var poses=b.poses;
+                int count=Mathf.CeilToInt(poses.Length*amount);
+                if(b.bounds!=null){
+                    count=Collect(b,shadow);
+                    if(count==0)continue;
+                    poses=inView;
+                }
                 for(int slot=0;slot<part.materials.Length;slot++){
                     var rp=new RenderParams(part.materials[slot]){
                         shadowCastingMode=b.casts||b.hedge&&distance<361&&rich?ShadowCastingMode.On:ShadowCastingMode.Off,receiveShadows=true};
-                    Graphics.RenderMeshInstanced(rp,part.mesh,slot,b.poses,Mathf.CeilToInt(b.poses.Length*amount));
+                    Graphics.RenderMeshInstanced(rp,part.mesh,slot,poses,count);
                 }
             }
             bool switchLOD=(waterFrame++%3)==0;

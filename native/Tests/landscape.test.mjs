@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {spectrum} from '../Pipeline/spectrum.mjs';
-import {spume} from '../Pipeline/spume.mjs';
+import {spume,sand} from '../Pipeline/spume.mjs';
 import {TREE_VARIANTS} from '../../src/nature.js';
 
 const asset=name=>readFileSync(new URL('../Assets/Resources/Baked/'+name+'.bytes',import.meta.url));
@@ -86,9 +86,10 @@ test('the baked wave slopes and crests agree with the wrapped height field',()=>
   for(const {a,b,cross} of metric)assert.ok(cross/Math.sqrt(a*b)>.98);
 });
 
-test('the four foam fields are reproducible and join continuously on both axes',()=>{
-  const n=512,bytes=asset('Spume');
-  assert.deepEqual(bytes,spume(n));
+for(const [name,make] of [['Spume',spume],['Shingle',sand]])
+test(name+' maps are reproducible and join continuously on both axes',()=>{
+  const n=512,bytes=asset(name);
+  assert.deepEqual(bytes,make(n));
   const at=(x,z,c)=>bytes[4*(z*n+x)+c];
   for(let c=0;c<4;c++){
     let interior=0,across=0,along=0;
@@ -99,5 +100,49 @@ test('the four foam fields are reproducible and join continuously on both axes',
     }
     const typical=interior/(n-1);
     assert.ok(typical>n&&across<1.32*typical&&along<1.32*typical);
+  }
+});
+
+test('foam, wave-driven hulls and surf audio share the same clock',async()=>{
+  const {breakerScript}=await import('../Pipeline/breaker.mjs');
+  const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
+  const master=read('Pipeline/breaker.hlsl');
+  assert.equal(read('Assets/Resources/Baked/Breaker.hlsl'),master);
+  assert.ok(read('Assets/Resources/Baked/Enamel.hlsl').includes(master));
+  assert.equal(read('Assets/Scripts/Breaker.cs'),breakerScript());
+});
+
+test('the tide line has solid skerries, driftwood, shells and flowering dune grass',()=>{
+  for(const [name,count,minHeight] of [['skerry',4,.24],['shelf',4,.65],['wrack',3,.111],['strand',4,.018],['marram',3,.103]]){
+    for(let i=0;i<count;i++){
+      const {min,max}=bounds(name+i);
+      assert.ok(max[1]-min[1]>=minHeight,name+i);
+      assert.ok(max[0]-min[0]<=1.65,name+i);
+    }
+  }
+});
+
+test('beach stones keep rounded normals across their paint and texture seams',()=>{
+  for(const name of ['pebbles0','pebbles1','pebbles2']){
+    const data=asset(name);
+    let offset=data.readUInt32LE(0)+4;
+    const {entries}=JSON.parse(data.toString('utf8',4,offset));
+    const vectors=new Map();
+    let shared=0;
+    for(const part of entries){
+      if(part.key==='flint'){
+        for(let i=0;i<part.count;i++){
+          const at=offset+i*32;
+          const point=data.toString('hex',at,at+12);
+          const n=[12,16,20].map(k=>data.readFloatLE(at+k));
+          assert.ok(Math.abs(Math.hypot(...n)-1)<.001,`${name} normal ${i}`);
+          const other=vectors.get(point);
+          if(other&&other.reduce((sum,v,k)=>sum+v*n[k],0)>.982)shared++;
+          vectors.set(point,n);
+        }
+      }
+      offset+=part.count*36+(part.indices||0)*4;
+    }
+    assert.ok(shared>vectors.size&&vectors.size>100,name);
   }
 });

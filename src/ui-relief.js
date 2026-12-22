@@ -550,8 +550,9 @@ export function dressSign(sign, { ropeAt = 0, seed = 7, scale = 1 } = {}) {
     if (mine !== job || !sign.isConnected || !w || !h) return;
     const jobs = [];
     F = K * scale; // (everything from here to the end of the drawing is done in one go)
-    const title = sign.querySelector('h1');
-    if (fresh(sign, `${w}x${h}|${title?.textContent}`)) {
+    // Only text headings are cut into the wood. The campaign logo is already gilded.
+    const title = sign.querySelector('h1')?.textContent.trim();
+    if (fresh(sign, `${w}x${h}|${title}`)) {
       const cut = title && lettering(sign, (p) => !!p.closest('h1'));
       jobs.push(put(sign, board(wood, w, h, seed, ropeAt ? [[ropeAt, 11 * scale], [w - ropeAt, 11 * scale]] : [], cut), cut ? ['real', 'cut'] : ['real']));
     }

@@ -34,7 +34,6 @@ img.bpic, img.rpic, img.upic { display: block; object-fit: contain; }
 #top { position: absolute; top: var(--gap); left: var(--gap); right: var(--gap); display: flex; align-items: flex-start; justify-content: space-between; gap: var(--gap); }
 /* one board, as tall as the stores need */
 #topbar { position: relative; display: flex; align-items: flex-start; gap: 0 8px; min-height: 40px; padding: 0 22px; min-width: 0; }
-.crest { width: 26px; height: 30px; filter: drop-shadow(0 1px 1px rgba(10, 4, 0, 0.6)); }
 
 /* the chest that the stores come out of and go back into: drawn straight on the board, shut or open (.on). While
    they are put away the board is cut down to the chest: no more wood than its two sawn ends */

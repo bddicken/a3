@@ -33,7 +33,8 @@ Shader "Acre/SeaSpray" {
                 float3 world=GetAbsolutePositionWS(base);
                 float dist=length(TransformWorldToView(base));
                 if(dist>108)return o;
-                float2 outward=v.coast.xy;
+                float force=max(.1,length(v.coast.xy));
+                float2 outward=v.coast.xy/force;
                 float rock=step(0,v.coast.w);
                 bool mist=v.seed.w<.173;
                 bool fan=v.seed.w>.173&&v.seed.w<.651;
@@ -43,8 +44,8 @@ Shader "Acre/SeaSpray" {
                 // that hits a ledge springs back offshore in a tall fan.
                 float strength=smoothstep(.279,.904,wave.energy);
                 float rise=wave.age+.081-v.seed.x*(.154+.157*rock);
-                float speed=(.892+v.seed.y*(1.39+3.66*rock))*(.62+.588*strength);
-                float life=mist?.535+.498*rock:fan?.77+.153*v.seed.z:2*speed/9.81;
+                float speed=(.892+v.seed.y*(1.39+3.66*rock))*(.62+.588*strength)*sqrt(force);
+                float life=mist?.535+.498*rock:fan?(.829+.203*v.seed.z)*sqrt(force):2*speed/9.81;
                 float u=rise/life;
                 if(strength<.022||u<=0||u>=1)return o;
                 float4 tile=SAMPLE_TEXTURE2D_LOD(_AcreSurvey,sampler_AcreSurvey,float2(v.pos.x,-v.pos.z)/64,0);
@@ -52,7 +53,7 @@ Shader "Acre/SeaSpray" {
                 float2 sideways=float2(-outward.y,outward.x);
                 float2 velocity=outward*lerp(-1.16,.457+.834*v.seed.x,rock);
                 velocity+=sideways*(v.seed.z-.5)*(.964+1.768*rock);
-                float h=mist?(.36+rock*.356)*u*(1.62-.62*u):rise*(speed-4.905*rise);
+                float h=mist?(.36+rock*.356)*force*u*(1.62-.62*u):rise*(speed-4.905*rise);
                 float3 p=base;
                 p.xz+=rise*velocity+rise*rise*float2(.367,.105);
                 p.y+=max(.016,wave.rise)+h;
@@ -64,11 +65,11 @@ Shader "Acre/SeaSpray" {
                     // A thin torn curtain rises from the moving foot of
                     // the rock, rolls back and folds under the next swell.
                     float f=offset.y*.5+.5;
-                    float height=(.77+.81*v.seed.y)*sin(3.141593*pow(u,.814))*strength;
+                    float height=(.874+1.135*v.seed.y)*sin(3.141593*pow(saturate(u),.804))*strength*force;
                     p=base;
-                    p.y+=max(.007,wave.rise)+height*f-.084;
-                    p.xz+=outward*(.069+.39*f*f*height)+sideways*(v.seed.z-.5)*f*.34;
-                    width=(.227+.384*v.seed.y)*(.741+.67*f);
+                    p.y+=max(.007,wave.rise)+height*f*(1-.278*f*f*u)-.084;
+                    p.xz+=outward*(.069+(.178+.44*u)*f*f*height)+sideways*(v.seed.z-.5)*f*.494;
+                    width=(.261+.326*v.seed.y)*(.861+.51*f)*sqrt(force);
                     offset.y=0;
                 }else if(!mist){
                     float3 flight=float3(velocity.x,speed-9.81*rise,velocity.y);

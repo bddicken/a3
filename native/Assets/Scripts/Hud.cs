@@ -266,7 +266,7 @@ namespace Acre
             float x=W*.5f-453,y=H*.5f-330;
             Panel(new Rect(x,y,906,660));
             Icon(new Rect(x+24,y+13,68,68),"crest");
-            Label(new Rect(x+100,y+16,595,61),"Axe & Acre",39,Brass,true);
+            Icon(new Rect(x+100,y+16,340,61),"wordmark");
             string brief=null;
             if(Button(new Rect(x+495,y+29,209,40),clearCampaign?"Confirm clear all saves":"Clear campaign saves",clearCampaign)){
                 if(clearCampaign)ClearCampaign();

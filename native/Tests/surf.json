@@ -1,0 +1,8 @@
+{
+  "fps": 30, "warmup": 18, "every": 5, "audio": true, "dry": true,
+  "takes": [
+    {"map":"level7", "name":"beach", "frames":390, "x":13.67, "z":34.6, "dist":8.41, "pitch":1.383, "yaw":-0.479, "lift":-0.16, "day":0.338},
+    {"map":"town", "name":"pond", "frames":240, "x":51, "z":14, "dist":7.8, "pitch":1.39, "yaw":0.12, "lift":0.041, "day":0.339},
+    {"map":"level14", "name":"rock", "frames":330, "x":42.83, "z":32.88, "dist":4.36, "pitch":0.28, "yaw":1.162, "lift":-0.221, "day":0.406}
+  ]
+}

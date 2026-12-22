@@ -9,6 +9,7 @@ import {decode,wav,Hz} from './wave.mjs';
 import {contacts} from './contacts.mjs';
 import {score} from './score.mjs';
 import {effects,weather} from './foley.mjs';
+import {surf} from './surf.mjs';
 import {bowWave,seafaring} from './seafaring.mjs';
 
 const work=mkdtempSync(join(tmpdir(),'acre-'));
@@ -42,6 +43,8 @@ function recordings(){
   }
   effects(library,add);
   contacts(work,library,add);
+  for(const rock of [false,true])for(let take=0;take<4;take++)
+    add(rock?'rockbreak':'beachbreak',surf(rock,take),[.931,1.083]);
   seafaring(library,add);
   for(const {takes} of Object.values(clips)){
     const average=takes.reduce((sum,t)=>sum+t.gain,0)/takes.length;

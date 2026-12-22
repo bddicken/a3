@@ -79,7 +79,7 @@ body.menu .liblink.menu { display: none; }
    gilded, the lettering in the page is only there to be read out */
 .sign.real { background-size: 100% 100%; background-repeat: no-repeat; filter: drop-shadow(0 2px 1px rgba(8, 3, 0, 0.6)) drop-shadow(0 10px 14px rgba(8, 3, 0, 0.45)); }
 .sign.real::before { content: none; }
-.sign.real.cut h1, .sign.real.cut h1 i { color: transparent; text-shadow: none; }
+.sign.real.cut h1 { color: transparent; text-shadow: none; }
 /* its buttons become blocks of cut stone standing a little proud of the wood, their labels engraved */
 .sign .btn-stone { --ink: #2b2620; }
 .sign .btn-stone.real {
@@ -90,15 +90,12 @@ body.menu .liblink.menu { display: none; }
 .sign .btn-stone.real:active { box-shadow: none; filter: brightness(0.93) drop-shadow(0 1px 1px rgba(6, 2, 0, 0.7)); }
 
 .sign { position: relative; text-align: center; }
-#menu .sign { padding: 28px 42px 32px; }
-#menu .crest { display: block; width: 84px; height: 94px; margin: 0 auto; filter: drop-shadow(0 3px 3px rgba(6, 2, 0, 0.7)); }
-.sign h1 {
+#menu .sign { padding: 16px 42px 32px; }
+#menu .game-logo { width: min(100%, 470px); margin: 0 auto 10px; }
+.sign h1:not(.game-logo) {
   margin: 4px 0 16px; font: 700 46px/1 var(--serif, Georgia, serif); letter-spacing: 0.01em; color: #ffe2a0;
   text-shadow: 0 -1px 1px rgba(6, 2, 0, 0.9), 0 2px 3px rgba(6, 2, 0, 0.8);
 }
-/* the ampersand in "Axe & Acre": a lighter italic between the two words */
-#menu .sign h1 { white-space: nowrap; font-size: 58px; margin: 6px 0 20px; }
-#menu .sign h1 i { font-weight: 400; font-size: 0.82em; color: #e9c98a; margin: 0 -0.13em; } /* (drawn in: a word space either side of it is too wide at this size) */
 /* one stone for each level of the game */
 .sign .begin { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; text-align: left; text-decoration: none; box-sizing: border-box; cursor: pointer; }
 .sign .begin + .begin { margin-top: 7px; }
@@ -214,8 +211,7 @@ small.n4 i { transform: scale(0.72); }
 @media (max-height: 680px) { #menu { overflow-y: auto; } }
 @media (max-height: 800px) {
   #menu .hang { margin-top: 26px; }
-  #menu .crest { width: 60px; height: 67px; }
-  #menu .sign h1 { font-size: 46px; margin: 2px 0 12px; }
+  #menu .game-logo { width: min(100%, 342px); margin-bottom: 8px; }
   #menu .levels { gap: 5px 10px; }
   #menu .levels .begin, #menu .levels .begin + .begin { padding: 6px 10px; }
 }

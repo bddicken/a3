@@ -100,11 +100,15 @@ namespace Acre
             if(time>=fieldAt){
                 fieldAt=time+.24f;
                 int village=0;
-                float coast=0;
+                float coast=0;openWater=0;
                 for(int dz=-6;dz<=6;dz+=2)for(int dx=-6;dx<=6;dx+=2){
                     float x=ear.tx+dx,z=ear.tz+dz;
                     if(x<0||z<0||x>=64||z>=64||!land.Known((int)z*64+(int)x))continue;
-                    if(map.Height(x,z)<.014f)coast=Mathf.Max(coast,1-(dx*dx+dz*dz)/43f);
+                    if(map.Height(x,z)<.014f){
+                        float near=1-(dx*dx+dz*dz)/43f;
+                        coast=Mathf.Max(coast,near);
+                        openWater=Mathf.Max(openWater,near*coastMap.Exposure(x,z));
+                    }
                 }
                 shore=coast;
                 if(!enabled)return;
@@ -150,7 +154,9 @@ namespace Acre
             }
             if(!enabled)return;
             float close=Mathf.InverseLerp(50,6,ear.dist);
-            sea.volume=Approach(sea.volume,shore*(.089f+.13f*close),.918f,dt);
+            HearSurf(land);
+            float seaGain=(.259f*shore+.741f*openWater)*(.075f+.074f*close);
+            sea.volume=Approach(sea.volume,seaGain,.912f,dt);
             float breeze=.77f+.23f*Mathf.Sin(.361f*time);
             wind.volume=Approach(wind.volume,breeze*(following?.189f:.073f+close*.04f),1.54f,dt);
             wash.volume=Approach(wash.volume,wake*(.071f+.193f*close),1.12f,dt);

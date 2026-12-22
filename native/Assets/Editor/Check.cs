@@ -79,10 +79,71 @@ namespace Acre.Editor
             Require(detail.Current==(5,4,4,3)&&Play(3,24)==0,"fresh mission starts at full detail");
         }
         static void CheckSurf(){
+            var shape=new Bounds(new Vector3(1,.4f,-.3f),new Vector3(3,.25f,1));
+            var tilted=Matrix4x4.TRS(new Vector3(18,.4f,-30),Quaternion.Euler(59,-77,-32),new Vector3(2,1,.8f));
+            var bounds=SceneryBounds.Place(shape,tilted);
+            var shadow=SceneryBounds.IncludeShadow(bounds,new Vector3(3,-1,2));
+            bounds.Expand(.0001f);
+            for(int i=0;i<8;i++){
+                var corner=shape.center+Vector3.Scale(shape.extents,new Vector3((i&1)*2-1,(i&2)-1,(i&4)/2-1));
+                var v=tilted.MultiplyPoint3x4(corner);
+                Require(bounds.Contains(v)&&shadow.Contains(v),"a tilted rock stays in its draw bounds");
+                if(v.y>=0)Require(shadow.Contains(v+new Vector3(3,-1,2)*v.y),"off-camera shadow reaches the water");
+            }
             var left=new Vector3(-1,-1,0);var right=new Vector3(1,-1,0);var summit=new Vector3(0,1,0);
             Require(Reef.Cut(left,summit,right,out var p,out var q)&&Mathf.Abs(p.y-.051f)<.00001f&&
                 Mathf.Abs(p.x+q.x)<.00001f&&p.x<-.47f,"rock profile across sea level");
             Require(!Reef.Cut(left,right,Vector3.down,out _,out _),"submerged rock face");
+            // A new pier beside an existing reef must not restart or
+            // erase its spray. Demolition removes only the wooden outline.
+            var slab=new Mesh{vertices=new[]{left,right,summit},triangles=new[]{0,1,2}};
+            try{
+                using var chart=new Reef();
+                var rock=Matrix4x4.Translate(new Vector3(9,0,-12));
+                var jetty=Matrix4x4.Translate(new Vector3(14,0,-12));
+                chart.Collect(slab,new System.Collections.Generic.List<Matrix4x4>{rock});
+                Require(chart.Publish()&&chart.Ledges.Count==1,"stone at sea level");
+                var mask=Shader.GetGlobalTexture("_AcreReef") as Texture2D;
+                Color Foot(float x)=>mask.GetPixelBilinear(x/224f,12/224f);
+                Require(mask&&Foot(9).r>.84f&&Foot(14).g==0,"bare reef");
+                chart.Pile(slab,jetty);
+                Require(chart.PublishTimbers()&&Foot(14).g>.77f&&Foot(9).r>.84f&&chart.Ledges.Count==1,
+                    "independent dock eddies");
+                chart.Pile(slab,jetty);
+                Require(!chart.PublishTimbers(),"stationary dock keeps existing footprint");
+                Require(chart.PublishTimbers()&&Foot(14).g==0&&Foot(9).r>.84f,"remove dock without losing reef");
+                var overlap=Matrix4x4.Translate(new Vector3(10,0,-12));
+                chart.Collect(slab,new System.Collections.Generic.List<Matrix4x4>{overlap,rock});
+                Require(chart.Publish()&&chart.Traced==3&&chart.Ledges.Count==2&&Foot(10).r>.84f,
+                    "revealing one more rock reuses the original waterline");
+                chart.Collect(slab,new System.Collections.Generic.List<Matrix4x4>{rock});
+                Require(chart.Publish()&&chart.Traced==3&&chart.Ledges.Count==1&&Foot(10).r<.83f&&Foot(9).r>.84f,
+                    "removing one overlapping rock preserves its neighbour");
+                Require(chart.Publish()&&Foot(9).r==0&&chart.Ledges.Count==0,"no spray left on an empty coast");
+            }finally{UnityEngine.Object.DestroyImmediate(slab);}
+            // Sample a ray into the sea. A crest four metres out must
+            // reach this bank later, with a visible ebb between sets.
+            var near=new SurfPoint(32,27,0,1,false);
+            var far=new SurfPoint(32+4/3.5f,27,4,1,false);
+            var sheltered=new SurfPoint(32,27,0,0,false);
+            float previousNear=near.Sample(0).age,previousFar=far.Sample(0).age;
+            float lastFar=-1,low=1,high=-1;
+            int breaks=0;
+            for(int i=1;i<24*30;i++){
+                float t=i/30f;
+                var beach=near.Sample(t);
+                var pond=sheltered.Sample(t);
+                Require(pond.rise==0&&pond.energy==0&&pond.tilt==0,"no breaking wave in a closed pool");
+                float a=beach.age,b=far.Sample(t).age;
+                if(previousFar<0&&b>=0)lastFar=t;
+                if(previousNear<0&&a>=0&&lastFar>=0){
+                    Require(t-lastFar>.45f&&t-lastFar<4.67f,"incoming breaker travel");
+                    breaks++;
+                }
+                low=Mathf.Min(low,beach.rise);high=Mathf.Max(high,beach.rise);
+                previousNear=a;previousFar=b;
+            }
+            Require(breaks>=3&&low<-.054f&&high>.16f,"multiple swells and receding water");
             var field=new SurfField();
             float D(float x,float z)=>field.Distance[SurfField.Index(x,z)];
             field.Survey((x,z)=>(x+z-61.125f)*.15f);

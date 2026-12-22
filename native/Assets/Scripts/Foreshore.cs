@@ -11,10 +11,16 @@ namespace Acre
         void Beach(Land land,Entity[] buildings){
             tidalPools.Clear();
             var beds=new Dictionary<string,List<Matrix4x4>>();
+            obstructions.Clear();
+            var transform=root.localToWorldMatrix;
             void Add(string name,Vector3 p,float yaw,float size,bool tilt=true){
                 if(!beds.TryGetValue(name,out var at))beds[name]=at=new List<Matrix4x4>();
                 var up=tilt?Tilt(p.x,-p.z):Quaternion.identity;
-                at.Add(root.localToWorldMatrix*Matrix4x4.TRS(p,up*Quaternion.Euler(0,yaw,0),Vector3.one*size));
+                var pose=Matrix4x4.TRS(p,up*Quaternion.Euler(0,yaw,0),Vector3.one*size);
+                at.Add(transform*pose);
+                if(name.StartsWith("skerry",StringComparison.Ordinal)||name.StartsWith("shelf",StringComparison.Ordinal)||
+                    name.StartsWith("wrack",StringComparison.Ordinal)||name.StartsWith("rush",StringComparison.Ordinal))
+                    BlockRun(kit.Read(name).parts["main"].mesh.bounds,pose);
             }
             var used=new bool[4096];
             foreach(var e in buildings)for(int j=0;j<e.h;j++)for(int i=0;i<e.w;i++)
@@ -26,8 +32,8 @@ namespace Acre
                 if(!land.Known(j)||land.road[j]!=0||used[j]||map.seams[j]!=0)continue;
                 int x=j%64,z=j/64;
                 float altitude=map.Height(x+.5f,z+.5f);
-                if(altitude<-.25f){tidalPools.Add(new Vector3(x+.5f,0,-z-.5f));continue;}
-                if(altitude>.398f)continue;
+                if(altitude<-.25f)tidalPools.Add(new Vector3(x+.5f,0,-z-.5f));
+                if(altitude<-.623f||altitude>.651f)continue;
                 // Seed once per cell. Discovering another inlet should
                 // leave every stone on previously visited beaches in place.
                 var random=Unity.Mathematics.Random.CreateFromIndex(812u+(uint)j);
@@ -46,8 +52,22 @@ namespace Acre
                     float along=Mathf.Atan2(tint.g-127.5f,tint.b-127.5f)*Mathf.Rad2Deg;
                     float slope=Mathf.Abs(map.Height(p.x+.27f,-p.z)-map.Height(p.x-.27f,-p.z))
                                +Mathf.Abs(map.Height(p.x,-p.z+.27f)-map.Height(p.x,-p.z-.27f));
-                    if(slope>.299f)continue;
-                    if(p.y<.044f&&grove>.444f&&p.y>-.089f&&Next()<.77f-.751f*sea){
+                    if(slope>.299f){
+                        // The steep islands have almost no level sand.
+                        // Lay the long axis of each ledge along the shore,
+                        // keeping the bare gaps usable as landing beaches.
+                        if(slope>.833f||sea<.328f)continue;
+                        if(!stack&&p.y<.104f&&p.y>-.105f&&Next()<.41f*Smooth(.334f,.698f,density)){
+                            stack=true;
+                            Add("shelf"+random.NextInt(4),p,along+61*Next()-30,.648f+.736f*Next(),false);
+                        }else if(p.y>.182f&&grove>.447f&&Next()<.462f){
+                            Add("marram"+random.NextInt(3),p,360*Next(),.67f+.613f*Next(),false);
+                        }else if(p.y>-.043f&&p.y<.28f&&Next()<.52f){
+                            Add("pebbles"+random.NextInt(3),p,along+76*Next(),.643f+.635f*Next());
+                        }
+                        continue;
+                    }
+                    if(p.y<.044f&&grove>.444f&&p.y>-.089f&&Next()<.721f-.694f*Smooth(.09f,.741f,sea)){
                         Add("rush"+random.NextInt(3),p,360*Next(),.56f+.674f*Next(),false);
                     }else if(!stack&&sea>.391f&&density>.46f&&p.y<.085f&&p.y>-.123f&&Next()<.042f+.132f*density){
                         stack=true;
@@ -65,10 +85,12 @@ namespace Acre
                     }
                 }
             }
+            FindBeaches(land,used);
             foreach(var (name,poses) in beds){
-                bool ledge=name.StartsWith("skerry",StringComparison.Ordinal);
+                bool ledge=name.StartsWith("skerry",StringComparison.Ordinal)||name.StartsWith("shelf",StringComparison.Ordinal);
                 if(ledge)reef.Collect(kit.Read(name).parts["main"].mesh,poses);
-                AddBatches(name,poses,ledge||name.StartsWith("wrack",StringComparison.Ordinal));
+                AddBatches(name,poses,ledge||name.StartsWith("wrack",StringComparison.Ordinal)||
+                    name.StartsWith("pebbles",StringComparison.Ordinal)||name.StartsWith("strand",StringComparison.Ordinal));
             }
         }
     }

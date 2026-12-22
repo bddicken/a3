@@ -47,6 +47,6 @@ test('every take in the browser and native sound catalogues has a playable recor
   }
   for(const [key,entry] of Object.entries(browser.sfx.clips))
     assert.equal(names.get(key).takes.length,entry.takes.length,key);
-  for(const key of ['breath','roar','hatch','wing','parry','buckler','tread','canter','march','cheers','blast','reap','chaff','cannon','splinter','plume','launch','founder','timbers','canvas'])
+  for(const key of ['breath','roar','hatch','wing','parry','buckler','tread','canter','march','cheers','blast','reap','chaff','rockbreak','beachbreak','cannon','splinter','plume','launch','founder','timbers','canvas'])
     assert.ok(names.get(key).takes.length,key);
 });

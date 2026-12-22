@@ -49,9 +49,17 @@ The sandboxes also have time and character size sliders.
 
 ### Models
 
-Choose **Models** on the mission board. Search by name, use the arrow keys to browse, or click a model in the list. Drag to turn the model and stop automatic rotation. **Turntable** restarts it. Pinch, scroll or use + / − to zoom. Home or 0 resets zoom. Space pauses and resumes the pose.
+Choose **Models** on the mission board. Search by name or ID, use the arrow keys to browse, or click an entry in the list. Try T-07 for an ancient oak or S-02 for a cutter. Drag to turn the model and stop automatic rotation. **Turntable** restarts it. Right-drag to pan. Pinch, scroll or use + / − to zoom. Home, 0 or the house button recentres the model and resets zoom. Space pauses and resumes the pose.
+
+Select V-01, the carrier, and choose a load from **Carry**. Use **Collect**, **Walk** and **Set down** to see how a basket, a sack or a bundle of timber changes the way the carrier moves. Selecting **Nothing** frees both hands.
 
 Try **Grass** for a field outside the castle or **Grey** for a plain studio. **Hall** brings back the brass compass and banners. The light slider changes the time of day in the viewer only. **Builder for scale** places a builder beside a building at the current character scale. Use the arrows beside the title to switch looks and the buttons below to play an action. Escape or **Back to game** leaves Models.
+
+### Along the shore
+
+Mission VII opens by a fishing village. Zoom in just east of the fishery by day to watch a pair of sandpipers dodge the foam. Set terrain detail to High or above to see them. Mission XIV has steep sea stacks where the spray rises above the waves. Look under the slipway in XVI for eddies around the timbers. The town sandbox has a quiet pond near its northeastern headland.
+
+The tide, beach objects and birds are decorative. The original map determines where units can walk, ships can sail and builders can work.
 
 Launch directly into a map with `open "native/Build/Axe & Acre.app" --args -acreMap level7`. Other names are `level1` through `level16`, `town`, `battle`, and `siege`.
 
@@ -77,6 +85,14 @@ The first command installs the repository's locked dependencies. The build compi
 | `npm test` | Run the original game tests |
 | `native/verify.sh preview/run1` | Launch the built player, capture representative views, load every map, check errors, benchmark and exit |
 
+By default verification uses `native/Build/Axe & Acre.app`. To test a separate copy, point `ACRE_APP` at its app bundle. For example, this checks a local play-test copy with all optional checks enabled.
+
+```sh
+ACRE_APP="$PWD/native/Build-Playtest/Axe & Acre.app" \
+ACRE_VERIFY_LIBRARY=1 ACRE_VERIFY_SOUND=1 ACRE_VERIFY_WIND=1 \
+ACRE_VERIFY_SURF=1 ACRE_TIMINGS=1 native/verify.sh preview/playtest
+```
+
 The verification player opens a visible window with saves disabled. It visits all sixteen missions, changes and restores volume from the title board, checks the market, model viewer, flight controls and dragon farm, and issues march and attack orders while paused. Then it lays down a ship, sails one, sends her against another and carries soldiers to a beach. It captures the actual WebKit interface over matching Metal frames. Its gesture tests send synthetic scroll, pinch and wheel samples through the macOS input handlers. Check a physical trackpad separately.
 
 Four 120-frame samples measure the town in high detail, the town in performance mode, an automated 4× field battle and a ship under way. All include the HUD and use display sync. See the player log for frame-time percentiles. The average includes frame pacing and any stalls. Set `WIDTH` and `HEIGHT` to override 1440 × 900. The player log and screenshots go to the supplied directory. Unity batch logs go to `native/Logs`.
@@ -85,7 +101,13 @@ Set `ACRE_TIMINGS=1` for per-frame timings in milliseconds, including the simula
 
 Run `ACRE_VERIFY_SOUND=1 native/verify.sh preview/sound` to exercise the mixer at a fixed simulation step of 1/60 second. Audio renders in memory with no speaker output. The default check skips audio.
 
-Use `ACRE_VERIFY_WIND=1 native/verify.sh preview/wind` to check wind and moving shade. The second run holds the camera and daylight steady in Battle and The First Hearth, with a third view just above the grass. It measures changes in brightness across 168 patches, each 32 pixels square. In the close view it also checks that the blades still move. The fixed 1440 × 900 captures take about 230 MB. Both verification flags can be used together.
+Set `ACRE_VERIFY_LIBRARY=1` to visit every entry in the model viewer, check its thumbnail and selection, and save sample views. The standard checks also exercise the order pointers and try several loads in the carrier’s hands.
+
+Use `ACRE_VERIFY_WIND=1 native/verify.sh preview/wind` to check wind and moving shade. The second run holds the camera and daylight steady in Battle and The First Hearth, with a third view just above the grass. It measures changes in brightness across 168 patches, each 32 pixels square. In the close view it also checks that the blades still move. The fixed 1440 × 900 captures take about 230 MB.
+
+Use `ACRE_VERIFY_SURF=1 native/verify.sh preview/coast` to check three shorelines with the music off. The test tracks foam crossing two strips toward a beach, checks for spray in front of a cliff and compares the surf with a sheltered pond. It also checks the length, volume and peaks of all three stereo recordings. Allow about 300 MB for these captures. You can combine the verification flags.
+
+Add `ACRE_TIMINGS=1` to the surf check to measure seven [camera moves](Tests/coast.json), including a cutter exploring the channel in XVI. Each run saves a still at either end of the move and samples 120 frames in between with the HUD hidden. The log records how many scattered objects were submitted at the end of the sample. This count excludes grass, trees, characters and buildings.
 
 ## Recording a scene
 
@@ -114,6 +136,7 @@ Give each take a unique name. Position and distance use map tiles, angles use ra
 - [Pipeline/models.mjs](Pipeline/models.mjs) bakes the meshes and rigs. [regalia.mjs](Pipeline/regalia.mjs), [curtain.mjs](Pipeline/curtain.mjs) and [guild.mjs](Pipeline/guild.mjs) dress the castles and workshops. [costume.mjs](Pipeline/costume.mjs) and [performance.mjs](Pipeline/performance.mjs) dress and animate the townspeople and soldiers. [drake.mjs](Pipeline/drake.mjs) uses the shared dragon model and poses.
 - [fleet.mjs](Pipeline/fleet.mjs) bakes the ships and what stands in the water beside a harbour building, from the shared models in [ships.js](../src/bld/ships.js) and [harbour.js](../src/bld/harbour.js). `node native/Pipeline/models.mjs --fleet` bakes only those. [Fleet.cs](Assets/Scripts/Fleet.cs) floats, heels and sinks them, [Harbour.cs](Assets/Scripts/Harbour.cs) builds jetties and slipways, [Wakes.cs](Assets/Scripts/Wakes.cs) draws what they leave on the water and [Seamarks.cs](Assets/Scripts/Seamarks.cs) the lines that show orders. [FleetCheck.cs](Assets/Scripts/FleetCheck.cs) holds their checks. Add `-acreCheck 100` to `-acreShots` to run those alone.
 - [workshop.py](Pipeline/workshop.py) builds the Blender assets. [surfaces.mjs](Pipeline/surfaces.mjs) extends the installed HDRP Lit passes with wind, terrain and sea shading. The [game credits](../README.md#credits) cover the source textures.
+- [SurfField.cs](Assets/Scripts/SurfField.cs) measures exposure to open water and the distance from the beach. [Reef.cs](Assets/Scripts/Reef.cs) traces the contact of the water with wet rock faces, jetty piles and slipways. [breaker.hlsl](Pipeline/breaker.hlsl) drives crest timing, spray, hull movement and local wave sounds. Change the shader source and run the full bake to regenerate its C# counterpart.
 - [audio.mjs](Pipeline/audio.mjs) renders four synchronized arrangements, the victory and loss cues and effects. [Music.cs](Assets/Scripts/Music.cs) follows the shore, daylight and battles. The [recording credits and licences](Pipeline/Orchestra/README.md) include links to Versilian Studios' two CC0 sample libraries.
 - [Village.cs](Assets/Scripts/Village.cs) owns the game loop, camera, input and save lifecycle. [Actors.cs](Assets/Scripts/Actors.cs), [Landscape.cs](Assets/Scripts/Landscape.cs) and [Atmosphere.cs](Assets/Scripts/Atmosphere.cs) render the world.
 

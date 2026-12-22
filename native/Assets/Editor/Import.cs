@@ -28,6 +28,13 @@ namespace Acre.Editor
         {
             if (!assetPath.StartsWith("Assets/Resources/Baked/")) return;
             var t=(TextureImporter)assetImporter;
+            if(assetPath=="Assets/Resources/Baked/Icons/crest.png"||assetPath=="Assets/Resources/Baked/Icons/wordmark.png"){
+                t.textureCompression=TextureImporterCompression.Uncompressed;
+                t.npotScale=TextureImporterNPOTScale.None;
+                t.alphaIsTransparency=true;
+                t.wrapMode=TextureWrapMode.Clamp;
+                return;
+            }
             if(assetPath.Contains("_nor_gl_")) t.textureType=TextureImporterType.NormalMap;
             t.anisoLevel=8;
         }

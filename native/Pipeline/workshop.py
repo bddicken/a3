@@ -39,12 +39,39 @@ def lathe(key,color,profile,n=12):
             a,b=i*tau/n,(i+1)*tau/n
             face(key,color,point(a,r,z),point(b,r,z),point(b,s,h),point(a,s,h))
 
+def soften(mesh,blend):
+    # The UV and paint seams use split vertices. Gather the incident
+    # faces by position, preserving crisp lips and deep undercuts.
+    fans=defaultdict(list)
+    for polygon in mesh.polygons:
+        n=polygon.normal.copy()
+        for i in polygon.vertices:
+            fans[tuple(mesh.vertices[i].co)].append(n)
+    normals={}
+    for polygon in mesh.polygons:
+        n=polygon.normal
+        for i in polygon.vertices:
+            adjacent=fans[tuple(mesh.vertices[i].co)]
+            crown=sum((a for a in adjacent if a.dot(n)>.216),V((0,0,0)))
+            normals[i]=n.lerp(crown.normalized(),blend).normalized()
+    return normals
+
 def bake(name):
     entries,raw=[],bytearray()
     for key,faces in parts.items():
         verts,polys,colors=[],[],[]
         coords=[]
         for col,pts,uv in faces:
+            # Faces under the sea stacks include broad horizontal shelves
+            # and vertical fissures. Project onto the dominant plane of each
+            # face to avoid stretching one texel across a flat top.
+            if uv is None and (key in ('cliff','flint') or (key=='wood' and name.startswith('wrack'))):
+                a,b,c=map(V,pts[:3])
+                normal=(b-a).cross(c-a)
+                axis=max(range(3),key=lambda i: abs(normal[i]))
+                u,v=((1,2),(0,2),(0,1))[axis]
+                repeat={'cliff':1.91,'flint':3.171,'wood':1.24}[key]
+                uv=[(p[u]*repeat,p[v]*repeat) for p in pts]
             coords.extend(uv if uv is not None else [None]*len(pts))
             polys.append(tuple(range(len(verts),len(verts)+len(pts))))
             verts.extend(pts)
@@ -53,11 +80,13 @@ def bake(name):
         mesh.from_pydata(verts,[],polys)
         mesh.update()
         mesh.calc_loop_triangles()
+        blend=.934 if key=='flint' else .716 if key=='cliff' and name.startswith('skerry') else 0
+        rounded=soften(mesh,blend) if blend else None
         blob=bytearray()
         palette=bytearray()
         for tri in mesh.loop_triangles:
-            normal=tri.normal
             for i in tri.vertices:
+                normal=rounded[i] if rounded else tri.normal
                 x,y,z=mesh.vertices[i].co
                 u,v=coords[i] or ((-2,0) if key in ('sprig','canopy') else (x+y,z))
                 blob.extend(struct.pack('<8f',x,z,y,normal.x,normal.z,normal.y,u,v))
