@@ -25,10 +25,9 @@ Shader "Acre/Shroud" {
                 float2 tile=GetAbsolutePositionWS(p).xz*float2(1,-1)/3.5;
                 float2 edge=min(tile,64-tile);
                 float seen=SAMPLE_TEXTURE2D_LOD(_AcreSurvey,sampler_AcreSurvey,tile/64,0).a;
-                // Keep the feather on the explored side. The clamped outer
-                // texels must never project across the surrounding sea.
-                float light=smoothstep(.22,1,seen)*smoothstep(0,1,min(edge.x,edge.y));
-                return light*light;
+                // The mask already carries the full falloff. Square it for
+                // linear HDR light and ease to black at the map boundary.
+                return seen*seen*smoothstep(0,3,min(edge.x,edge.y));
             }
             ENDHLSL
         }

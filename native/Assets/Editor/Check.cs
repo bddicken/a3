@@ -23,7 +23,9 @@ namespace Acre.Editor
             map.Advance(0,pixels);
             Require(pixels[row+24].Equals(new Color32(17,33,71,255))&&pixels[row+63].a==0,
                 "loaded exploration preserves climate and never wraps rows");
-            for(int x=29;x<=35;x++)Require(pixels[row+x].a<pixels[row+x-1].a,"feathered frontier");
+            // Follow a straight edge from the fully lit interior into black.
+            for(int x=25;x<=35;x++)Require(pixels[row+x].a<pixels[row+x-1].a,"feathered frontier");
+            Require(pixels[row+27].a<230&&pixels[row+32].a>20&&pixels[row+35].a==0,"wide fade to black");
             Require(!map.Advance(.1f,pixels),"settled exploration");
 
             Reveal(40);
@@ -45,6 +47,15 @@ namespace Acre.Editor
             Require(pixels[row+36].a==halfway,"continuous discovery during a march");
             map.Advance(2,pixels);
             Require(pixels[row+36].a==255&&pixels[row+54].a==0&&!map.Advance(.1f,pixels),"permanent discovery");
+
+            // A campaign hint reveals only a 3.5-tile circle in the dark.
+            for(int i=0;i<seen.Length;i++){
+                int x=i%64-32,z=i/64-32;
+                seen[i]=x*x+z*z<=3.5f*3.5f?1:0;
+            }
+            new ExplorationMask(seen).Advance(0,pixels);
+            Require(pixels[row+32].a>=145&&pixels[row+32].a>pixels[row+35].a&&pixels[row+40].a==0,
+                "small revealed clues remain visible");
         }
         public static void Run()
         {

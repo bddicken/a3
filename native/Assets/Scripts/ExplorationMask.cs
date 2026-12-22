@@ -7,11 +7,11 @@ namespace Acre
     // a new order or another discovery never restarts an unfinished reveal.
     public sealed class ExplorationMask
     {
-        const int Side=64,Radius=4;
-        const float Weight=84;
-        static readonly int[] Kernel={1,4,10,17,20,17,10,4,1};
-        readonly float[] across=new float[Side*Side],target=new float[Side*Side],shown=new float[Side*Side];
-        readonly float[] speed=new float[Side*Side];
+        const int Side=64;
+        static readonly int[] Wide={1,2,3,4,5,6,7,8,7,6,5,4,3,2,1};
+        static readonly int[] Local={1,4,10,17,20,17,10,4,1};
+        readonly float[] across=new float[Side*Side],nearby=new float[Side*Side],target=new float[Side*Side];
+        readonly float[] shown=new float[Side*Side],speed=new float[Side*Side];
         bool moving;
 
         public ExplorationMask(int[] seen){
@@ -21,23 +21,38 @@ namespace Acre
         }
 
         public void Discover(int[] seen){
-            // A separable Gaussian rounds off single-tile steps. Zero
-            // outside the map gives the border the same falloff as a frontier.
+            // The broad fade alone would black out small openings such as a
+            // supply cache revealed by a clue. Give each one a lit centre.
+            Blur(seen,Wide,target);
+            Blur(seen,Local,nearby);
+            for(int i=0;i<seen.Length;i++){
+                float fade=Mathf.InverseLerp(.18f,1,target[i]);
+                float core=.74f*nearby[i]*nearby[i];
+                target[i]=Mathf.Max(fade*Mathf.Sqrt(fade),core);
+            }
+            moving=true;
+        }
+
+        // Filter both axes only when sight changes. Beyond the map, samples
+        // contribute zero with the same weight as any other unknown tile.
+        void Blur(int[] seen,int[] kernel,float[] result){
+            int radius=kernel.Length/2;
+            float weight=0;
+            foreach(int w in kernel)weight+=w;
             for(int i=0;i<seen.Length;i++){
                 int x=i%Side,sum=0;
-                for(int d=-Radius;d<=Radius;d++)
-                    if(x+d>=0&&x+d<Side&&seen[i+d]>0)sum+=Kernel[d+Radius];
-                across[i]=sum/Weight;
+                for(int d=-radius;d<=radius;d++)
+                    if(x+d>=0&&x+d<Side&&seen[i+d]>0)sum+=kernel[d+radius];
+                across[i]=sum/weight;
             }
             for(int i=0;i<seen.Length;i++){
                 float sum=0;
-                for(int d=-Radius;d<=Radius;d++){
+                for(int d=-radius;d<=radius;d++){
                     int j=i+Side*d;
-                    if(j>=0&&j<seen.Length)sum+=across[j]*Kernel[d+Radius];
+                    if(j>=0&&j<seen.Length)sum+=across[j]*kernel[d+radius];
                 }
-                target[i]=sum/Weight;
+                result[i]=sum/weight;
             }
-            moving=true;
         }
 
         public bool Advance(float dt,Color32[] tiles){
