@@ -33,6 +33,13 @@ git archive "$commit" | tar -x -C "$work"
 # Metal compilation cache separate from imported assets and the player build.
 if [[ -d native/Library/ShaderCache && "${ACRE_CLEAN_SHADERS:-0}" != 1 ]]; then
     ditto native/Library/ShaderCache "$work/native/Library/ShaderCache"
+    # Unity looks up compiled variants by the shader GUID before checking
+    # the source hash. Preserve that identity, then regenerate all sources.
+    baked=native/Assets/Resources/Baked
+    mkdir -p "$work/$baked"
+    for meta in "$baked"/*.shader.meta "$baked"/*.hlsl.meta; do
+        if [[ -f "$meta" ]]; then cp "$meta" "$work/$meta"; fi
+    done
 fi
 (
     cd "$work"
